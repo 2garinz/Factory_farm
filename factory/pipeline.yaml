@@ -1,0 +1,315 @@
+version: 1
+name: factory-farm
+description: Spec-Driven Development (SDD) multi-agent pipeline orchestrated via Orca
+
+autonomy:
+  default: gated
+  options:
+    - gated
+    - autonomous
+
+concurrency:
+  max_parallel_workers: 4
+
+budget:
+  budget_warn_usd: 15.0
+  budget_limit_usd: 30.0
+
+# Compatibility top-level keys if read directly by CLI helpers
+max_parallel_workers: 4
+budget_warn_usd: 15.0
+budget_limit_usd: 30.0
+
+developer_rotation:
+  - claude
+  - codex
+  - antigravity
+
+cross_review_map:
+  claude: codex
+  codex: antigravity
+  antigravity: claude
+
+review_policy:
+  reviewer_must_differ_by: vendor
+  cross_review_map:
+    claude: codex
+    codex: antigravity
+    antigravity: claude
+
+agents:
+  coordinator:
+    agent: claude
+    model: null
+    effort: high
+    playbook: factory/roles/coordinator.md
+  analyst:
+    agent: claude
+    model: null
+    effort: high
+    playbook: factory/roles/analyst.md
+  interrogator:
+    agent: codex
+    model: null
+    effort: high
+    playbook: factory/roles/interrogator.md
+  architect:
+    agent: claude
+    model: null
+    effort: high
+    playbook: factory/roles/architect.md
+  design_reviewer:
+    agent: antigravity
+    model: null
+    effort: medium
+    playbook: factory/roles/design_reviewer.md
+  planner:
+    agent: antigravity
+    model: null
+    effort: high
+    playbook: factory/roles/planner.md
+  developer:
+    rotation:
+      - claude
+      - codex
+      - antigravity
+    model: null
+    effort: medium
+    playbook: factory/roles/developer.md
+  reviewer:
+    dynamic_cross_vendor: true
+    cross_review_map:
+      claude: codex
+      codex: antigravity
+      antigravity: claude
+    model: null
+    effort: medium
+    playbook: factory/roles/reviewer.md
+  qa:
+    agent: antigravity
+    model: null
+    effort: high
+    playbook: factory/roles/qa.md
+  auditor:
+    agent: codex
+    model: null
+    effort: high
+    playbook: factory/roles/auditor.md
+  reporter:
+    agent: claude
+    model: null
+    effort: medium
+    playbook: factory/roles/reporter.md
+
+stages:
+  - id: intake
+    index: 0
+    label: Intake
+    role: coordinator
+    artifact: 00-brief.md
+    exit_check: brief_saved_and_epic_created
+    allowed_next:
+      - spec
+
+  - id: spec
+    index: 1
+    label: Spec
+    role: analyst
+    artifact: 01-spec.md
+    exit_check: "factory lint spec"
+    allowed_next:
+      - grill_me
+
+  - id: grill_me
+    index: 2
+    label: Grill-me
+    role: interrogator
+    artifact: 02-questions.md
+    exit_check: no_unresolved_blockers_or_round_limit_reached
+    gate: G1
+    allowed_next:
+      - design
+      - spec
+
+  - id: design
+    index: 3
+    label: Design
+    role: architect
+    artifact: 03-design.md
+    exit_check: all_must_reqs_mapped_and_adrs_documented
+    allowed_next:
+      - design_review
+
+  - id: design_review
+    index: 4
+    label: Design Review
+    role: design_reviewer
+    artifact: reviews/design-r1.md
+    exit_check: design_review_approved
+    gate: G2
+    allowed_next:
+      - decompose
+      - design
+
+  - id: decompose
+    index: 5
+    label: Decompose
+    role: planner
+    artifact: 04-tasks.yaml
+    exit_check: "factory lint tasks"
+    allowed_next:
+      - implement
+
+  - id: implement
+    index: 6
+    label: Implement
+    role: developer
+    artifact: src/**
+    exit_check: all_tasks_implemented_and_unit_tests_green
+    allowed_next:
+      - code_review
+
+  - id: code_review
+    index: 7
+    label: Code Review
+    role: reviewer
+    artifact: reviews/<task>-r<N>.md
+    exit_check: all_tasks_cross_vendor_approved_and_merged
+    allowed_next:
+      - qa
+      - implement
+
+  - id: qa
+    index: 8
+    label: QA
+    role: qa
+    artifact: reports/test-report.md
+    exit_check: integration_and_e2e_tests_passing
+    allowed_next:
+      - sdd_audit
+      - implement
+
+  - id: sdd_audit
+    index: 9
+    label: SDD Audit
+    role: auditor
+    artifact: reports/sdd-audit.md
+    exit_check: audit_verdict_compliant
+    allowed_next:
+      - report
+      - implement
+      - spec
+
+  - id: report
+    index: 10
+    label: Report
+    role: reporter
+    artifact: reports/final-report.md
+    exit_check: final_report_and_metrics_generated
+    gate: G3
+    allowed_next: []
+
+loopbacks:
+  grill_me->spec:
+    from: grill_me
+    to: spec
+    trigger: blocker_questions_open
+    max_loops: 3
+    on_exceed: record_open_questions_as_assumptions
+  design_review->design:
+    from: design_review
+    to: design
+    trigger: blocking_design_findings
+    max_loops: 2
+    on_exceed: escalate_to_blocked
+  code_review->implement:
+    from: code_review
+    to: implement
+    trigger: changes_requested
+    max_loops: 3
+    on_exceed: escalate_to_blocked
+  qa->implement:
+    from: qa
+    to: implement
+    trigger: test_or_e2e_failure
+    max_loops: 5
+    on_exceed: alert_and_escalate_to_blocked
+  sdd_audit->implement:
+    from: sdd_audit
+    to: implement
+    trigger: coverage_gap_or_drift
+    max_loops: 2
+    on_exceed: escalate_to_blocked
+
+gates:
+  G1:
+    id: G1
+    after_stage: grill_me
+    label: Spec Approved
+    options:
+      - approve
+      - answers-provided
+      - reject
+    behavior:
+      gated: require_human_approval
+      autonomous: auto_approve_if_no_blockers_using_recommended_answers
+  G2:
+    id: G2
+    after_stage: design_review
+    label: Design Approved
+    options:
+      - approve
+      - changes-requested
+      - reject
+    behavior:
+      gated: require_human_approval
+      autonomous: auto_approve
+  G3:
+    id: G3
+    after_stage: report
+    label: Final Acceptance & Release
+    release_tag: v0.1.0
+    options:
+      - accept
+      - request-fixes
+      - reject
+    behavior:
+      gated: require_human_approval
+      autonomous: require_human_approval
+
+escalation:
+  max_review_rounds_per_task: 3
+  max_worker_failures_per_task: 2
+  target_column: blocked
+
+kanban_columns:
+  - id: backlog
+    label: Backlog
+    description: Decomposed tasks whose dependencies are not yet satisfied
+  - id: spec
+    label: Spec
+    description: Product/epic in intake, spec, or grill-me stages
+  - id: ready
+    label: Ready
+    description: All dependencies satisfied and ready for worker dispatch
+  - id: in_progress
+    label: In Progress
+    description: Developer worker actively implementing in an isolated worktree
+  - id: review
+    label: Review
+    description: Cross-vendor code review in progress
+  - id: changes_requested
+    label: Changes Requested
+    description: Returned to author developer with review findings and round counter
+  - id: testing
+    label: Testing
+    description: QA integration, e2e, and smoke verification in progress
+  - id: sdd_check
+    label: SDD Check
+    description: Independent SDD audit and traceability verification
+  - id: done
+    label: Done
+    description: Approved, verified, and merged to main
+  - id: blocked
+    label: Blocked / Needs Human
+    description: Waiting on human gate G1/G2/G3, question answer, or escalation

@@ -1,0 +1,53 @@
+project: "{{PROJECT_NAME}}"
+spec_version: "{{SPEC_VERSION}}"
+design_version: "{{DESIGN_VERSION}}"
+
+epics:
+  - id: E-01
+    title: "{{EPIC_01_TITLE}}"
+    reqs:
+      - REQ-001
+    tasks:
+      - id: T-001
+        title: "{{TASK_001_TITLE}}"
+        reqs:
+          - REQ-001
+        acs:
+          - AC-001.1
+        size: M
+        deps: []
+        owns:
+          - "src/core/**"
+          - "tests/core/**"
+        dod:
+          - "TDD tests for AC-001.1 passing"
+          - "lint and typecheck clean"
+          - "cross-vendor review approved"
+        subtasks:
+          - id: T-001.1
+            title: "{{SUBTASK_001_1_TITLE}}"
+          - id: T-001.2
+            title: "{{SUBTASK_001_2_TITLE}}"
+
+      - id: T-002
+        title: "{{TASK_002_TITLE}}"
+        reqs:
+          - REQ-001
+        acs:
+          - AC-001.2
+        size: L
+        deps:
+          - T-001
+        owns:
+          - "src/api/**"
+          - "tests/api/**"
+        dod:
+          - "TDD tests for AC-001.2 passing"
+          - "API contract matches 03-design.md"
+          - "lint and typecheck clean"
+          - "cross-vendor review approved"
+        subtasks:
+          - id: T-002.1
+            title: "{{SUBTASK_002_1_TITLE}}"
+          - id: T-002.2
+            title: "{{SUBTASK_002_2_TITLE}}"

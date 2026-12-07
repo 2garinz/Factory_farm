@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factory Farm — SDD Kanban &amp; Observability</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="top-header">
+      <div class="header-main">
+        <div class="brand-block">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+              <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+              <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+            </svg>
+          </div>
+          <div class="brand-titles">
+            <div class="brand-eyebrow">
+              <span class="brand-name">FACTORY FARM</span>
+              <span class="sep">&middot;</span>
+              <span id="header-project-slug" class="project-slug">loading</span>
+            </div>
+            <h1 id="header-title" class="project-title">SDD Multi-Agent Factory</h1>
+          </div>
+        </div>
+
+        <div class="header-meta">
+          <span id="header-run-id" class="meta-pill meta-mono" title="Orca Run ID">
+            <span class="meta-label">RUN</span>
+            <span id="header-run-value">—</span>
+          </span>
+
+          <span id="header-autonomy" class="meta-pill autonomy-pill" title="Factory Autonomy Mode">
+            GATED
+          </span>
+
+          <span id="header-stage" class="meta-pill stage-pill" title="Current SDD Stage">
+            Stage —
+          </span>
+
+          <span id="header-updated" class="meta-updated" title="Last board update">
+            Updated —
+          </span>
+
+          <span id="connection-status" class="status-pill status-loading" role="status" aria-live="polite">
+            <span class="status-dot"></span>
+            <span id="connection-label">Connecting…</span>
+          </span>
+
+          <button type="button" id="btn-refresh" class="btn-icon" title="Refresh board data" aria-label="Refresh board data">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+            </svg>
+            <span class="btn-text">Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs + Vendor Legend -->
+      <div class="header-subbar">
+        <nav class="view-tabs" role="tablist" aria-label="Dashboard Views">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="board" id="tab-btn-board">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 3h18v18H3z"></path>
+              <path d="M9 3v18"></path>
+              <path d="M15 3v18"></path>
+            </svg>
+            <span>Kanban Board</span>
+            <span id="tab-badge-board" class="tab-badge">0</span>
+          </button>
+
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pipeline" id="tab-btn-pipeline">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+            <span>SDD Pipeline (0&ndash;9)</span>
+            <span id="tab-badge-pipeline" class="tab-badge">0/11</span>
+          </button>
+
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="timeline" id="tab-btn-timeline">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span>Live Timeline</span>
+            <span id="tab-badge-timeline" class="tab-badge">0</span>
+          </button>
+
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="metrics" id="tab-btn-metrics">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 20V10"></path>
+              <path d="M12 20V4"></path>
+              <path d="M6 20v-6"></path>
+            </svg>
+            <span>Agents &amp; Metrics</span>
+            <span id="tab-badge-metrics" class="tab-badge">0</span>
+          </button>
+        </nav>
+
+        <div class="vendor-legend" aria-label="Agent Vendor Color Legend">
+          <span class="legend-item"><span class="vendor-dot vendor-claude"></span>Claude</span>
+          <span class="legend-item"><span class="vendor-dot vendor-codex"></span>Codex / GPT</span>
+          <span class="legend-item"><span class="vendor-dot vendor-antigravity"></span>Gemini</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Error / Notice Banner (hidden unless needed) -->
+    <div id="global-banner" class="global-banner is-hidden" role="alert"></div>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- VIEW 1: KANBAN BOARD -->
+      <section id="view-board" class="view-panel is-active" role="tabpanel" aria-labelledby="tab-btn-board">
+        <div id="board-filter-bar" class="filter-bar">
+          <div class="filter-group search-group">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="filter-search" class="filter-input" placeholder="Search cards, IDs, REQ-xxx, agents… (press /)" autocomplete="off">
+          </div>
+
+          <div class="filter-group vendor-segmented" role="group" aria-label="Filter by Vendor">
+            <button type="button" class="seg-btn is-active" data-vendor-filter="all">All Vendors</button>
+            <button type="button" class="seg-btn seg-claude" data-vendor-filter="claude"><span class="vendor-dot vendor-claude"></span>Claude</button>
+            <button type="button" class="seg-btn seg-codex" data-vendor-filter="codex"><span class="vendor-dot vendor-codex"></span>Codex</button>
+            <button type="button" class="seg-btn seg-antigravity" data-vendor-filter="antigravity"><span class="vendor-dot vendor-antigravity"></span>Gemini</button>
+          </div>
+
+          <div class="filter-group">
+            <label class="filter-select-wrap">
+              <span class="filter-label">Type</span>
+              <select id="filter-type" class="filter-select">
+                <option value="all">All Types</option>
+                <option value="epic">Epic</option>
+                <option value="task">Task</option>
+                <option value="bug">Bug</option>
+                <option value="gap">Gap</option>
+                <option value="spec-change">Spec Change</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="filter-group">
+            <label class="filter-select-wrap">
+              <span class="filter-label">Epic</span>
+              <select id="filter-epic" class="filter-select">
+                <option value="all">All Epics</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="toggle-chip" title="Show or hide Epic cards on the board">
+            <input type="checkbox" id="filter-show-epics" checked>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span>Show Epics</span>
+          </label>
+
+          <div class="filter-spacer"></div>
+
+          <div class="filter-status">
+            <span id="filter-summary" class="filter-summary">0 cards</span>
+            <button type="button" id="btn-reset-filters" class="btn-ghost is-hidden">Reset</button>
+          </div>
+        </div>
+
+        <div id="kanban-columns" class="kanban-board" aria-label="Kanban Columns"></div>
+      </section>
+
+      <!-- VIEW 2: SDD PIPELINE (0-9) -->
+      <section id="view-pipeline" class="view-panel" role="tabpanel" aria-labelledby="tab-btn-pipeline" hidden>
+        <div id="pipeline-content" class="panel-scroll"></div>
+      </section>
+
+      <!-- VIEW 3: LIVE TIMELINE -->
+      <section id="view-timeline" class="view-panel" role="tabpanel" aria-labelledby="tab-btn-timeline" hidden>
+        <div class="filter-bar">
+          <div class="filter-group search-group">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="timeline-search" class="filter-input" placeholder="Filter events by message, card, action…" autocomplete="off">
+          </div>
+
+          <div class="filter-group">
+            <label class="filter-select-wrap">
+              <span class="filter-label">Stage</span>
+              <select id="timeline-stage" class="filter-select">
+                <option value="all">All Stages</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="filter-group">
+            <label class="filter-select-wrap">
+              <span class="filter-label">Vendor</span>
+              <select id="timeline-vendor" class="filter-select">
+                <option value="all">All Vendors</option>
+                <option value="claude">Claude</option>
+                <option value="codex">Codex / GPT</option>
+                <option value="antigravity">Gemini</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="filter-spacer"></div>
+          <span id="timeline-count" class="filter-summary">0 events</span>
+        </div>
+
+        <div id="timeline-feed" class="panel-scroll timeline-feed"></div>
+      </section>
+
+      <!-- VIEW 4: AGENTS & METRICS -->
+      <section id="view-metrics" class="view-panel" role="tabpanel" aria-labelledby="tab-btn-metrics" hidden>
+        <div id="metrics-content" class="panel-scroll"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Over Card & Artifact Drawer -->
+  <div id="drawer-backdrop" class="overlay-backdrop" hidden></div>
+  <aside id="card-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-card-title" hidden>
+    <div id="drawer-content" class="drawer-inner"></div>
+  </aside>
+
+  <!-- Spec Requirement Modal -->
+  <div id="req-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="req-modal" class="modal-dialog modal-req" role="dialog" aria-modal="true" aria-labelledby="req-modal-title">
+      <div id="req-modal-content" class="modal-inner"></div>
+    </div>
+  </div>
+
+  <!-- Standalone Artifact Preview Modal -->
+  <div id="artifact-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="artifact-modal" class="modal-dialog modal-artifact" role="dialog" aria-modal="true" aria-labelledby="artifact-modal-title">
+      <div id="artifact-modal-content" class="modal-inner"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

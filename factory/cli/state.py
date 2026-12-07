@@ -1,0 +1,748 @@
+"""Project state management, atomic JSON persistence, and stage/gate/card transitions."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from factory.cli.models import (
+    ALLOWED_LOOPBACKS,
+    AUTONOMY_MODES,
+    CARD_TYPES,
+    GATE_IDS,
+    KANBAN_COLUMN_SET,
+    PACKAGE_ROOT,
+    STAGE_BY_ID,
+    STAGE_IDS,
+    STAGE_INDEX,
+    STAGES,
+    VALID_VENDORS,
+    StateError,
+    parse_iso_datetime,
+    utc_now_iso,
+)
+
+
+def resolve_projects_dir(projects_dir: Path | str | None = None) -> Path:
+    """Resolve base projects directory from argument, env var, or default."""
+    if projects_dir is not None:
+        return Path(projects_dir)
+    env_val = os.environ.get("FACTORY_PROJECTS_DIR")
+    if env_val:
+        return Path(env_val)
+    return Path("projects")
+
+
+def resolve_project_dir(project: str | Path, projects_dir: Path | str | None = None) -> Path:
+    """Resolve project root directory for a project slug or explicit path."""
+    proj_path = Path(project)
+    if proj_path.is_absolute() or (proj_path / ".sdd").is_dir():
+        return proj_path
+    return resolve_projects_dir(projects_dir) / proj_path
+
+
+def sdd_dir(project_dir: Path) -> Path:
+    """Return the .sdd metadata directory for a project."""
+    return project_dir / ".sdd"
+
+
+def state_file_path(project_dir: Path) -> Path:
+    """Return path to state.json inside a project's .sdd directory."""
+    return sdd_dir(project_dir) / "state.json"
+
+
+def events_file_path(project_dir: Path) -> Path:
+    """Return path to events.jsonl inside a project's .sdd directory."""
+    return sdd_dir(project_dir) / "events.jsonl"
+
+
+def load_pipeline_config(pipeline_path: Path | None = None) -> dict[str, Any]:
+    """Load factory/pipeline.yaml if present, else return sensible defaults."""
+    target = pipeline_path or (PACKAGE_ROOT / "pipeline.yaml")
+    if target.is_file():
+        data = yaml.safe_load(target.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    return {
+        "autonomy": "gated",
+        "review_policy": {"reviewer_must_differ_by": "vendor"},
+    }
+
+
+def atomic_write_text(path: Path, content: str) -> None:
+    """Atomically write UTF-8 text via a temporary sibling file and os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_json(path: Path, data: Any) -> None:
+    """Atomically serialize data to UTF-8 JSON."""
+    serialized = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    atomic_write_text(path, serialized)
+
+
+def load_state(project_dir: Path) -> dict[str, Any]:
+    """Load state.json for a project or raise StateError if missing/corrupt."""
+    path = state_file_path(project_dir)
+    if not path.is_file():
+        raise StateError(f"Project state not found: {path}. Run `factory init` first.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise StateError(f"Invalid JSON in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise StateError(f"Expected JSON object in {path}")
+    return data
+
+
+def save_state(project_dir: Path, state: dict[str, Any]) -> None:
+    """Update updated_at timestamp and persist state.json atomically."""
+    state["updated_at"] = utc_now_iso()
+    atomic_write_json(state_file_path(project_dir), state)
+
+
+def append_event(
+    project_dir: Path,
+    action: str,
+    message: str,
+    *,
+    stage: str | None = None,
+    card_id: str | None = None,
+    role: str | None = None,
+    vendor: str | None = None,
+    artifact: str | None = None,
+) -> dict[str, Any]:
+    """Append a structured event record to .sdd/events.jsonl."""
+    path = events_file_path(project_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if stage is None:
+        st_path = state_file_path(project_dir)
+        if st_path.is_file():
+            try:
+                stage = json.loads(st_path.read_text(encoding="utf-8")).get("current_stage")
+            except (json.JSONDecodeError, OSError):
+                stage = None
+
+    event: dict[str, Any] = {
+        "ts": utc_now_iso(),
+        "stage": stage,
+        "card_id": card_id,
+        "role": role,
+        "vendor": vendor,
+        "action": action,
+        "message": message,
+        "artifact": artifact,
+    }
+    line = json.dumps(event, ensure_ascii=False) + "\n"
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(line)
+        handle.flush()
+    return event
+
+
+def read_events(project_dir: Path) -> list[dict[str, Any]]:
+    """Read all valid event JSON lines from .sdd/events.jsonl."""
+    path = events_file_path(project_dir)
+    if not path.is_file():
+        return []
+    events: list[dict[str, Any]] = []
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict):
+            events.append(item)
+    return events
+
+
+def _render_brief_template(project: str, title: str) -> str:
+    """Load 00-brief.md template if available, else return clean default brief."""
+    template_path = PACKAGE_ROOT / "templates" / "00-brief.md"
+    if template_path.is_file():
+        content = template_path.read_text(encoding="utf-8")
+        today = utc_now_iso()[:10]
+        replacements = {
+            "{{project}}": project,
+            "{{title}}": title,
+            "{{PROJECT_NAME}}": project,
+            "{{PROJECT_TITLE}}": title,
+            "{{DATE}}": today,
+            "{{PROBLEM_AND_GOAL}}": "<Describe product goal and problem statement>",
+            "{{TARGET_USERS}}": "<Describe primary user personas>",
+            "{{CORE_SCENARIOS}}": "<List core user journeys>",
+            "{{CONSTRAINTS}}": "<Budget, timeline, platform, compliance>",
+            "{{PREFERRED_STACK}}": "<Optional preferred stack>",
+            "{{OUT_OF_SCOPE}}": "<Explicit non-goals>",
+            "{{RAW_CLIENT_BRIEF}}": "<Paste original client brief>",
+        }
+        for placeholder, value in replacements.items():
+            content = content.replace(placeholder, value)
+        return content
+    return (
+        f"# Brief: {title}\n\n"
+        f"- **Project slug:** `{project}`\n"
+        "- **Goal:** <Describe product goal>\n"
+        "- **Target users:** <Describe personas>\n"
+        "- **Constraints:** <Budget, timeline, platform>\n"
+        "- **Preferred stack:** <Optional>\n"
+    )
+
+
+def _initial_state(project: str, title: str, autonomy: str) -> dict[str, Any]:
+    """Create initial state.json payload for a newly initialized project."""
+    now = utc_now_iso()
+    stages = {
+        stage_def.id: {
+            "id": stage_def.id,
+            "number": stage_def.number,
+            "label": stage_def.label,
+            "status": "pending",
+            "started_at": None,
+            "completed_at": None,
+            "duration_sec": None,
+            "artifact": None,
+            "loops": 0,
+        }
+        for stage_def in STAGES
+    }
+    gates = {
+        "G1": {
+            "id": "G1",
+            "stage": "grill_me",
+            "status": "pending",
+            "mode": "human" if autonomy == "gated" else "auto",
+            "task_id": None,
+            "orca_gate_id": None,
+            "note": None,
+            "created_at": None,
+            "resolved_at": None,
+        },
+        "G2": {
+            "id": "G2",
+            "stage": "design_review",
+            "status": "pending",
+            "mode": "human" if autonomy == "gated" else "auto",
+            "task_id": None,
+            "orca_gate_id": None,
+            "note": None,
+            "created_at": None,
+            "resolved_at": None,
+        },
+        "G3": {
+            "id": "G3",
+            "stage": "report",
+            "status": "pending",
+            "mode": "human",
+            "task_id": None,
+            "orca_gate_id": None,
+            "note": None,
+            "created_at": None,
+            "resolved_at": None,
+        },
+    }
+    return {
+        "project": project,
+        "title": title,
+        "autonomy": autonomy,
+        "orca_run_id": None,
+        "current_stage": "intake",
+        "stages": stages,
+        "loop_counts": {},
+        "gates": gates,
+        "cards": {},
+        "orca_task_map": {},
+        "metrics": {
+            "estimated_cost_usd": 0.0,
+            "workers_started": 0,
+        },
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+def init_project(
+    project: str,
+    *,
+    projects_dir: Path | str | None = None,
+    title: str | None = None,
+    autonomy: str | None = None,
+    force: bool = False,
+) -> Path:
+    """Initialize a new SDD project directory structure, state.json, and events.jsonl."""
+    clean_slug = project.strip()
+    if not clean_slug:
+        raise StateError("Project slug cannot be empty.")
+
+    cfg = load_pipeline_config()
+    raw_autonomy = cfg.get("autonomy", "gated")
+    if isinstance(raw_autonomy, dict):
+        raw_autonomy = raw_autonomy.get("default", "gated")
+    resolved_autonomy = (autonomy or str(raw_autonomy)).strip().lower()
+    if resolved_autonomy not in AUTONOMY_MODES:
+        raise StateError(
+            f"Invalid autonomy '{resolved_autonomy}'. Expected one of: {sorted(AUTONOMY_MODES)}"
+        )
+
+    project_dir = resolve_projects_dir(projects_dir) / clean_slug
+    st_path = state_file_path(project_dir)
+    if st_path.is_file() and not force:
+        raise StateError(
+            f"Project '{clean_slug}' is already initialized at {project_dir}. Use --force to overwrite."
+        )
+
+    sdd = sdd_dir(project_dir)
+    for sub in ("reviews", "reports", "specs"):
+        (sdd / sub).mkdir(parents=True, exist_ok=True)
+    (project_dir / "src").mkdir(parents=True, exist_ok=True)
+    (project_dir / "tests").mkdir(parents=True, exist_ok=True)
+
+    resolved_title = title or clean_slug.replace("-", " ").replace("_", " ").title()
+    brief_path = sdd / "00-brief.md"
+    if not brief_path.is_file() or force:
+        atomic_write_text(brief_path, _render_brief_template(clean_slug, resolved_title))
+
+    state = _initial_state(clean_slug, resolved_title, resolved_autonomy)
+    atomic_write_json(st_path, state)
+    if force and events_file_path(project_dir).is_file():
+        events_file_path(project_dir).unlink()
+    append_event(
+        project_dir,
+        action="project_initialized",
+        message=f"Initialized SDD project '{clean_slug}' (autonomy={resolved_autonomy})",
+        stage="intake",
+        role="coordinator",
+        artifact="00-brief.md",
+    )
+    return project_dir
+
+
+def transition_stage(
+    project_dir: Path,
+    stage_id: str,
+    *,
+    start: bool = False,
+    done: bool = False,
+    loop_to: str | None = None,
+    artifact: str | None = None,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """Validate and execute a stage start, completion, or allowed loopback."""
+    actions_selected = int(start) + int(done) + int(loop_to is not None)
+    if actions_selected != 1:
+        raise StateError(
+            "Specify exactly one of --start, --done, or --loop-to <target>."
+        )
+
+    if stage_id not in STAGE_BY_ID:
+        raise StateError(
+            f"Unknown stage '{stage_id}'. Valid stages: {', '.join(STAGE_IDS)}"
+        )
+
+    state = load_state(project_dir)
+    stages = state["stages"]
+    current_stage = state["current_stage"]
+    target_rec = stages[stage_id]
+    now = utc_now_iso()
+
+    if start:
+        idx = STAGE_INDEX[stage_id]
+        if idx == 0:
+            if target_rec["status"] == "done":
+                raise StateError("Stage 'intake' is already done.")
+            if current_stage != "intake":
+                raise StateError(
+                    f"Cannot start 'intake' while current_stage is '{current_stage}'."
+                )
+        else:
+            prev_id = STAGE_IDS[idx - 1]
+            # Allow re-entering current_stage cleanly if a loopback already positioned it as in_progress.
+            if stage_id == current_stage and target_rec["status"] == "in_progress":
+                if artifact:
+                    target_rec["artifact"] = artifact
+                save_state(project_dir, state)
+                return state
+            if current_stage != prev_id or stages[prev_id]["status"] != "done":
+                raise StateError(
+                    f"Illegal stage transition: cannot start '{stage_id}' from "
+                    f"current_stage='{current_stage}' (status='{stages[current_stage]['status']}'). "
+                    f"Previous stage '{prev_id}' must be 'done'."
+                )
+            if target_rec["status"] == "done":
+                raise StateError(
+                    f"Stage '{stage_id}' is already done; use an allowed loopback instead."
+                )
+
+        state["current_stage"] = stage_id
+        target_rec["status"] = "in_progress"
+        target_rec["started_at"] = now
+        target_rec["completed_at"] = None
+        target_rec["duration_sec"] = None
+        if artifact:
+            target_rec["artifact"] = artifact
+        save_state(project_dir, state)
+        append_event(
+            project_dir,
+            action="stage_started",
+            message=note or f"Started stage {STAGE_BY_ID[stage_id].number}. {stage_id}",
+            stage=stage_id,
+            role="coordinator",
+            artifact=artifact,
+        )
+        return state
+
+    if done:
+        if current_stage != stage_id or target_rec["status"] != "in_progress":
+            raise StateError(
+                f"Cannot complete stage '{stage_id}': current_stage='{current_stage}', "
+                f"status='{target_rec['status']}' (expected 'in_progress')."
+            )
+        target_rec["status"] = "done"
+        target_rec["completed_at"] = now
+        started_dt = parse_iso_datetime(target_rec.get("started_at"))
+        completed_dt = parse_iso_datetime(now)
+        if started_dt and completed_dt:
+            target_rec["duration_sec"] = round(
+                max(0.0, (completed_dt - started_dt).total_seconds()), 3
+            )
+        if artifact:
+            target_rec["artifact"] = artifact
+        save_state(project_dir, state)
+        append_event(
+            project_dir,
+            action="stage_completed",
+            message=note or f"Completed stage {STAGE_BY_ID[stage_id].number}. {stage_id}",
+            stage=stage_id,
+            role="coordinator",
+            artifact=artifact or target_rec.get("artifact"),
+        )
+        return state
+
+    assert loop_to is not None
+    if loop_to not in STAGE_BY_ID:
+        raise StateError(
+            f"Unknown loopback target '{loop_to}'. Valid stages: {', '.join(STAGE_IDS)}"
+        )
+    if current_stage != stage_id:
+        raise StateError(
+            f"Cannot loopback from '{stage_id}' while current_stage is '{current_stage}'."
+        )
+    if target_rec["status"] == "pending":
+        raise StateError(
+            f"Cannot loopback from '{stage_id}' before it has been started."
+        )
+
+    edge = (stage_id, loop_to)
+    if edge not in ALLOWED_LOOPBACKS:
+        allowed_desc = ", ".join(f"{a}->{b} (max {m})" for (a, b), m in ALLOWED_LOOPBACKS.items())
+        raise StateError(
+            f"Illegal loopback '{stage_id}->{loop_to}'. Allowed loopbacks: {allowed_desc}"
+        )
+
+    max_loops = ALLOWED_LOOPBACKS[edge]
+    loop_counts = state.setdefault("loop_counts", {})
+    edge_key = f"{stage_id}->{loop_to}"
+    used_loops = int(loop_counts.get(edge_key, 0))
+    if used_loops >= max_loops:
+        raise StateError(
+            f"Loopback limit exceeded for '{edge_key}': {used_loops}/{max_loops} already used. "
+            "Escalate to human intervention."
+        )
+
+    loop_counts[edge_key] = used_loops + 1
+    target_rec["loops"] = int(target_rec.get("loops", 0)) + 1
+
+    # Reset intermediate stages between target (exclusive) and source (inclusive) back to pending.
+    target_idx = STAGE_INDEX[loop_to]
+    source_idx = STAGE_INDEX[stage_id]
+    for reset_idx in range(target_idx + 1, source_idx + 1):
+        reset_id = STAGE_IDS[reset_idx]
+        stages[reset_id]["status"] = "pending"
+        stages[reset_id]["completed_at"] = None
+
+    dest_rec = stages[loop_to]
+    dest_rec["status"] = "in_progress"
+    dest_rec["started_at"] = now
+    dest_rec["completed_at"] = None
+    dest_rec["duration_sec"] = None
+    if artifact:
+        target_rec["artifact"] = artifact
+    state["current_stage"] = loop_to
+
+    save_state(project_dir, state)
+    append_event(
+        project_dir,
+        action="stage_loopback",
+        message=note or f"Loopback {edge_key} ({used_loops + 1}/{max_loops})",
+        stage=loop_to,
+        role="coordinator",
+        artifact=artifact,
+    )
+    return state
+
+
+def update_gate(
+    project_dir: Path,
+    gate_id: str,
+    *,
+    approve: bool = False,
+    reject: bool = False,
+    create: bool = False,
+    task_id: str | None = None,
+    note: str | None = None,
+    live: bool = False,
+    orca_client: Any | None = None,
+) -> dict[str, Any]:
+    """Create, approve, or reject a human decision gate (G1, G2, G3)."""
+    norm_gate = gate_id.strip().upper()
+    if norm_gate not in GATE_IDS:
+        raise StateError(f"Unknown gate '{gate_id}'. Valid gates: {', '.join(GATE_IDS)}")
+
+    actions_selected = int(approve) + int(reject) + int(create)
+    if actions_selected != 1:
+        raise StateError("Specify exactly one of --create, --approve, or --reject.")
+
+    state = load_state(project_dir)
+    gate = state["gates"][norm_gate]
+    now = utc_now_iso()
+
+    client = orca_client
+    if client is None and (live or gate.get("orca_gate_id") or create):
+        from factory.cli.orca_client import DryRunOrcaClient, OrcaClient
+
+        client = OrcaClient() if live else DryRunOrcaClient(project_dir)
+
+    if create:
+        resolved_orca_task = task_id
+        if resolved_orca_task and resolved_orca_task in state.get("orca_task_map", {}):
+            resolved_orca_task = state["orca_task_map"][resolved_orca_task]
+
+        gate["status"] = "pending"
+        gate["task_id"] = task_id
+        gate["note"] = note
+        gate["created_at"] = now
+        gate["resolved_at"] = None
+
+        if client is not None and resolved_orca_task:
+            question = note or f"Decision gate {norm_gate} at stage {gate['stage']}"
+            receipt = client.gate_create(
+                task_id=resolved_orca_task,
+                question=question,
+                options=["approve", "reject"],
+            )
+            gate["orca_gate_id"] = receipt.get("id")
+
+        save_state(project_dir, state)
+        append_event(
+            project_dir,
+            action="gate_created",
+            message=note or f"Gate {norm_gate} created",
+            stage=gate["stage"],
+            card_id=task_id,
+            role="coordinator",
+        )
+        return state
+
+    resolution = "approve" if approve else "reject"
+    gate["status"] = "approved" if approve else "rejected"
+    gate["resolved_at"] = now
+    if note is not None:
+        gate["note"] = note
+    if task_id is not None:
+        gate["task_id"] = task_id
+
+    if client is not None and gate.get("orca_gate_id"):
+        client.gate_resolve(gate_id=gate["orca_gate_id"], resolution=resolution)
+
+    save_state(project_dir, state)
+    append_event(
+        project_dir,
+        action=f"gate_{gate['status']}",
+        message=note or f"Gate {norm_gate} {gate['status']}",
+        stage=gate["stage"],
+        card_id=gate.get("task_id"),
+        role="human",
+    )
+    return state
+
+
+def _default_card(card_id: str, card_type: str = "task", title: str | None = None) -> dict[str, Any]:
+    """Construct a canonical card record with all expected Kanban fields."""
+    now = utc_now_iso()
+    return {
+        "id": card_id,
+        "type": card_type,
+        "title": title or card_id,
+        "parent": None,
+        "children": [],
+        "column": "backlog",
+        "author_vendor": None,
+        "reviewer_vendor": None,
+        "review_round": 0,
+        "subtasks": {},
+        "artifacts": [],
+        "agent": None,
+        "started_at": None,
+        "updated_at": now,
+        "reqs": [],
+        "acs": [],
+        "size": None,
+        "deps": [],
+        "owns": [],
+        "dod": [],
+        "orca_task_id": None,
+        "orca_status": None,
+        "verdict": None,
+    }
+
+
+def upsert_card(
+    project_dir: Path,
+    card_id: str,
+    *,
+    create_only: bool = False,
+    update_only: bool = False,
+    column: str | None = None,
+    card_type: str | None = None,
+    title: str | None = None,
+    parent: str | None = None,
+    author_vendor: str | None = None,
+    reviewer_vendor: str | None = None,
+    review_round: int | None = None,
+    verdict: str | None = None,
+    subtasks: list[str] | None = None,
+    artifacts: list[str] | None = None,
+    agent_role: str | None = None,
+    agent_vendor: str | None = None,
+    reqs: list[str] | None = None,
+    acs: list[str] | None = None,
+) -> dict[str, Any]:
+    """Add or update a Kanban card in state.json and log a corresponding event."""
+    state = load_state(project_dir)
+    cards = state.setdefault("cards", {})
+    exists = card_id in cards
+
+    if create_only and exists:
+        raise StateError(f"Card '{card_id}' already exists.")
+    if update_only and not exists:
+        raise StateError(f"Card '{card_id}' does not exist.")
+
+    if column is not None and column not in KANBAN_COLUMN_SET:
+        raise StateError(
+            f"Invalid column '{column}'. Valid columns: {', '.join(sorted(KANBAN_COLUMN_SET))}"
+        )
+    if card_type is not None and card_type not in CARD_TYPES:
+        raise StateError(
+            f"Invalid card type '{card_type}'. Valid types: {', '.join(sorted(CARD_TYPES))}"
+        )
+    if author_vendor is not None and author_vendor not in VALID_VENDORS:
+        raise StateError(
+            f"Invalid author_vendor '{author_vendor}'. Valid vendors: {', '.join(VALID_VENDORS)}"
+        )
+    if reviewer_vendor is not None and reviewer_vendor not in VALID_VENDORS:
+        raise StateError(
+            f"Invalid reviewer_vendor '{reviewer_vendor}'. Valid vendors: {', '.join(VALID_VENDORS)}"
+        )
+
+    now = utc_now_iso()
+    card = cards.get(card_id)
+    if card is None:
+        card = _default_card(card_id, card_type=card_type or "task", title=title)
+        cards[card_id] = card
+
+    if card_type is not None:
+        card["type"] = card_type
+    if title is not None:
+        card["title"] = title
+    if parent is not None:
+        card["parent"] = parent
+    if column is not None:
+        card["column"] = column
+        if column == "in_progress" and not card.get("started_at"):
+            card["started_at"] = now
+    if author_vendor is not None:
+        card["author_vendor"] = author_vendor
+    if reviewer_vendor is not None:
+        card["reviewer_vendor"] = reviewer_vendor
+    if review_round is not None:
+        card["review_round"] = review_round
+    if verdict is not None:
+        card["verdict"] = verdict
+    if reqs is not None:
+        card["reqs"] = reqs
+    if acs is not None:
+        card["acs"] = acs
+
+    if agent_role is not None or agent_vendor is not None:
+        agent_meta = dict(card.get("agent") or {})
+        if agent_role is not None:
+            agent_meta["role"] = agent_role
+        if agent_vendor is not None:
+            agent_meta["vendor"] = agent_vendor
+        card["agent"] = agent_meta
+
+    if artifacts:
+        existing_artifacts = list(card.get("artifacts") or [])
+        for art in artifacts:
+            if art not in existing_artifacts:
+                existing_artifacts.append(art)
+        card["artifacts"] = existing_artifacts
+
+    if subtasks:
+        sub_map = dict(card.get("subtasks") or {})
+        children = list(card.get("children") or [])
+        for entry in subtasks:
+            if "=" not in entry:
+                raise StateError(
+                    f"Invalid subtask assignment '{entry}'. Expected format '<subtask_id>=<status>'."
+                )
+            sub_id, sub_status = (part.strip() for part in entry.split("=", 1))
+            sub_rec = dict(sub_map.get(sub_id) or {"id": sub_id, "title": sub_id})
+            sub_rec["status"] = sub_status
+            sub_map[sub_id] = sub_rec
+            if sub_id not in children:
+                children.append(sub_id)
+        card["subtasks"] = sub_map
+        card["children"] = children
+
+    card["updated_at"] = now
+    save_state(project_dir, state)
+
+    action = "card_created" if not exists else "card_updated"
+    if verdict == "changes_requested":
+        action = "changes_requested"
+    append_event(
+        project_dir,
+        action=action,
+        message=f"Card {card_id} -> column={card['column']}"
+        + (f", verdict={verdict}" if verdict else ""),
+        stage=state.get("current_stage"),
+        card_id=card_id,
+        role=(card.get("agent") or {}).get("role"),
+        vendor=(card.get("agent") or {}).get("vendor") or card.get("author_vendor"),
+        artifact=artifacts[-1] if artifacts else None,
+    )
+    return card
