@@ -99,25 +99,36 @@ def resolve_orca_binary() -> str:
 
 
 def _extract_record(payload: Any, wrapper_keys: tuple[str, ...]) -> dict[str, Any]:
-    """Normalize single-record JSON responses from Orca CLI."""
+    """Normalize single-record JSON responses from Orca CLI (including ok/result envelope)."""
     if isinstance(payload, dict):
+        if payload.get("ok") is False:
+            raise OrcaError(f"Orca returned error payload: {payload}")
+        cur: dict[str, Any] = (
+            payload["result"] if isinstance(payload.get("result"), dict) else payload
+        )
         for key in wrapper_keys:
-            inner = payload.get(key)
+            inner = cur.get(key)
             if isinstance(inner, dict):
                 return inner
-        return payload
+        return cur
     raise OrcaError(f"Expected JSON object from Orca, got: {type(payload).__name__}")
 
 
 def _extract_list(payload: Any, wrapper_keys: tuple[str, ...]) -> list[dict[str, Any]]:
-    """Normalize list JSON responses from Orca CLI."""
+    """Normalize list JSON responses from Orca CLI (including ok/result envelope)."""
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, dict)]
     if isinstance(payload, dict):
-        for key in wrapper_keys:
-            inner = payload.get(key)
-            if isinstance(inner, list):
-                return [item for item in inner if isinstance(item, dict)]
+        if payload.get("ok") is False:
+            raise OrcaError(f"Orca returned error payload: {payload}")
+        cur: Any = payload["result"] if "result" in payload else payload
+        if isinstance(cur, list):
+            return [item for item in cur if isinstance(item, dict)]
+        if isinstance(cur, dict):
+            for key in wrapper_keys:
+                inner = cur.get(key)
+                if isinstance(inner, list):
+                    return [item for item in inner if isinstance(item, dict)]
     raise OrcaError(f"Expected JSON list from Orca, got: {type(payload).__name__}")
 
 

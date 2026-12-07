@@ -299,3 +299,52 @@ def test_live_orca_client_subprocess_wrapper(
     monkeypatch.setattr(subprocess, "run", fail_run)
     with pytest.raises(OrcaError, match="boom"):
         client.run_create("Fail")
+
+
+def test_live_orca_client_result_envelope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORCA_CLI_COMMAND", "/mock/bin/orca")
+
+    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        sub = cmd[2]
+        if sub == "run-create":
+            out = json.dumps({"ok": True, "result": {"runId": "run_env_1", "objective": "Obj"}})
+        elif sub == "task-create":
+            out = json.dumps({"ok": True, "result": {"taskId": "task_env_1", "status": "ready"}})
+        elif sub == "task-list":
+            out = json.dumps(
+                {
+                    "ok": True,
+                    "result": {
+                        "tasks": [{"id": "task_env_1", "status": "ready", "title": "E-01"}],
+                        "runId": "run_env_1",
+                    },
+                }
+            )
+        elif sub == "worker-list":
+            out = json.dumps(
+                {
+                    "ok": True,
+                    "result": {
+                        "workers": [],
+                        "scope": {"run": "run_env_1", "source": "flag"},
+                    },
+                }
+            )
+        else:
+            out = json.dumps({"ok": False, "error": "unexpected"})
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    client = OrcaClient()
+    assert client.run_create("Obj")["runId"] == "run_env_1"
+    spec_f = tmp_path / "s.md"
+    spec_f.write_text("hi", encoding="utf-8")
+    assert client.task_create("E-01", spec_f, run_id="run_env_1")["taskId"] == "task_env_1"
+    tasks = client.task_list(run_id="run_env_1")
+    assert len(tasks) == 1 and tasks[0]["id"] == "task_env_1"
+    assert client.worker_list(run_id="run_env_1") == []
+
+    with pytest.raises(OrcaError, match="error payload"):
+        client.gate_create("task_env_1", "Fail?")
