@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coffee Memory — Стойка бариста</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- PIN Login Overlay (REQ-009) -->
+    <section id="login-overlay" data-testid="login-overlay" class="login-overlay">
+      <div class="login-card">
+        <h1>Coffee Memory</h1>
+        <p class="login-subtitle">Вход для сотрудников сети кофеен</p>
+        <form id="login-form" novalidate>
+          <div class="role-toggle" role="group" aria-label="Выбор роли">
+            <button
+              type="button"
+              id="login-role-barista"
+              data-login-role="barista"
+              class="btn btn-secondary is-active"
+              aria-pressed="true"
+            >
+              Бариста
+            </button>
+            <button
+              type="button"
+              id="login-role-admin"
+              data-login-role="admin"
+              class="btn btn-secondary"
+              aria-pressed="false"
+            >
+              Админ
+            </button>
+          </div>
+          <div class="form-field">
+            <label for="login-pin">PIN-код</label>
+            <input
+              id="login-pin"
+              name="pin"
+              type="password"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Введите PIN"
+              required
+            />
+          </div>
+          <div id="login-error" class="alert-error" role="alert" hidden></div>
+          <div style="margin-top: 16px">
+            <button id="login-submit-btn" type="submit" class="btn btn-primary" style="width: 100%">
+              Войти
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main Tablet Application Shell -->
+    <div id="app-shell" hidden>
+      <header class="topbar">
+        <div class="topbar-brand">
+          <h1 class="brand-title">Coffee Memory</h1>
+          <span id="role-pill" data-testid="role-pill" class="role-pill">Бариста</span>
+        </div>
+
+        <div class="topbar-cafe">
+          <label for="cafe-select">Кофейня:</label>
+          <select id="cafe-select" data-testid="cafe-select" aria-label="Активная кофейня">
+            <option value="">— Выберите кофейню —</option>
+          </select>
+          <span id="active-cafe-name" data-testid="active-cafe-name" class="active-cafe-badge">
+            Кофейня не выбрана
+          </span>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            id="admin-nav-btn"
+            data-testid="admin-nav-btn"
+            data-role-only="admin"
+            type="button"
+            class="btn btn-secondary"
+            hidden
+          >
+            Администрирование
+          </button>
+          <button id="logout-btn" data-testid="logout-btn" type="button" class="btn btn-secondary">
+            Выйти
+          </button>
+        </div>
+      </header>
+
+      <div
+        id="cafe-warning-banner"
+        data-testid="cafe-warning-banner"
+        class="alert-banner alert-warning"
+        role="alert"
+      >
+        Выберите активную кофейню, чтобы оформлять заказы и регистрировать гостей.
+      </div>
+
+      <main class="main-container">
+        <!-- Barista Counter Workspace -->
+        <div id="barista-workspace" class="workspace-grid">
+          <!-- Search & Registration Column -->
+          <section id="search-section" class="panel" aria-label="Поиск гостя">
+            <div class="panel-header">
+              <h2>Поиск гостя</h2>
+              <button
+                id="open-register-btn"
+                data-testid="open-register-btn"
+                type="button"
+                class="btn btn-accent"
+              >
+                + Новый гость
+              </button>
+            </div>
+
+            <form id="search-form" class="search-bar" novalidate>
+              <input
+                id="search-input"
+                data-testid="search-input"
+                type="search"
+                placeholder="Телефон (от 4 цифр) или имя..."
+                aria-label="Поиск по телефону или имени"
+              />
+              <button id="search-btn" type="submit" class="btn btn-primary">Найти</button>
+            </form>
+
+            <div id="search-results" data-testid="search-results" class="cards-stack">
+              <p class="muted-text">Введите минимум 2 символа имени или 4 цифры номера телефона.</p>
+            </div>
+          </section>
+
+          <!-- Guest Profile & Orders Column -->
+          <section
+            id="customer-profile-panel"
+            data-testid="customer-profile-panel"
+            class="panel"
+            aria-label="Профиль гостя"
+            hidden
+          >
+            <div class="panel-header">
+              <div>
+                <h2 id="profile-name"></h2>
+                <div id="profile-phone" class="muted-text"></div>
+              </div>
+              <div class="actions-row">
+                <button
+                  id="profile-repeat-usual-btn"
+                  data-testid="profile-repeat-usual-btn"
+                  type="button"
+                  class="btn btn-primary"
+                >
+                  Повторить как обычно
+                </button>
+                <span id="profile-usual-hint" class="hint-text" hidden>Выберите «Как обычно»</span>
+              </div>
+            </div>
+
+            <div class="profile-meta">
+              <div>
+                <strong>Активных заказов:</strong>
+                <span id="profile-order-count">0</span>
+              </div>
+              <div>
+                <strong>Заметки бариста:</strong>
+                <span id="profile-notes">—</span>
+              </div>
+            </div>
+
+            <div class="actions-row">
+              <button id="edit-customer-btn" type="button" class="btn btn-secondary">
+                Редактировать гостя
+              </button>
+              <button
+                id="share-qr-btn"
+                data-testid="share-qr-btn"
+                type="button"
+                class="btn btn-secondary"
+              >
+                QR и ссылка
+              </button>
+              <button
+                id="add-recipe-btn"
+                data-testid="add-recipe-btn"
+                type="button"
+                class="btn btn-accent"
+              >
+                + Новый рецепт
+              </button>
+            </div>
+
+            <div class="section-block">
+              <div class="panel-header">
+                <h3>Рецепты гостя</h3>
+              </div>
+              <div id="recipes-list" data-testid="recipes-list" class="cards-stack"></div>
+            </div>
+
+            <div class="section-block">
+              <div class="panel-header">
+                <h3>Недавние заказы по сети</h3>
+              </div>
+              <div
+                id="orders-history-list"
+                data-testid="orders-history-list"
+                class="cards-stack"
+              ></div>
+            </div>
+
+            <div
+              id="danger-zone"
+              data-testid="danger-zone"
+              data-role-only="admin"
+              class="danger-zone"
+              hidden
+            ></div>
+          </section>
+        </div>
+
+        <!-- Admin Panel (strictly visible only when role === 'admin') -->
+        <section
+          id="admin-panel"
+          data-testid="admin-panel"
+          data-role-only="admin"
+          class="panel"
+          hidden
+        ></section>
+      </main>
+    </div>
+
+    <!-- Modal: Create / Edit Customer (REQ-003) -->
+    <div
+      id="customer-modal"
+      data-testid="customer-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="customer-modal-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="panel-header">
+          <h2 id="customer-modal-title">Регистрация гостя</h2>
+          <button id="customer-cancel-btn" type="button" class="btn btn-secondary">Закрыть</button>
+        </div>
+
+        <form id="customer-form" class="form-grid" novalidate>
+          <div class="form-field">
+            <label for="customer-name-input">Имя гостя *</label>
+            <input id="customer-name-input" name="name" type="text" maxlength="120" required />
+          </div>
+
+          <div class="form-field">
+            <label for="customer-phone-input">Телефон (E.164 / +7...) *</label>
+            <input
+              id="customer-phone-input"
+              name="phone"
+              type="tel"
+              placeholder="+7 999 123-45-67"
+              required
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="customer-notes-input">Внутренние заметки бариста (до 500 символов)</label>
+            <textarea id="customer-notes-input" name="notes" maxlength="500"></textarea>
+          </div>
+
+          <div id="consent-field-group" class="form-field">
+            <label id="consent-checkbox-wrapper" class="checkbox-row" for="customer-consent-checkbox">
+              <input id="customer-consent-checkbox" name="consent_accepted" type="checkbox" />
+              <span>Согласие на обработку ПДн (152-ФЗ) *</span>
+            </label>
+          </div>
+
+          <div id="customer-modal-error" class="alert-error" role="alert" hidden></div>
+
+          <div id="duplicate-phone-alert" class="alert-warning alert-banner" style="margin: 0" hidden>
+            <div id="duplicate-phone-message">Гость с таким номером уже зарегистрирован.</div>
+            <div style="margin-top: 10px">
+              <button
+                id="open-duplicate-btn"
+                data-testid="open-duplicate-btn"
+                type="button"
+                class="btn btn-primary"
+                hidden
+              >
+                Открыть существующий профиль
+              </button>
+            </div>
+          </div>
+
+          <div class="actions-row" style="justify-content: flex-end; margin-top: 8px">
+            <button id="customer-submit-btn" type="submit" class="btn btn-primary">
+              Сохранить клиента
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Create / Edit Recipe (REQ-004, REQ-005) -->
+    <div
+      id="recipe-modal"
+      data-testid="recipe-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="recipe-modal-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="panel-header">
+          <h2 id="recipe-modal-title">Новый рецепт</h2>
+          <button id="recipe-cancel-btn" type="button" class="btn btn-secondary">Закрыть</button>
+        </div>
+
+        <form id="recipe-form" class="form-grid" novalidate>
+          <div class="form-field">
+            <label for="recipe-name-input">Название рецепта *</label>
+            <input id="recipe-name-input" name="name" type="text" maxlength="120" required />
+          </div>
+
+          <div class="form-grid form-grid-2">
+            <div class="form-field">
+              <label for="recipe-base-select">Напиток (база) *</label>
+              <select id="recipe-base-select" name="base"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-volume-select">Объём *</label>
+              <select id="recipe-volume-select" name="volume"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-milk-select">Молоко *</label>
+              <select id="recipe-milk-select" name="milk"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-shots-input">Шоты эспрессо (1–6) *</label>
+              <input id="recipe-shots-input" name="shots" type="number" min="1" max="6" value="2" />
+            </div>
+            <div class="form-field">
+              <label for="recipe-syrup-select">Сироп</label>
+              <select id="recipe-syrup-select" name="syrup"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-sugar-select">Сахар *</label>
+              <select id="recipe-sugar-select" name="sugar"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-temperature-select">Температура *</label>
+              <select id="recipe-temperature-select" name="temperature"></select>
+            </div>
+            <div class="form-field">
+              <label for="recipe-toppings-select">Топпинг</label>
+              <select id="recipe-toppings-select" name="toppings"></select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="recipe-notes-input">
+              Дополнительные пожелания (<span id="recipe-notes-counter">0 / 500</span>)
+            </label>
+            <textarea id="recipe-notes-input" name="custom_notes" maxlength="500"></textarea>
+          </div>
+
+          <div class="form-grid form-grid-2">
+            <label class="checkbox-row" for="recipe-favorite-checkbox">
+              <input id="recipe-favorite-checkbox" name="is_favorite" type="checkbox" />
+              <span>★ Избранный</span>
+            </label>
+            <label class="checkbox-row" for="recipe-usual-checkbox">
+              <input id="recipe-usual-checkbox" name="is_usual" type="checkbox" />
+              <span>☕ Как обычно</span>
+            </label>
+          </div>
+
+          <div id="recipe-modal-error" class="alert-error" role="alert" hidden></div>
+
+          <div class="actions-row" style="justify-content: flex-end; margin-top: 8px">
+            <button id="recipe-submit-btn" type="submit" class="btn btn-primary">
+              Сохранить рецепт
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: QR & Share Link (REQ-007) -->
+    <div
+      id="qr-modal"
+      data-testid="qr-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="qr-modal-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="panel-header">
+          <h2 id="qr-modal-title">Персональная ссылка гостя</h2>
+          <button id="qr-close-btn" type="button" class="btn btn-secondary">Закрыть</button>
+        </div>
+
+        <p class="muted-text">
+          Покажите QR-код гостю или скопируйте ссылку. На странице отображаются только имя и рецепты (без телефона и истории заказов).
+        </p>
+
+        <div id="qr-svg-container" data-testid="qr-svg-container" class="qr-box"></div>
+
+        <div class="form-field">
+          <label for="share-url-input">Ссылка /my/&lt;token&gt;</label>
+          <input id="share-url-input" data-testid="share-url-input" type="text" readonly />
+        </div>
+
+        <div class="actions-row" style="margin-top: 12px">
+          <button
+            id="copy-share-url-btn"
+            data-testid="copy-share-url-btn"
+            type="button"
+            class="btn btn-primary"
+          >
+            Копировать ссылку
+          </button>
+          <button
+            id="rotate-share-token-btn"
+            data-testid="rotate-share-token-btn"
+            type="button"
+            class="btn btn-accent"
+          >
+            Перевыпустить ссылку
+          </button>
+        </div>
+
+        <div id="qr-modal-status" class="alert-success" hidden></div>
+      </div>
+    </div>
+
+    <!-- Modal: Confirm Hybrid PD Erasure (REQ-008 Admin only) -->
+    <div
+      id="erase-modal"
+      data-testid="erase-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="erase-modal-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="panel-header">
+          <h2 id="erase-modal-title">Удаление ПДн (152-ФЗ)</h2>
+          <button id="cancel-erase-btn" type="button" class="btn btn-secondary">Отмена</button>
+        </div>
+        <p id="erase-modal-desc">
+          Это действие необратимо удалит профиль гостя, телефон, заметки, рецепты и ссылку, а заказы будут обезличены.
+        </p>
+        <div class="actions-row" style="justify-content: flex-end; margin-top: 16px">
+          <button
+            id="confirm-erase-btn"
+            data-testid="confirm-erase-btn"
+            type="button"
+            class="btn btn-danger"
+          >
+            Подтвердить удаление ПДн
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Confirm Delete Recipe -->
+    <div
+      id="delete-recipe-modal"
+      data-testid="delete-recipe-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-recipe-modal-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="panel-header">
+          <h2 id="delete-recipe-modal-title">Удалить рецепт?</h2>
+          <button id="cancel-delete-recipe-btn" type="button" class="btn btn-secondary">Отмена</button>
+        </div>
+        <p id="delete-recipe-desc"></p>
+        <div class="actions-row" style="justify-content: flex-end; margin-top: 16px">
+          <button id="confirm-delete-recipe-btn" type="button" class="btn btn-danger">
+            Удалить рецепт
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notifications (10s Undo & Status) -->
+    <div class="toast-stack" aria-live="polite">
+      <div id="undo-toast" data-testid="undo-toast" class="undo-toast" hidden>
+        <span id="undo-toast-message"></span>
+        <div class="actions-row">
+          <button
+            id="undo-order-btn"
+            data-testid="undo-order-btn"
+            type="button"
+            class="btn btn-accent"
+          >
+            Отменить (10с)
+          </button>
+          <button id="undo-dismiss-btn" type="button" class="btn btn-secondary">Скрыть</button>
+        </div>
+      </div>
+      <div id="status-toast" data-testid="status-toast" class="status-toast" hidden></div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
