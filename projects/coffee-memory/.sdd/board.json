@@ -1,10 +1,10 @@
 {
   "project": "coffee-memory",
   "title": "Coffee Memory MVP",
-  "updated_at": "2026-12-07T19:27:24Z",
+  "updated_at": "2026-12-07T19:56:20Z",
   "autonomy": "autonomous",
   "orca_run_id": "run_7394c0c6281d",
-  "current_stage": "implement",
+  "current_stage": "qa",
   "stages": [
     {
       "id": "intake",
@@ -83,10 +83,10 @@
       "index": 6,
       "number": "5",
       "label": "5 Implement",
-      "status": "in_progress",
-      "started_at": "2026-12-07T19:27:23Z",
-      "completed_at": null,
-      "duration_sec": 0,
+      "status": "done",
+      "started_at": "2026-12-07T19:52:40Z",
+      "completed_at": "2026-12-07T19:54:59Z",
+      "duration_sec": 139.0,
       "artifact": null,
       "loops": 0
     },
@@ -95,20 +95,20 @@
       "index": 7,
       "number": "6",
       "label": "6 Code Review",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": 0,
-      "artifact": null,
-      "loops": 0
+      "status": "done",
+      "started_at": "2026-12-07T19:55:00Z",
+      "completed_at": "2026-12-07T19:56:18Z",
+      "duration_sec": 78.0,
+      "artifact": "reviews/T-006-r2.md",
+      "loops": 1
     },
     {
       "id": "qa",
       "index": 8,
       "number": "7",
       "label": "7 QA",
-      "status": "pending",
-      "started_at": null,
+      "status": "in_progress",
+      "started_at": "2026-12-07T19:56:18Z",
       "completed_at": null,
       "duration_sec": 0,
       "artifact": null,
@@ -226,7 +226,7 @@
         "T-001",
         "T-002"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -234,7 +234,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -266,7 +266,7 @@
         "T-004",
         "T-005"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -274,7 +274,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -305,7 +305,7 @@
         "T-006",
         "T-007"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -313,7 +313,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -343,7 +343,7 @@
       "children": [
         "T-008"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -351,7 +351,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:17Z",
       "reqs": [
         "REQ-001",
         "REQ-009"
@@ -375,34 +375,39 @@
         "T-001.2",
         "T-001.3"
       ],
-      "column": "ready",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-001.1",
           "title": "Initialize package.json (hono, @hono/node-server, pure-JS qrcode, vitest, jsdom), tsconfig.json, vitest.config.ts, and src/config/env.ts",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_6a4bc08d5b2f"
         },
         {
           "id": "T-001.2",
           "title": "Implement pure src/domain/ rules: E.164 phone normalizer & Cyrillic name folding, fixed curated modifier dictionary, deterministic recipe sorter, and typed error codes",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_92cdd2a4e756"
         },
         {
           "id": "T-001.3",
           "title": "Write Vitest unit tests (tests/unit/) covering phone normalization, modifier dictionary bounds, recipe sorting, and 10s undo window timing",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_de400a4a96a1"
         }
       ],
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-001-r1.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "claude"
+      },
+      "started_at": "2026-12-07T19:27:51Z",
+      "updated_at": "2026-12-07T19:52:37Z",
       "reqs": [
         "REQ-002",
         "REQ-003",
@@ -439,8 +444,8 @@
         "TypeScript strict build and cross-vendor review approved"
       ],
       "orca_task_id": "task_2c215f1791c6",
-      "orca_status": "ready",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     {
       "id": "T-002",
@@ -452,34 +457,36 @@
         "T-002.2",
         "T-002.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-002.1",
           "title": "Implement src/db/connection.ts (node:sqlite DatabaseSync, withTransaction BEGIN IMMEDIATE) and src/db/schema.ts (DDL, FK ON DELETE SET NULL/CASCADE, partial unique index)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_dfcc24355b59"
         },
         {
           "id": "T-002.2",
           "title": "Implement src/db/seed.ts for idempotent seeding of 3 cafes, scrypt PIN hashes (staff_config), and CSPRNG secrets (system_config)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_aaf2e14fcce4"
         },
         {
           "id": "T-002.3",
           "title": "Implement src/repositories/ (cafe, staff, customer, recipe, order, log) with parameterized queries and write tests/db/ schema & NFR-001 5k-customer benchmark tests",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_5c17cb50caed"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-002-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:37Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -528,8 +535,8 @@
         "All DB and repository tests passing with cross-vendor review approved"
       ],
       "orca_task_id": "task_e4efeaf80af5",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     {
       "id": "T-003",
@@ -541,34 +548,40 @@
         "T-003.2",
         "T-003.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 2,
       "subtasks": [
         {
           "id": "T-003.1",
           "title": "Implement authService, authMiddleware (HMAC HttpOnly cookie <= 12h, raw x-role 401, RBAC 403), cafeService, and routes/auth* & routes/cafes* (including admin PIN rotation & logs)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_c70a972e6c4b"
         },
         {
           "id": "T-003.2",
           "title": "Implement customerService & routes/customers* (< 150ms search, cafe_id + consent validation, 409 DUPLICATE_PHONE, 192-bit token rotation, pure-JS SVG QR, Admin PD erasure)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_8a177afd870c"
         },
         {
           "id": "T-003.3",
           "title": "Write Hono API tests (tests/api/auth-customers*) for auth, RBAC, cafe metadata edits, search, registration, QR SVG, token rotation, and hybrid PD erasure",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_c45ca4c9e46a"
         }
       ],
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-003-r1.md",
+        "reviews/T-003-r2.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "codex"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:56:14Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -617,8 +630,8 @@
         "API integration tests in tests/api/auth-customers* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_5fadd08c1cd2",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "ready",
+      "verdict": "approve"
     },
     {
       "id": "T-006",
@@ -631,40 +644,46 @@
         "T-006.3",
         "T-006.4"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 2,
       "subtasks": [
         {
           "id": "T-006.1",
           "title": "Build responsive tablet shell (src/public/index.html, src/public/styles.css) with >= 44px controls and >= 4.5:1 contrast for 768px-1366px",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_37c7bea4278c"
         },
         {
           "id": "T-006.2",
           "title": "Implement PIN login, localStorage cafe_id switcher, instant guest search, 0-match registration CTA, and consent-gated guest creation in src/public/app.js",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_e8c240a441f4"
         },
         {
           "id": "T-006.3",
           "title": "Implement curated recipe editor (default first-recipe is_usual=true), 1-click repeat + 10s undo banner, recent orders history, QR/copy/rotate link, and Admin controls in src/public/app.js",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_cef6d0b4d72d"
         },
         {
           "id": "T-006.4",
           "title": "Write fast Vitest DOM/HTTP UI tests (tests/ui/tablet*) verifying cafe_id persistence, form validation, usual defaults, undo UX, Admin RBAC hiding, and touch-target CSS rules",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_6cdf045942aa"
         }
       ],
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-006-r1.md",
+        "reviews/T-006-r2.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "antigravity"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:56:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -727,8 +746,8 @@
         "Fast Vitest DOM/UI tests in tests/ui/tablet* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_c3bd1f9f2e53",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "ready",
+      "verdict": "approve"
     },
     {
       "id": "T-008",
@@ -739,28 +758,33 @@
         "T-008.1",
         "T-008.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-008.1",
           "title": "Author Dockerfile (node:24-slim), .dockerignore, and docker-compose.yml with /app/data volume and /api/health healthcheck",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_15b8a8e43068"
         },
         {
           "id": "T-008.2",
           "title": "Author README.md covering local run, test suite execution, Docker Compose demo, and production BARISTA_PIN/ADMIN_PIN/SESSION_SECRET/AUDIT_SALT configuration",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_213001dfca5b"
         }
       ],
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-008-r1.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "claude"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:52:39Z",
       "reqs": [
         "REQ-001",
         "REQ-009"
@@ -786,8 +810,8 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_37f9353489d6",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     {
       "id": "T-004",
@@ -799,34 +823,36 @@
         "T-004.2",
         "T-004.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-004.1",
           "title": "Implement recipeService, routes/recipes*, and routes/modifiers* (curated dictionary validation, atomic is_usual swap, deterministic sorting)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_7d17a0b68b56"
         },
         {
           "id": "T-004.2",
           "title": "Implement orderService & routes/orders* (1-click usual + 409 USUAL_RECIPE_NOT_SET, recipe/history repeat, <= 10s soft undo + 409 UNDO_WINDOW_EXPIRED, top-20 active history)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_029e92960194"
         },
         {
           "id": "T-004.3",
           "title": "Write Hono API tests (tests/api/recipes-orders*) covering modifiers, atomic swap, sort order, 1-click orders, 10s boundary, and cross-cafe history",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_cb2dcddbe5c2"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-004-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:38Z",
       "reqs": [
         "REQ-001",
         "REQ-004",
@@ -871,8 +897,8 @@
         "API tests in tests/api/recipes-orders* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_712ce5b01675",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     {
       "id": "T-007",
@@ -883,28 +909,30 @@
         "T-007.1",
         "T-007.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-007.1",
           "title": "Implement responsive read-only customer view (src/public/my.html, src/public/my.js) fetching /api/public/share/:token with XSS-safe rendering and neutral 404 state",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_1b46e7329ca8"
         },
         {
           "id": "T-007.2",
           "title": "Write Vitest DOM/UI tests (tests/ui/customer*) verifying zero PII leakage, deterministic sort order, read-only DOM, and 404/405 handling",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_de110d64c48d"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-007-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:38Z",
       "reqs": [
         "REQ-005",
         "REQ-007"
@@ -930,8 +958,8 @@
         "Fast Vitest DOM/UI tests in tests/ui/customer* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_efae8ed00345",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     {
       "id": "T-005",
@@ -943,34 +971,37 @@
         "T-005.2",
         "T-005.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 2,
       "subtasks": [
         {
           "id": "T-005.1",
           "title": "Implement shareService and routes/public* (GET /api/public/share/:token, SSR GET /my/:token with allowlist DTO & escapeHtml, 404 on unknown/revoked, 405 on mutations)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_9eec1fec8c94"
         },
         {
           "id": "T-005.2",
           "title": "Implement routes/health* (GET /api/health), wire full Hono app + static asset serving in src/app.ts, and create src/server.ts entrypoint",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_3386a819470b"
         },
         {
           "id": "T-005.3",
           "title": "Write Hono API tests (tests/api/public-share*) verifying zero PII leaks, deterministic sort, 404 after rotation/erasure, 405 methods, and healthcheck",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_28f9585ecde0"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-005-r1.md",
+        "reviews/T-005-r2.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:15Z",
       "reqs": [
         "REQ-005",
         "REQ-007",
@@ -1005,7 +1036,7 @@
       ],
       "orca_task_id": "task_33a573360ec7",
       "orca_status": "pending",
-      "verdict": null
+      "verdict": "approve"
     }
   ],
   "reqs": {
@@ -1040,7 +1071,30 @@
         "T-006",
         "T-008"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors"
+      ],
       "tasks": [
         "T-002",
         "T-003",
@@ -1048,11 +1102,30 @@
         "T-006",
         "T-008"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/db/schema.ts",
+        "src/db/seed.ts",
+        "src/domain/errors.ts",
+        "src/domain/types.ts",
+        "src/public/app.js",
+        "src/repositories/cafeRepo.ts",
+        "src/routes/cafes.ts",
+        "src/routes/orders.ts",
+        "src/services/cafeService.ts",
+        "src/services/customerService.ts",
+        "src/services/orderService.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/api/public-share.test.ts",
+        "tests/api/recipes-orders.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/db/schema.test.ts",
+        "tests/ui/tablet.test.ts"
+      ],
+      "tests_passed": 22,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-002": {
       "id": "REQ-002",
@@ -1084,18 +1157,46 @@
         "T-003",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) > NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 11-digit phones starting with 8 or 7 to +7XXXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 10-digit phones starting with 9 to +79XXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 accepts strict E.164 international numbers (+10..15 digits)",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-003 AC-003.2 rejects empty, non-E.164, malformed, or out-of-range phone numbers with 400 INVALID_PHONE",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 AC-002.2 tryNormalizePhone returns canonical E.164 or null without throwing",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 extractSearchDigits strips non-digits for partial phone matching",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 foldName trims, lowercases Cyrillic/Latin, and maps ё/Ё to е",
+        "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 11-digit phones starting with 8 or 7 to +7XXXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 10-digit phones starting with 9 to +79XXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 accepts strict E.164 international numbers (+10..15 digits)",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-003 AC-003.2 rejects empty, non-E.164, malformed, or out-of-range phone numbers with 400 INVALID_PHONE",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 AC-002.2 tryNormalizePhone returns canonical E.164 or null without throwing",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 extractSearchDigits strips non-digits for partial phone matching",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 foldName trims, lowercases Cyrillic/Latin, and maps ё/Ё to е"
+      ],
       "tasks": [
         "T-001",
         "T-002",
         "T-003",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/phone.ts",
+        "src/repositories/customerRepo.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/db/benchmark-nfr001.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/phone.test.ts"
+      ],
+      "tests_passed": 18,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-003": {
       "id": "REQ-003",
@@ -1132,18 +1233,65 @@
         "T-003",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 11-digit phones starting with 8 or 7 to +7XXXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 10-digit phones starting with 9 to +79XXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 REQ-003 AC-002.2 AC-003.1 accepts strict E.164 international numbers (+10..15 digits)",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-003 AC-003.2 rejects empty, non-E.164, malformed, or out-of-range phone numbers with 400 INVALID_PHONE",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 AC-002.2 tryNormalizePhone returns canonical E.164 or null without throwing",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 extractSearchDigits strips non-digits for partial phone matching",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding > REQ-002 foldName trims, lowercases Cyrillic/Latin, and maps ё/Ё to е",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 11-digit phones starting with 8 or 7 to +7XXXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 normalizes 10-digit phones starting with 9 to +79XXXXXXXXX",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 REQ-003 AC-002.2 AC-003.1 accepts strict E.164 international numbers (+10..15 digits)",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-003 AC-003.2 rejects empty, non-E.164, malformed, or out-of-range phone numbers with 400 INVALID_PHONE",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 AC-002.2 tryNormalizePhone returns canonical E.164 or null without throwing",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 extractSearchDigits strips non-digits for partial phone matching",
+        "REQ-002 / REQ-003 Phone Normalization & Cyrillic Name Folding REQ-002 foldName trims, lowercases Cyrillic/Latin, and maps ё/Ё to е"
+      ],
       "tasks": [
         "T-001",
         "T-002",
         "T-003",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/crypto.ts",
+        "src/domain/phone.ts",
+        "src/public/index.html",
+        "src/repositories/customerRepo.ts",
+        "src/repositories/logRepo.ts",
+        "src/services/customerService.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/db/schema.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/crypto-undo.test.ts",
+        "tests/unit/phone.test.ts"
+      ],
+      "tests_passed": 32,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-004": {
       "id": "REQ-004",
@@ -1175,18 +1323,47 @@
         "T-004",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 exposes fixed curated modifier dictionary matching spec v2.0",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 validates valid recipe payload and applies defaults for optional fields",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 accepts shots boundaries (1 and 6) and custom_notes length 500",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.3 rejects missing required fields, non-curated modifiers, out-of-range shots, and custom_notes > 500 with 400",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.2 AC-004.3 validates partial recipe updates and rejects invalid values",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-008 AC-008.1 sanitizeRecipeSnapshot strips name, custom_notes, and notes leaving only anonymized drink attributes",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 exposes fixed curated modifier dictionary matching spec v2.0",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 validates valid recipe payload and applies defaults for optional fields",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 accepts shots boundaries (1 and 6) and custom_notes length 500",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.3 rejects missing required fields, non-curated modifiers, out-of-range shots, and custom_notes > 500 with 400",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.2 AC-004.3 validates partial recipe updates and rejects invalid values",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-008 AC-008.1 sanitizeRecipeSnapshot strips name, custom_notes, and notes leaving only anonymized drink attributes"
+      ],
       "tasks": [
         "T-001",
         "T-002",
         "T-004",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/modifiers.ts",
+        "src/public/index.html",
+        "src/repositories/recipeRepo.ts",
+        "src/routes/modifiers.ts",
+        "src/routes/recipes.ts",
+        "src/services/recipeService.ts"
+      ],
+      "test_files": [
+        "tests/api/recipes-orders.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/modifiers.test.ts"
+      ],
+      "tests_passed": 16,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-005": {
       "id": "REQ-005",
@@ -1225,7 +1402,24 @@
         "T-006",
         "T-007"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+        "REQ-005 Deterministic Recipe Sorting (is_usual DESC, is_favorite DESC, updated_at DESC, id ASC) > REQ-005 AC-005.2 sorts recipes strictly by usual, favorite, updated_at DESC, and id ASC without mutating input",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+        "REQ-005 Deterministic Recipe Sorting (is_usual DESC, is_favorite DESC, updated_at DESC, id ASC) REQ-005 AC-005.2 sorts recipes strictly by usual, favorite, updated_at DESC, and id ASC without mutating input"
+      ],
       "tasks": [
         "T-001",
         "T-002",
@@ -1234,11 +1428,30 @@
         "T-006",
         "T-007"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/modifiers.ts",
+        "src/domain/sorting.ts",
+        "src/public/app.js",
+        "src/public/index.html",
+        "src/public/my.js",
+        "src/repositories/recipeRepo.ts",
+        "src/routes/public.ts",
+        "src/routes/recipes.ts",
+        "src/services/recipeService.ts",
+        "src/services/shareService.ts"
+      ],
+      "test_files": [
+        "tests/api/public-share.test.ts",
+        "tests/api/recipes-orders.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/db/schema.test.ts",
+        "tests/ui/customer.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/sorting.test.ts"
+      ],
+      "tests_passed": 16,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-006": {
       "id": "REQ-006",
@@ -1280,18 +1493,47 @@
         "T-004",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) > NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes"
+      ],
       "tasks": [
         "T-001",
         "T-002",
         "T-004",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/modifiers.ts",
+        "src/domain/undo.ts",
+        "src/repositories/orderRepo.ts",
+        "src/routes/orders.ts",
+        "src/services/orderService.ts"
+      ],
+      "test_files": [
+        "tests/api/recipes-orders.test.ts",
+        "tests/db/benchmark-nfr001.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/crypto-undo.test.ts"
+      ],
+      "tests_passed": 16,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-007": {
       "id": "REQ-007",
@@ -1329,7 +1571,22 @@
         "T-006",
         "T-007"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes"
+      ],
       "tasks": [
         "T-002",
         "T-003",
@@ -1337,11 +1594,26 @@
         "T-006",
         "T-007"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/crypto.ts",
+        "src/public/index.html",
+        "src/public/my.js",
+        "src/repositories/customerRepo.ts",
+        "src/routes/public.ts",
+        "src/services/customerService.ts",
+        "src/services/shareService.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/api/public-share.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/ui/customer.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/crypto-undo.test.ts"
+      ],
+      "tests_passed": 14,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-008": {
       "id": "REQ-008",
@@ -1372,17 +1644,62 @@
         "T-003",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 exposes fixed curated modifier dictionary matching spec v2.0",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 validates valid recipe payload and applies defaults for optional fields",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.1 accepts shots boundaries (1 and 6) and custom_notes length 500",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.3 rejects missing required fields, non-curated modifiers, out-of-range shots, and custom_notes > 500 with 400",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-004 AC-004.2 AC-004.3 validates partial recipe updates and rejects invalid values",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization > REQ-008 AC-008.1 sanitizeRecipeSnapshot strips name, custom_notes, and notes leaving only anonymized drink attributes",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 exposes fixed curated modifier dictionary matching spec v2.0",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 validates valid recipe payload and applies defaults for optional fields",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.1 accepts shots boundaries (1 and 6) and custom_notes length 500",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.3 rejects missing required fields, non-curated modifiers, out-of-range shots, and custom_notes > 500 with 400",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-004 AC-004.2 AC-004.3 validates partial recipe updates and rejects invalid values",
+        "REQ-004 / REQ-008 Curated Modifier Dictionary & Snapshot Sanitization REQ-008 AC-008.1 sanitizeRecipeSnapshot strips name, custom_notes, and notes leaving only anonymized drink attributes"
+      ],
       "tasks": [
         "T-002",
         "T-003",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/domain/crypto.ts",
+        "src/domain/modifiers.ts",
+        "src/public/index.html",
+        "src/repositories/customerRepo.ts",
+        "src/repositories/logRepo.ts",
+        "src/routes/auth.ts",
+        "src/services/customerService.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/api/public-share.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/db/schema.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/crypto-undo.test.ts",
+        "tests/unit/modifiers.test.ts"
+      ],
+      "tests_passed": 28,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-009": {
       "id": "REQ-009",
@@ -1421,7 +1738,42 @@
         "T-006",
         "T-008"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo > REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) > REQ-009 AC-009.1 loads default configuration values when env vars are omitted",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) > REQ-009 AC-009.1 loads explicit overrides cleanly",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) > REQ-009 AC-009.1 NFR-003 rejects COOKIE_MAX_AGE_SEC greater than 43200 (12h) or non-positive",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) > REQ-009 rejects invalid PORT values",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 NFR-003 opens DatabaseSync with WAL, foreign_keys=ON, and busy_timeout=5000",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 seeds 3 cafes, hashed PINs, and CSPRNG secrets idempotently without clobbering updates",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-001 seeds sample demo guests/recipes/orders only when customers table is empty or requested",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 AC-005.1 enforces at most one is_usual=1 recipe per customer via partial unique index",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+        "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.4 NFR-003 hashes PINs with scrypt + 16-byte salt and verifies safely",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-009 AC-009.1 NFR-003 signs and verifies HMAC-SHA256 session cookie tokens with <= 12h expiry",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-007 AC-003.1 AC-007.4 NFR-003 generates >= 128-bit URL-safe CSPRNG share_token",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-008 AC-008.1 NFR-003 computes one-way salted HMAC-SHA256 subject_hash without plaintext ID",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-006 AC-006.3 AC-006.4 enforces 10-second undo boundary (10,000 ms allowed vs 10,001 ms expired)",
+        "REQ-003 / REQ-006 / REQ-007 / REQ-008 / REQ-009 / NFR-003 Crypto, Errors & 10s Undo REQ-003 REQ-006 REQ-009 exposes typed AppError factories with expected HTTP statuses and codes",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) REQ-009 AC-009.1 loads default configuration values when env vars are omitted",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) REQ-009 AC-009.1 loads explicit overrides cleanly",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) REQ-009 AC-009.1 NFR-003 rejects COOKIE_MAX_AGE_SEC greater than 43200 (12h) or non-positive",
+        "REQ-009 / NFR-003 Runtime Env Configuration (env.ts) REQ-009 rejects invalid PORT values"
+      ],
       "tasks": [
         "T-001",
         "T-002",
@@ -1430,11 +1782,31 @@
         "T-006",
         "T-008"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/config/env.ts",
+        "src/db/seed.ts",
+        "src/domain/crypto.ts",
+        "src/middleware/auth.ts",
+        "src/public/index.html",
+        "src/repositories/cafeRepo.ts",
+        "src/repositories/logRepo.ts",
+        "src/repositories/staffRepo.ts",
+        "src/routes/auth.ts",
+        "src/routes/cafes.ts",
+        "src/services/authService.ts",
+        "src/services/cafeService.ts"
+      ],
+      "test_files": [
+        "tests/api/auth-customers.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/db/schema.test.ts",
+        "tests/ui/tablet.test.ts",
+        "tests/unit/crypto-undo.test.ts",
+        "tests/unit/env.test.ts"
+      ],
+      "tests_passed": 34,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-010": {
       "id": "REQ-010",
@@ -1465,17 +1837,41 @@
         "T-004",
         "T-006"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+        "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse"
+      ],
       "tasks": [
         "T-002",
         "T-004",
         "T-006"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/db/schema.ts",
+        "src/domain/errors.ts",
+        "src/domain/modifiers.ts",
+        "src/domain/types.ts",
+        "src/public/app.js",
+        "src/repositories/orderRepo.ts",
+        "src/routes/orders.ts",
+        "src/services/orderService.ts"
+      ],
+      "test_files": [
+        "tests/api/recipes-orders.test.ts",
+        "tests/db/repositories.test.ts",
+        "tests/ui/tablet.test.ts"
+      ],
+      "tests_passed": 10,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     }
   },
   "workers": [],
@@ -1739,29 +2135,574 @@
       "action": "stage_started",
       "message": "Started stage 5. implement",
       "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:27:51Z",
+      "stage": "implement",
+      "card_id": "T-001",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-001 -> column=in_progress",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:27:51Z",
+      "stage": "implement",
+      "card_id": "T-001",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "task_started",
+      "message": "Started T-001 and T-002 foundation lane (Claude)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:55Z",
+      "stage": "implement",
+      "card_id": "T-001",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-001 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:55Z",
+      "stage": "implement",
+      "card_id": "T-002",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-002 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:56Z",
+      "stage": "implement",
+      "card_id": "T-003",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-003 -> column=in_progress",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:56Z",
+      "stage": "implement",
+      "card_id": "T-006",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-006 -> column=in_progress",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:56Z",
+      "stage": "implement",
+      "card_id": "T-008",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-008 -> column=in_progress",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:36:57Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": "claude",
+      "action": "parallel_wave_started",
+      "message": "E-01 foundation complete (36 tests, 92% cov); launched 3 parallel feature streams E-02 (codex), E-03 (antigravity), E-04 (claude)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:13Z",
+      "stage": "implement",
+      "card_id": "T-003",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-003 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:14Z",
+      "stage": "implement",
+      "card_id": "T-004",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-004 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:14Z",
+      "stage": "implement",
+      "card_id": "T-005",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-005 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:15Z",
+      "stage": "implement",
+      "card_id": "T-006",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-006 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:15Z",
+      "stage": "implement",
+      "card_id": "T-007",
+      "role": null,
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-007 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:15Z",
+      "stage": "implement",
+      "card_id": "T-008",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-008 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:16Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 5. implement",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:16Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 6. code_review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:17Z",
+      "stage": "code_review",
+      "card_id": "T-001",
+      "role": "reviewer",
+      "vendor": "codex",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'codex' (author='claude') for T-001",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:17Z",
+      "stage": "code_review",
+      "card_id": "T-002",
+      "role": "reviewer",
+      "vendor": "codex",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'codex' (author='claude') for T-002",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:18Z",
+      "stage": "code_review",
+      "card_id": "T-003",
+      "role": "reviewer",
+      "vendor": "antigravity",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'antigravity' (author='codex') for T-003",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:18Z",
+      "stage": "code_review",
+      "card_id": "T-004",
+      "role": "reviewer",
+      "vendor": "antigravity",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'antigravity' (author='codex') for T-004",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:19Z",
+      "stage": "code_review",
+      "card_id": "T-005",
+      "role": "reviewer",
+      "vendor": "antigravity",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'antigravity' (author='codex') for T-005",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:19Z",
+      "stage": "code_review",
+      "card_id": "T-006",
+      "role": "reviewer",
+      "vendor": "claude",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'claude' (author='antigravity') for T-006",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:20Z",
+      "stage": "code_review",
+      "card_id": "T-007",
+      "role": "reviewer",
+      "vendor": "claude",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'claude' (author='antigravity') for T-007",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:46:20Z",
+      "stage": "code_review",
+      "card_id": "T-008",
+      "role": "reviewer",
+      "vendor": "codex",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'codex' (author='claude') for T-008",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:52:37Z",
+      "stage": "code_review",
+      "card_id": "T-001",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-001 -> column=done, verdict=approve",
+      "artifact": "reviews/T-001-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:37Z",
+      "stage": "code_review",
+      "card_id": "T-002",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-002 -> column=done, verdict=approve",
+      "artifact": "reviews/T-002-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:38Z",
+      "stage": "code_review",
+      "card_id": "T-004",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-004 -> column=done, verdict=approve",
+      "artifact": "reviews/T-004-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:38Z",
+      "stage": "code_review",
+      "card_id": "T-007",
+      "role": null,
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-007 -> column=done, verdict=approve",
+      "artifact": "reviews/T-007-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:39Z",
+      "stage": "code_review",
+      "card_id": "T-008",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-008 -> column=done, verdict=approve",
+      "artifact": "reviews/T-008-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:39Z",
+      "stage": "code_review",
+      "card_id": "T-003",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "changes_requested",
+      "message": "Card T-003 -> column=changes_requested, verdict=changes_requested",
+      "artifact": "reviews/T-003-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:40Z",
+      "stage": "code_review",
+      "card_id": "T-005",
+      "role": null,
+      "vendor": "codex",
+      "action": "changes_requested",
+      "message": "Card T-005 -> column=changes_requested, verdict=changes_requested",
+      "artifact": "reviews/T-005-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:40Z",
+      "stage": "code_review",
+      "card_id": "T-006",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "changes_requested",
+      "message": "Card T-006 -> column=changes_requested, verdict=changes_requested",
+      "artifact": "reviews/T-006-r1.md"
+    },
+    {
+      "ts": "2026-12-07T19:52:40Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_loopback",
+      "message": "Round 1 reviews: 5 approved, 3 changes_requested (T-003, T-005, T-006)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:54:59Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 5. implement",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:55:00Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 6. code_review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:55:00Z",
+      "stage": "code_review",
+      "card_id": "T-003",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-003 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:55:00Z",
+      "stage": "code_review",
+      "card_id": "T-005",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-005 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:55:01Z",
+      "stage": "code_review",
+      "card_id": "T-006",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-006 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:56:14Z",
+      "stage": "code_review",
+      "card_id": "T-003",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-003 -> column=done, verdict=approve",
+      "artifact": "reviews/T-003-r2.md"
+    },
+    {
+      "ts": "2026-12-07T19:56:15Z",
+      "stage": "code_review",
+      "card_id": "T-005",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-005 -> column=done, verdict=approve",
+      "artifact": "reviews/T-005-r2.md"
+    },
+    {
+      "ts": "2026-12-07T19:56:15Z",
+      "stage": "code_review",
+      "card_id": "T-006",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-006 -> column=done, verdict=approve",
+      "artifact": "reviews/T-006-r2.md"
+    },
+    {
+      "ts": "2026-12-07T19:56:16Z",
+      "stage": "code_review",
+      "card_id": "E-01",
+      "role": null,
+      "vendor": null,
+      "action": "card_updated",
+      "message": "Card E-01 -> column=done",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:56:16Z",
+      "stage": "code_review",
+      "card_id": "E-02",
+      "role": null,
+      "vendor": null,
+      "action": "card_updated",
+      "message": "Card E-02 -> column=done",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:56:16Z",
+      "stage": "code_review",
+      "card_id": "E-03",
+      "role": null,
+      "vendor": null,
+      "action": "card_updated",
+      "message": "Card E-03 -> column=done",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:56:17Z",
+      "stage": "code_review",
+      "card_id": "E-04",
+      "role": null,
+      "vendor": null,
+      "action": "card_updated",
+      "message": "Card E-04 -> column=done",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-07T19:56:17Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "reviewer",
+      "vendor": "claude",
+      "action": "code_review_completed",
+      "message": "All 8 tasks approved after cross-vendor review (5 in r1, 3 after r2 fixes)",
+      "artifact": "reviews/T-006-r2.md"
+    },
+    {
+      "ts": "2026-12-07T19:56:18Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 6. code_review",
+      "artifact": "reviews/T-006-r2.md"
+    },
+    {
+      "ts": "2026-12-07T19:56:18Z",
+      "stage": "qa",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 7. qa",
+      "artifact": null
     }
   ],
   "metrics": {
     "total_cards": 12,
-    "done_cards": 0,
+    "done_cards": 12,
     "total_subtasks": 23,
-    "done_subtasks": 0,
+    "done_subtasks": 23,
     "must_reqs_total": 8,
-    "must_reqs_passed": 0,
+    "must_reqs_passed": 8,
     "all_reqs_total": 10,
-    "all_reqs_passed": 0,
-    "review_rounds_total": 0,
-    "changes_requested_count": 0,
+    "all_reqs_passed": 10,
+    "review_rounds_total": 11,
+    "changes_requested_count": 3,
     "bugs_found": 0,
     "gaps_found": 0,
     "vendor_activity": {
-      "claude": 6,
-      "codex": 5,
-      "antigravity": 3
+      "claude": 21,
+      "codex": 22,
+      "antigravity": 16
     },
-    "cross_reviews": [],
+    "cross_reviews": [
+      {
+        "task_id": "T-001",
+        "title": "Bootstrap TypeScript/Vitest project, runtime config, and pure domain core",
+        "author": "claude",
+        "reviewer": "codex",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-002",
+        "title": "Implement node:sqlite schema, idempotent seeding, and transactional repositories",
+        "author": "claude",
+        "reviewer": "codex",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-003",
+        "title": "Implement PIN auth middleware, cafe management, customer search/registration, QR & Admin PD erasure API",
+        "author": "codex",
+        "reviewer": "antigravity",
+        "rounds": 2,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-006",
+        "title": "Build Barista & Admin tablet SPA (768-1366px, localStorage cafe_id, 1-click repeat, 10s undo, QR & Admin panel)",
+        "author": "antigravity",
+        "reviewer": "claude",
+        "rounds": 2,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-008",
+        "title": "Create node:24-slim Dockerfile, docker-compose.yml with SQLite volume, and README.md",
+        "author": "claude",
+        "reviewer": "codex",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-004",
+        "title": "Implement recipe CRUD, atomic is_usual swap, 1-click orders, 10s soft undo, and modifiers API",
+        "author": "codex",
+        "reviewer": "antigravity",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-007",
+        "title": "Build customer read-only /my/:token responsive view and mobile UI tests (360-1440px)",
+        "author": "antigravity",
+        "reviewer": "claude",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-005",
+        "title": "Implement public read-only /my/:token SSR & JSON API, healthcheck, app.ts, and server bootstrap",
+        "author": "codex",
+        "reviewer": "antigravity",
+        "rounds": 2,
+        "verdict": "approve"
+      }
+    ],
     "estimated_cost_usd": 0.0,
     "workers_started": 0,
-    "total_duration_sec": 761.0
+    "total_duration_sec": 978.0
   }
 }

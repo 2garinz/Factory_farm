@@ -3,7 +3,7 @@
   "title": "Coffee Memory MVP",
   "autonomy": "autonomous",
   "orca_run_id": "run_7394c0c6281d",
-  "current_stage": "implement",
+  "current_stage": "qa",
   "stages": {
     "intake": {
       "id": "intake",
@@ -75,10 +75,10 @@
       "id": "implement",
       "number": "5",
       "label": "Implement",
-      "status": "in_progress",
-      "started_at": "2026-12-07T19:27:23Z",
-      "completed_at": null,
-      "duration_sec": null,
+      "status": "done",
+      "started_at": "2026-12-07T19:52:40Z",
+      "completed_at": "2026-12-07T19:54:59Z",
+      "duration_sec": 139.0,
       "artifact": null,
       "loops": 0
     },
@@ -86,19 +86,19 @@
       "id": "code_review",
       "number": "6",
       "label": "Code Review",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": null,
-      "artifact": null,
-      "loops": 0
+      "status": "done",
+      "started_at": "2026-12-07T19:55:00Z",
+      "completed_at": "2026-12-07T19:56:18Z",
+      "duration_sec": 78.0,
+      "artifact": "reviews/T-006-r2.md",
+      "loops": 1
     },
     "qa": {
       "id": "qa",
       "number": "7",
       "label": "QA",
-      "status": "pending",
-      "started_at": null,
+      "status": "in_progress",
+      "started_at": "2026-12-07T19:56:18Z",
       "completed_at": null,
       "duration_sec": null,
       "artifact": null,
@@ -128,7 +128,8 @@
     }
   },
   "loop_counts": {
-    "grill_me->spec": 1
+    "grill_me->spec": 1,
+    "code_review->implement": 1
   },
   "gates": {
     "G1": {
@@ -175,7 +176,7 @@
         "T-001",
         "T-002"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -183,7 +184,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -215,7 +216,7 @@
         "T-004",
         "T-005"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -223,7 +224,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -254,7 +255,7 @@
         "T-006",
         "T-007"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -262,7 +263,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:16Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -292,7 +293,7 @@
       "children": [
         "T-008"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -300,7 +301,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:17Z",
       "reqs": [
         "REQ-001",
         "REQ-009"
@@ -324,34 +325,39 @@
         "T-001.2",
         "T-001.3"
       ],
-      "column": "ready",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": {
         "T-001.1": {
           "id": "T-001.1",
           "title": "Initialize package.json (hono, @hono/node-server, pure-JS qrcode, vitest, jsdom), tsconfig.json, vitest.config.ts, and src/config/env.ts",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_6a4bc08d5b2f"
         },
         "T-001.2": {
           "id": "T-001.2",
           "title": "Implement pure src/domain/ rules: E.164 phone normalizer & Cyrillic name folding, fixed curated modifier dictionary, deterministic recipe sorter, and typed error codes",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_92cdd2a4e756"
         },
         "T-001.3": {
           "id": "T-001.3",
           "title": "Write Vitest unit tests (tests/unit/) covering phone normalization, modifier dictionary bounds, recipe sorting, and 10s undo window timing",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_de400a4a96a1"
         }
       },
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-001-r1.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "claude"
+      },
+      "started_at": "2026-12-07T19:27:51Z",
+      "updated_at": "2026-12-07T19:52:37Z",
       "reqs": [
         "REQ-002",
         "REQ-003",
@@ -388,8 +394,8 @@
         "TypeScript strict build and cross-vendor review approved"
       ],
       "orca_task_id": "task_2c215f1791c6",
-      "orca_status": "ready",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     "T-002": {
       "id": "T-002",
@@ -401,34 +407,36 @@
         "T-002.2",
         "T-002.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": {
         "T-002.1": {
           "id": "T-002.1",
           "title": "Implement src/db/connection.ts (node:sqlite DatabaseSync, withTransaction BEGIN IMMEDIATE) and src/db/schema.ts (DDL, FK ON DELETE SET NULL/CASCADE, partial unique index)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_dfcc24355b59"
         },
         "T-002.2": {
           "id": "T-002.2",
           "title": "Implement src/db/seed.ts for idempotent seeding of 3 cafes, scrypt PIN hashes (staff_config), and CSPRNG secrets (system_config)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_aaf2e14fcce4"
         },
         "T-002.3": {
           "id": "T-002.3",
           "title": "Implement src/repositories/ (cafe, staff, customer, recipe, order, log) with parameterized queries and write tests/db/ schema & NFR-001 5k-customer benchmark tests",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_5c17cb50caed"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-002-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:37Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -477,8 +485,8 @@
         "All DB and repository tests passing with cross-vendor review approved"
       ],
       "orca_task_id": "task_e4efeaf80af5",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     "T-003": {
       "id": "T-003",
@@ -490,34 +498,40 @@
         "T-003.2",
         "T-003.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 2,
       "subtasks": {
         "T-003.1": {
           "id": "T-003.1",
           "title": "Implement authService, authMiddleware (HMAC HttpOnly cookie <= 12h, raw x-role 401, RBAC 403), cafeService, and routes/auth* & routes/cafes* (including admin PIN rotation & logs)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_c70a972e6c4b"
         },
         "T-003.2": {
           "id": "T-003.2",
           "title": "Implement customerService & routes/customers* (< 150ms search, cafe_id + consent validation, 409 DUPLICATE_PHONE, 192-bit token rotation, pure-JS SVG QR, Admin PD erasure)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_8a177afd870c"
         },
         "T-003.3": {
           "id": "T-003.3",
           "title": "Write Hono API tests (tests/api/auth-customers*) for auth, RBAC, cafe metadata edits, search, registration, QR SVG, token rotation, and hybrid PD erasure",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_c45ca4c9e46a"
         }
       },
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-003-r1.md",
+        "reviews/T-003-r2.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "codex"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:56:14Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -566,8 +580,8 @@
         "API integration tests in tests/api/auth-customers* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_5fadd08c1cd2",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "ready",
+      "verdict": "approve"
     },
     "T-006": {
       "id": "T-006",
@@ -580,40 +594,46 @@
         "T-006.3",
         "T-006.4"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 2,
       "subtasks": {
         "T-006.1": {
           "id": "T-006.1",
           "title": "Build responsive tablet shell (src/public/index.html, src/public/styles.css) with >= 44px controls and >= 4.5:1 contrast for 768px-1366px",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_37c7bea4278c"
         },
         "T-006.2": {
           "id": "T-006.2",
           "title": "Implement PIN login, localStorage cafe_id switcher, instant guest search, 0-match registration CTA, and consent-gated guest creation in src/public/app.js",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_e8c240a441f4"
         },
         "T-006.3": {
           "id": "T-006.3",
           "title": "Implement curated recipe editor (default first-recipe is_usual=true), 1-click repeat + 10s undo banner, recent orders history, QR/copy/rotate link, and Admin controls in src/public/app.js",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_cef6d0b4d72d"
         },
         "T-006.4": {
           "id": "T-006.4",
           "title": "Write fast Vitest DOM/HTTP UI tests (tests/ui/tablet*) verifying cafe_id persistence, form validation, usual defaults, undo UX, Admin RBAC hiding, and touch-target CSS rules",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_6cdf045942aa"
         }
       },
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-006-r1.md",
+        "reviews/T-006-r2.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "antigravity"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:56:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -676,8 +696,8 @@
         "Fast Vitest DOM/UI tests in tests/ui/tablet* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_c3bd1f9f2e53",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "ready",
+      "verdict": "approve"
     },
     "T-008": {
       "id": "T-008",
@@ -688,28 +708,33 @@
         "T-008.1",
         "T-008.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": {
         "T-008.1": {
           "id": "T-008.1",
           "title": "Author Dockerfile (node:24-slim), .dockerignore, and docker-compose.yml with /app/data volume and /api/health healthcheck",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_15b8a8e43068"
         },
         "T-008.2": {
           "id": "T-008.2",
           "title": "Author README.md covering local run, test suite execution, Docker Compose demo, and production BARISTA_PIN/ADMIN_PIN/SESSION_SECRET/AUDIT_SALT configuration",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_213001dfca5b"
         }
       },
-      "artifacts": [],
-      "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "artifacts": [
+        "reviews/T-008-r1.md"
+      ],
+      "agent": {
+        "role": "developer",
+        "vendor": "claude"
+      },
+      "started_at": "2026-12-07T19:36:56Z",
+      "updated_at": "2026-12-07T19:52:39Z",
       "reqs": [
         "REQ-001",
         "REQ-009"
@@ -735,8 +760,8 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_37f9353489d6",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     "T-004": {
       "id": "T-004",
@@ -748,34 +773,36 @@
         "T-004.2",
         "T-004.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 1,
       "subtasks": {
         "T-004.1": {
           "id": "T-004.1",
           "title": "Implement recipeService, routes/recipes*, and routes/modifiers* (curated dictionary validation, atomic is_usual swap, deterministic sorting)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_7d17a0b68b56"
         },
         "T-004.2": {
           "id": "T-004.2",
           "title": "Implement orderService & routes/orders* (1-click usual + 409 USUAL_RECIPE_NOT_SET, recipe/history repeat, <= 10s soft undo + 409 UNDO_WINDOW_EXPIRED, top-20 active history)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_029e92960194"
         },
         "T-004.3": {
           "id": "T-004.3",
           "title": "Write Hono API tests (tests/api/recipes-orders*) covering modifiers, atomic swap, sort order, 1-click orders, 10s boundary, and cross-cafe history",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_cb2dcddbe5c2"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-004-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:38Z",
       "reqs": [
         "REQ-001",
         "REQ-004",
@@ -820,8 +847,8 @@
         "API tests in tests/api/recipes-orders* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_712ce5b01675",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     "T-007": {
       "id": "T-007",
@@ -832,28 +859,30 @@
         "T-007.1",
         "T-007.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 1,
       "subtasks": {
         "T-007.1": {
           "id": "T-007.1",
           "title": "Implement responsive read-only customer view (src/public/my.html, src/public/my.js) fetching /api/public/share/:token with XSS-safe rendering and neutral 404 state",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_1b46e7329ca8"
         },
         "T-007.2": {
           "id": "T-007.2",
           "title": "Write Vitest DOM/UI tests (tests/ui/customer*) verifying zero PII leakage, deterministic sort order, read-only DOM, and 404/405 handling",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_de110d64c48d"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-007-r1.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:52:38Z",
       "reqs": [
         "REQ-005",
         "REQ-007"
@@ -879,8 +908,8 @@
         "Fast Vitest DOM/UI tests in tests/ui/customer* passing and cross-vendor review approved"
       ],
       "orca_task_id": "task_efae8ed00345",
-      "orca_status": "pending",
-      "verdict": null
+      "orca_status": "completed",
+      "verdict": "approve"
     },
     "T-005": {
       "id": "T-005",
@@ -892,34 +921,37 @@
         "T-005.2",
         "T-005.3"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 2,
       "subtasks": {
         "T-005.1": {
           "id": "T-005.1",
           "title": "Implement shareService and routes/public* (GET /api/public/share/:token, SSR GET /my/:token with allowlist DTO & escapeHtml, 404 on unknown/revoked, 405 on mutations)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_9eec1fec8c94"
         },
         "T-005.2": {
           "id": "T-005.2",
           "title": "Implement routes/health* (GET /api/health), wire full Hono app + static asset serving in src/app.ts, and create src/server.ts entrypoint",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_3386a819470b"
         },
         "T-005.3": {
           "id": "T-005.3",
           "title": "Write Hono API tests (tests/api/public-share*) verifying zero PII leaks, deterministic sort, 404 after rotation/erasure, 405 methods, and healthcheck",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_28f9585ecde0"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-005-r1.md",
+        "reviews/T-005-r2.md"
+      ],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-07T19:27:04Z",
+      "updated_at": "2026-12-07T19:56:15Z",
       "reqs": [
         "REQ-005",
         "REQ-007",
@@ -954,7 +986,7 @@
       ],
       "orca_task_id": "task_33a573360ec7",
       "orca_status": "pending",
-      "verdict": null
+      "verdict": "approve"
     }
   },
   "orca_task_map": {
@@ -999,5 +1031,5 @@
     "workers_started": 0
   },
   "created_at": "2026-12-07T19:09:50Z",
-  "updated_at": "2026-12-07T19:27:23Z"
+  "updated_at": "2026-12-07T19:56:20Z"
 }

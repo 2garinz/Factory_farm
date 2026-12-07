@@ -1,0 +1,17 @@
+.git
+.gitignore
+.sdd
+node_modules
+dist
+coverage
+reports
+data
+*.db*
+**/*.db*
+.env
+.env.*
+playwright-report
+test-results
+*.log
+.DS_Store
+Thumbs.db
