@@ -1,0 +1,63 @@
+name: Factory Farm CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  factory-ci:
+    name: Factory CLI, Linters & Traceability
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --extra dev
+
+      - name: Run Factory Farm pytest suite with coverage
+        run: uv run pytest factory/tests -v --cov=factory
+
+      - name: Lint coffee-memory specification
+        run: uv run factory lint spec coffee-memory
+
+      - name: Lint coffee-memory task DAG
+        run: uv run factory lint tasks coffee-memory
+
+      - name: Verify strict end-to-end traceability
+        run: uv run factory trace coffee-memory --strict
+
+  coffee-memory-ci:
+    name: Coffee Memory TypeScript & Vitest Suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/coffee-memory
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: projects/coffee-memory/package-lock.json
+
+      - name: Install Node.js dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Coffee Memory CI test suite with coverage
+        run: npm run test:ci

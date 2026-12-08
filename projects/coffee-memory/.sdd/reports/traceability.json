@@ -1,6 +1,6 @@
 {
   "project": "coffee-memory",
-  "generated_at": "2026-12-07T19:55:39Z",
+  "generated_at": "2026-12-08T00:01:06Z",
   "has_test_reports": true,
   "strict": true,
   "summary": {
@@ -64,12 +64,58 @@
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 22,
+      "commits": [
+        "49bebeb feat(REQ-001): add Docker packaging, product README, and Wave 4 cross-vendor reviews",
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 68,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
@@ -126,6 +172,121 @@
           "source": "junit.xml"
         },
         {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 NFR-004 serves GET /api/health and static frontend assets over real TCP HTTP",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 AC-001.1 AC-001.3 persists cm_active_cafe_id across reload and blocks operations when unset",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > NFR-003 escapes HTML/XSS payloads in guest, recipe, order, and admin logs rendering",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > NFR-002 enforces >= 44px touch targets, responsive tablet layout, and >= 4.5:1 WCAG AA contrast in styles.css",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
           "source": "vitest.json"
@@ -179,6 +340,81 @@
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
           "status": "passed",
           "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 NFR-004 serves GET /api/health and static frontend assets over real TCP HTTP",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 AC-001.1 AC-001.3 persists cm_active_cafe_id across reload and blocks operations when unset",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) NFR-003 escapes HTML/XSS payloads in guest, recipe, order, and admin logs rendering",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) NFR-002 enforces >= 44px touch targets, responsive tablet layout, and >= 4.5:1 WCAG AA contrast in styles.css",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
+          "status": "passed",
+          "source": "vitest.json"
         }
       ],
       "status": "passed"
@@ -221,13 +457,38 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/benchmark-nfr001.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/phone.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 18,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 32,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) > NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
           "status": "passed",
@@ -235,6 +496,21 @@
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -274,12 +550,47 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
           "status": "passed",
           "source": "vitest.json"
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -368,14 +679,39 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/phone.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 32,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 48,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
           "status": "passed",
@@ -388,6 +724,26 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-003 REQ-008 NFR-003 AC-003.2 AC-003.4 AC-008.1 AC-008.2 enforces PD consent, executes Admin hybrid erasure, strips order PII, frees phone, and leaves zero PII in logs",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -457,6 +813,26 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-002 REQ-003 AC-002.1 AC-002.2 AC-002.3 AC-003.1 AC-003.2 AC-003.3 registers customer with consent, prevents duplicates, and searches by E.164 / last-4 / Cyrillic folded name",
           "status": "passed",
           "source": "vitest.json"
@@ -468,6 +844,26 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-003 REQ-008 NFR-003 AC-003.2 AC-003.4 AC-008.1 AC-008.2 enforces PD consent, executes Admin hybrid erasure, strips order PII, frees phone, and leaves zero PII in logs",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -580,13 +976,33 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 16,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 30,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
           "status": "passed",
@@ -594,6 +1010,26 @@
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -628,12 +1064,47 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
           "status": "passed",
           "source": "vitest.json"
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -724,14 +1195,49 @@
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/customer.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/sorting.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 16,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 44,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-005 REQ-007 NFR-003 AC-005.2 AC-007.1 serves allowlisted public JSON and XSS-escaped SSR HTML with deterministic sort and zero PII leaks",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-007 AC-007.2 AC-007.3 returns 404 for unknown tokens and 405 Method Not Allowed for mutating methods on public routes",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
           "status": "passed",
@@ -768,9 +1274,79 @@
           "source": "junit.xml"
         },
         {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 REQ-005 AC-007.1 AC-005.2 renders only customer name and deterministically sorted recipes with zero PII or mutating controls",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 AC-007.2 shows neutral 404 screen when token is revoked, missing, or returns 404",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 AC-007.2 shows neutral state without API fetch when no token is present in URL",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 NFR-003 escapes XSS payloads in customer_name and recipes",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > NFR-002 includes mobile viewport meta and responsive 360px-1440px rules",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
           "name": "REQ-005 Deterministic Recipe Sorting (is_usual DESC, is_favorite DESC, updated_at DESC, id ASC) > REQ-005 AC-005.2 sorts recipes strictly by usual, favorite, updated_at DESC, and id ASC without mutating input",
           "status": "passed",
           "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-005 REQ-007 NFR-003 AC-005.2 AC-007.1 serves allowlisted public JSON and XSS-escaped SSR HTML with deterministic sort and zero PII leaks",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-007 AC-007.2 AC-007.3 returns 404 for unknown tokens and 405 Method Not Allowed for mutating methods on public routes",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "vitest.json"
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap and deterministic sorting",
@@ -804,6 +1380,46 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 REQ-005 AC-007.1 AC-005.2 renders only customer name and deterministically sorted recipes with zero PII or mutating controls",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 AC-007.2 shows neutral 404 screen when token is revoked, missing, or returns 404",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 AC-007.2 shows neutral state without API fetch when no token is present in URL",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 NFR-003 escapes XSS payloads in customer_name and recipes",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) NFR-002 includes mobile viewport meta and responsive 360px-1440px rules",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -866,13 +1482,33 @@
         "tests/api/recipes-orders.test.ts",
         "tests/db/benchmark-nfr001.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 16,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 34,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) > NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
           "status": "passed",
@@ -880,6 +1516,36 @@
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-006 AC-006.4 rejects undo with 409 UNDO_WINDOW_EXPIRED once 10s window elapses over real TCP HTTP",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -914,12 +1580,57 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "NFR-001 / REQ-002 / REQ-006 Performance Benchmark (5,000 customers, 25,000+ recipes/orders) NFR-001 REQ-002 REQ-006 AC-002.1 achieves p95 search < 150 ms and p95 usual repeat < 250 ms",
           "status": "passed",
           "source": "vitest.json"
         },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-006 REQ-010 AC-001.2 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click orders, 409 USUAL_RECIPE_NOT_SET, 10s undo, snapshot immutability, and cross-cafe history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-006 AC-006.4 rejects undo with 409 UNDO_WINDOW_EXPIRED once 10s window elapses over real TCP HTTP",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -1005,16 +1716,90 @@
         "tests/api/auth-customers.test.ts",
         "tests/api/public-share.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/customer.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 14,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes"
+      ],
+      "tests_passed": 42,
       "tests_failed": 0,
       "test_cases": [
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-005 REQ-007 NFR-003 AC-005.2 AC-007.1 serves allowlisted public JSON and XSS-escaped SSR HTML with deterministic sort and zero PII leaks",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-007 AC-007.2 AC-007.3 returns 404 for unknown tokens and 405 Method Not Allowed for mutating methods on public routes",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets > REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-007 NFR-003 AC-007.1 AC-007.2 AC-007.3 AC-007.4 serves QR SVG, read-only public share JSON/HTML without PII leaks, rejects POST with 405, and rotates token",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 REQ-005 AC-007.1 AC-005.2 renders only customer name and deterministically sorted recipes with zero PII or mutating controls",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 AC-007.2 shows neutral 404 screen when token is revoked, missing, or returns 404",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 AC-007.2 shows neutral state without API fetch when no token is present in URL",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > REQ-007 NFR-003 escapes XSS payloads in customer_name and recipes",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) > NFR-002 includes mobile viewport meta and responsive 360px-1440px rules",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -1049,7 +1834,77 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-005 REQ-007 NFR-003 AC-005.2 AC-007.1 serves allowlisted public JSON and XSS-escaped SSR HTML with deterministic sort and zero PII leaks",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-007 AC-007.2 AC-007.3 returns 404 for unknown tokens and 405 Method Not Allowed for mutating methods on public routes",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-005 / REQ-007 / NFR-003 / NFR-004 Public Read-Only Share, SSR XSS Safety, Healthcheck & Static Assets REQ-001 NFR-004 exposes GET /api/health, serves static files cleanly, and never crashes when publicDir is empty",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-007 NFR-003 AC-007.1 AC-007.2 AC-007.3 AC-007.4 serves QR SVG, read-only public share JSON/HTML without PII leaks, rejects POST with 405, and rotates token",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 REQ-005 AC-007.1 AC-005.2 renders only customer name and deterministically sorted recipes with zero PII or mutating controls",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 AC-007.2 shows neutral 404 screen when token is revoked, missing, or returns 404",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 AC-007.2 shows neutral state without API fetch when no token is present in URL",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) REQ-007 NFR-003 escapes XSS payloads in customer_name and recipes",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Customer Read-Only /my/:token Page (REQ-005, REQ-007, NFR-002, NFR-003) NFR-002 includes mobile viewport meta and responsive 360px-1440px rules",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -1129,14 +1984,39 @@
         "tests/api/public-share.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 28,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 40,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
           "status": "passed",
@@ -1144,6 +2024,16 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-003 REQ-008 NFR-003 AC-003.2 AC-003.4 AC-008.1 AC-008.2 enforces PD consent, executes Admin hybrid erasure, strips order PII, frees phone, and leaves zero PII in logs",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -1208,12 +2098,42 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
           "status": "passed",
           "source": "vitest.json"
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-003 REQ-008 rolls back BEGIN IMMEDIATE transaction cleanly on failure",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-003 REQ-008 NFR-003 AC-003.2 AC-003.4 AC-008.1 AC-008.2 enforces PD consent, executes Admin hybrid erasure, strips order PII, frees phone, and leaves zero PII in logs",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -1335,14 +2255,40 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/env.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 34,
+      "commits": [
+        "49bebeb feat(REQ-001): add Docker packaging, product README, and Wave 4 cross-vendor reviews",
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 50,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API > REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
@@ -1375,6 +2321,26 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding > REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-009 NFR-003 AC-009.1 AC-009.2 AC-009.3 AC-009.4 enforces PIN cookie auth, rejects raw x-role, enforces RBAC, edits cafe #2, and rotates Barista PIN",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
           "status": "passed",
           "source": "junit.xml"
         },
@@ -1429,6 +2395,26 @@
           "source": "junit.xml"
         },
         {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-009 AC-009.1 NFR-003 rejects unauthenticated requests and raw x-role header with 401, verifies signed HttpOnly cookie <= 12h, and supports logout",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-009 AC-009.2 AC-009.3 AC-009.4 enforces Barista vs Admin RBAC, updates cafe metadata, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-001 REQ-002 REQ-003 REQ-007 AC-001.2 AC-001.3 AC-002.1..AC-002.3 AC-003.1..AC-003.3 AC-007.4 registers, searches, updates, rotates token, and generates SVG QR",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-002 / REQ-003 / REQ-007 / REQ-008 / REQ-009 Auth, Cafes, Customers, QR & PD Erasure API REQ-008 REQ-003 REQ-009 AC-008.1 AC-008.2 AC-008.3 AC-003.4 performs hybrid PD erasure by Admin, rejects Barista with 403, writes Audit Log, and frees phone",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
           "source": "vitest.json"
@@ -1460,6 +2446,26 @@
         },
         {
           "name": "REQ-001 / REQ-005 / REQ-009 / NFR-003 SQLite Schema, Pragmas & Idempotent Seeding REQ-005 supports nested SAVEPOINT inside withTransaction and detects SQLite UNIQUE errors",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-009 NFR-003 AC-009.1 AC-009.2 AC-009.3 AC-009.4 enforces PIN cookie auth, rejects raw x-role, enforces RBAC, edits cafe #2, and rotates Barista PIN",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
           "status": "passed",
           "source": "vitest.json"
         },
@@ -1558,12 +2564,32 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "commits": [],
-      "tests_passed": 10,
+      "commits": [
+        "1832742 feat(REQ-007): implement Barista tablet SPA and customer read-only share UI",
+        "3cc4d09 feat(REQ-006): implement PIN auth, REST API, 10s undo, QR SVG, and read-only /my/:token routes",
+        "a481bcd feat(REQ-002): implement TypeScript foundation, domain rules, node:sqlite schema, and repositories"
+      ],
+      "tests_passed": 44,
       "tests_failed": 0,
       "test_cases": [
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API > REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "junit.xml"
+        },
         {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories > REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
@@ -1590,6 +2616,91 @@
           "source": "junit.xml"
         },
         {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) > REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 AC-001.1 AC-001.3 persists cm_active_cafe_id across reload and blocks operations when unset",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > NFR-003 escapes HTML/XSS payloads in guest, recipe, order, and admin logs rendering",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > NFR-002 enforces >= 44px touch targets, responsive tablet layout, and >= 4.5:1 WCAG AA contrast in styles.css",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) > REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 AC-004.1 AC-004.3 returns curated modifier dictionary and validates recipe fields with HTTP 400",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-004 REQ-005 AC-004.2 AC-005.1 AC-005.2 AC-005.3 performs atomic is_usual swap, deterministic sorting, update, and delete",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "REQ-001 / REQ-004 / REQ-005 / REQ-006 / REQ-010 Modifiers, Recipes, Orders & 10s Soft Undo API REQ-001 REQ-006 REQ-010 AC-001.3 AC-004.2 AC-006.1..AC-006.5 AC-010.1..AC-010.3 handles 1-click usual/recipe/history repeats, 409 guards, 10s boundary undo, and active-only history",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-001 REQ-009 AC-001.2 AC-009.3 AC-009.4 lists 3 cafes, edits metadata, validates cafe_id, and rotates Barista PIN",
           "status": "passed",
           "source": "vitest.json"
@@ -1613,6 +2724,76 @@
           "name": "REQ-001..REQ-010 Transactional SQLite Repositories REQ-007 REQ-008 REQ-003 AC-007.4 AC-008.1 AC-008.2 AC-003.4 rotates share_token and executes hybrid PD erasure allowing phone reuse",
           "status": "passed",
           "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Full-Stack E2E (Real TCP HTTP + Disk SQLite) REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-010 NFR-001 AC-001.1..AC-006.5 AC-010.1..AC-010.3 completes multi-cafe registration, recipes, atomic usual swap, fast search, 1-click order, and 10s soft undo",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 checks /api/auth/me on boot, handles PIN login and logout, and shows role pill",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 AC-001.1 AC-001.3 persists cm_active_cafe_id across reload and blocks operations when unset",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 AC-002.3 AC-003.1 AC-003.2 AC-003.3 handles 0-match CTA prefill, 152-FZ consent enforcement, and 409 DUPLICATE_PHONE",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-004 REQ-005 AC-004.1 AC-004.3 AC-005.2 AC-005.4 defaults is_usual=true for first recipe, sorts recipes deterministically, and sends curated modifiers",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-001 REQ-004 REQ-006 AC-001.2 AC-004.2 AC-006.2 AC-006.4 supports cross-cafe lookup, recipe edit, recipe repeat, and 409 UNDO_WINDOW_EXPIRED",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 REQ-007 REQ-010 AC-006.1 AC-006.3 AC-006.5 AC-007.4 AC-010.3 supports 1-click repeat, 10s undo toast, history repeat, and QR rotation",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-008 REQ-009 AC-008.1 AC-008.3 AC-009.2 AC-009.3 AC-009.4 hides Admin UI for Barista and enables Admin operations for Admin",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) NFR-003 escapes HTML/XSS payloads in guest, recipe, order, and admin logs rendering",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) NFR-002 enforces >= 44px touch targets, responsive tablet layout, and >= 4.5:1 WCAG AA contrast in styles.css",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-002 REQ-003 REQ-004 REQ-006 AC-002.1 AC-002.2 AC-004.3 supports formatted phone search, customer edit, recipe delete, server field_errors, and 10s toast auto-dismiss",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-006 AC-006.3 regression: undoing Guest B search order while Guest A profile is open updates Guest B only",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-009 AC-009.1 regression: 401 session expiration closes open modals and leaves #login-overlay unobstructed",
+          "status": "passed",
+          "source": "vitest.json"
+        },
+        {
+          "name": "Coffee Memory Barista & Admin Tablet SPA (REQ-001..REQ-010, NFR-002, NFR-003) REQ-005 REQ-010 AC-005.3 AC-010.2 supports unsetting is_usual/is_favorite and preserving historical snapshots across recipe edits",
+          "status": "passed",
+          "source": "vitest.json"
         }
       ],
       "status": "passed"
@@ -1626,11 +2807,12 @@
         "T-008"
       ],
       "test_files": [
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 4,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-001.2": {
       "req_id": "REQ-001",
@@ -1643,9 +2825,10 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 6,
+      "tests_passed": 10,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1659,11 +2842,12 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/api/recipes-orders.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 6,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-002.1": {
       "req_id": "REQ-002",
@@ -1676,9 +2860,10 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/benchmark-nfr001.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 8,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1693,10 +2878,11 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/phone.test.ts"
       ],
-      "tests_passed": 10,
+      "tests_passed": 12,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1709,9 +2895,10 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1726,11 +2913,12 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/phone.test.ts"
       ],
-      "tests_passed": 10,
+      "tests_passed": 14,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1744,10 +2932,11 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/phone.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 8,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1761,9 +2950,10 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1775,9 +2965,10 @@
       ],
       "test_files": [
         "tests/api/auth-customers.test.ts",
-        "tests/db/repositories.test.ts"
+        "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1793,7 +2984,7 @@
         "tests/ui/tablet.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "tests_passed": 6,
+      "tests_passed": 10,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1807,10 +2998,11 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "tests_passed": 6,
+      "tests_passed": 12,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1823,10 +3015,11 @@
       ],
       "test_files": [
         "tests/api/recipes-orders.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 10,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1841,9 +3034,10 @@
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1861,11 +3055,12 @@
         "tests/api/public-share.test.ts",
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/customer.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/sorting.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 12,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1878,9 +3073,10 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1892,9 +3088,9 @@
       "test_files": [
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 2,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-006.1": {
       "req_id": "REQ-006",
@@ -1906,9 +3102,10 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1920,11 +3117,12 @@
       ],
       "test_files": [
         "tests/api/recipes-orders.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 2,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-006.3": {
       "req_id": "REQ-006",
@@ -1937,10 +3135,11 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1954,10 +3153,11 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1970,9 +3170,10 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 8,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -1984,11 +3185,12 @@
       ],
       "test_files": [
         "tests/api/public-share.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/customer.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 6,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-007.2": {
       "req_id": "REQ-007",
@@ -1998,11 +3200,12 @@
       ],
       "test_files": [
         "tests/api/public-share.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/customer.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 8,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-007.3": {
       "req_id": "REQ-007",
@@ -2011,11 +3214,12 @@
         "T-007"
       ],
       "test_files": [
-        "tests/api/public-share.test.ts"
+        "tests/api/public-share.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 4,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-007.4": {
       "req_id": "REQ-007",
@@ -2029,10 +3233,11 @@
         "tests/api/auth-customers.test.ts",
         "tests/api/public-share.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 10,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2046,11 +3251,12 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/modifiers.test.ts"
       ],
-      "tests_passed": 6,
+      "tests_passed": 12,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2063,9 +3269,10 @@
       "test_files": [
         "tests/api/auth-customers.test.ts",
         "tests/api/public-share.test.ts",
-        "tests/db/repositories.test.ts"
+        "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2079,9 +3286,9 @@
         "tests/api/auth-customers.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 4,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-009.1": {
       "req_id": "REQ-009",
@@ -2094,11 +3301,12 @@
       ],
       "test_files": [
         "tests/api/auth-customers.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts",
         "tests/unit/env.test.ts"
       ],
-      "tests_passed": 8,
+      "tests_passed": 16,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2110,11 +3318,12 @@
       ],
       "test_files": [
         "tests/api/auth-customers.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 6,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-009.3": {
       "req_id": "REQ-009",
@@ -2127,9 +3336,10 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 4,
+      "tests_passed": 10,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2144,10 +3354,11 @@
         "tests/api/auth-customers.test.ts",
         "tests/db/repositories.test.ts",
         "tests/db/schema.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts",
         "tests/unit/crypto-undo.test.ts"
       ],
-      "tests_passed": 6,
+      "tests_passed": 12,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2161,9 +3372,10 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 6,
       "tests_failed": 0,
       "status": "passed"
     },
@@ -2177,11 +3389,12 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 0,
+      "tests_passed": 2,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "AC-010.3": {
       "req_id": "REQ-010",
@@ -2192,9 +3405,10 @@
       "test_files": [
         "tests/api/recipes-orders.test.ts",
         "tests/db/repositories.test.ts",
+        "tests/e2e/coffee-memory.e2e.test.ts",
         "tests/ui/tablet.test.ts"
       ],
-      "tests_passed": 2,
+      "tests_passed": 8,
       "tests_failed": 0,
       "status": "passed"
     }

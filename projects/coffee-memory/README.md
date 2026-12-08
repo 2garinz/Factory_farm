@@ -214,7 +214,7 @@ All protected routes require a valid HMAC-SHA256 signed `HttpOnly` cookie (`cm_s
 | `POST /api/customers/:id/usual-order` | `Barista` / `Admin` | 1-click repeat of `is_usual=true` recipe for `cafe_id` (`409 USUAL_RECIPE_NOT_SET` if unset) |
 | `POST /api/orders` | `Barista` / `Admin` | 1-click repeat by `{ customer_id, cafe_id, recipe_id }` or `{ customer_id, cafe_id, source_order_id }` |
 | `POST /api/orders/:id/undo` | `Barista` / `Admin` | Soft-cancel order within `10 sec` (`status='cancelled'`, `409 UNDO_WINDOW_EXPIRED` after 10 s) |
-| `GET /api/customers/:id/orders` | `Barista` / `Admin` | Fetch up to 20 recent `active` orders across all 3 cafes and `total_active_count` |
+| `GET /api/customers/:id/orders` | `Barista` / `Admin` | Fetch up to 20 recent `active` orders across all 3 cafes (`{"items": [...]}`) |
 
 ### Admin Operations (`REQ-008`, `REQ-009`)
 
