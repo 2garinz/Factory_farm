@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Annotated, Optional
 
@@ -10,10 +12,23 @@ import typer
 
 from factory import __version__
 from factory.cli.board_server import serve_board
-from factory.cli.board_sync import export_board_snapshot, sync_board
+from factory.cli.board_sync import export_board_snapshot, sync_board, watch_board
+from factory.cli.git_ops import (
+    commit_task_worktree,
+    create_task_worktree,
+    list_worktrees,
+    merge_task,
+)
 from factory.cli.linters import lint_spec, lint_tasks
 from factory.cli.models import FactoryError
-from factory.cli.orca_client import dispatch_task, plan_to_orca
+from factory.cli.orca_client import (
+    dispatch_task,
+    orca_ask,
+    orca_reply,
+    orca_send,
+    orca_worker_read,
+    plan_to_orca,
+)
 from factory.cli.reporting import compute_metrics, generate_report
 from factory.cli.specs_and_reviews import (
     pick_reviewer,
@@ -36,10 +51,14 @@ app = typer.Typer(help="Factory Farm SDD CLI", no_args_is_help=True)
 card_app = typer.Typer(help="Manage Kanban cards in state.json", no_args_is_help=True)
 lint_app = typer.Typer(help="Lint SDD specifications and task plans", no_args_is_help=True)
 board_app = typer.Typer(help="Sync, export, and serve the Kanban board", no_args_is_help=True)
+orca_app = typer.Typer(help="Orca messaging and worker transcript wrappers", no_args_is_help=True)
+worktree_app = typer.Typer(help="Manage isolated git worktrees for tasks", no_args_is_help=True)
 
 app.add_typer(card_app, name="card")
 app.add_typer(lint_app, name="lint")
 app.add_typer(board_app, name="board")
+app.add_typer(orca_app, name="orca")
+app.add_typer(worktree_app, name="worktree")
 
 ProjectsDirOpt = Annotated[
     Optional[Path],
@@ -167,6 +186,12 @@ def gate(
     create: bool = typer.Option(False, "--create", help="Create/open the gate."),
     task_id: Optional[str] = typer.Option(None, "--task-id", help="Associated task ID."),
     note: Optional[str] = typer.Option(None, "--note", help="Gate question or resolution note."),
+    tag: Optional[str] = typer.Option(
+        None, "--tag", help="Release git tag to create upon G3 approval (e.g. v0.1.0)."
+    ),
+    force_tag: bool = typer.Option(
+        False, "--force-tag", help="Force-update an existing git release tag on G3 approval."
+    ),
     live: bool = typer.Option(False, "--live", help="Sync gate with live Orca CLI."),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
@@ -181,10 +206,13 @@ def gate(
             create=create,
             task_id=task_id,
             note=note,
+            tag=tag,
+            force_tag=force_tag,
             live=live,
         )
         g = state["gates"][gate_id.strip().upper()]
-        typer.echo(f"Gate {g['id']}: status={g['status']}")
+        extra = f", release_tag={g['release_tag']}" if g.get("release_tag") else ""
+        typer.echo(f"Gate {g['id']}: status={g['status']}{extra}")
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -485,6 +513,12 @@ def dispatch(
     agent: Optional[str] = typer.Option(None, "--agent", help="Agent vendor override."),
     role: str = typer.Option("developer", "--role", help="Worker role."),
     worktree: Optional[str] = typer.Option("new-child", "--worktree", help="Orca worktree mode."),
+    max_parallel: Optional[int] = typer.Option(
+        None, "--max-parallel", help="Override max_parallel_workers concurrency limit."
+    ),
+    retry_of: Optional[str] = typer.Option(
+        None, "--retry-of", help="Failed dispatch ID to retry."
+    ),
     live: bool = typer.Option(False, "--live", help="Dispatch via live Orca CLI."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Use deterministic DryRunOrcaClient."),
     projects_dir: ProjectsDirOpt = None,
@@ -502,6 +536,8 @@ def dispatch(
             role=role,
             worktree=worktree,
             live=live,
+            max_parallel=max_parallel,
+            retry_of=retry_of,
         )
         typer.echo(
             f"Dispatched {res['task_id']} -> vendor={res['vendor']}, dispatch={res['dispatch_id']}"
@@ -599,16 +635,295 @@ def board_sync_cmd(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
     live: bool = typer.Option(False, "--live", help="Pull task/worker updates from live Orca."),
+    watch: bool = typer.Option(False, "--watch", help="Continuously sync board.json."),
+    interval: float = typer.Option(2.0, "--interval", help="Polling interval in seconds for --watch."),
+    max_iterations: Optional[int] = typer.Option(
+        None, "--max-iterations", help="Maximum sync iterations when --watch is enabled."
+    ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
     """Synchronize state.json, events.jsonl, and traceability into .sdd/board.json."""
     try:
         proj_dir = _resolve_proj(ctx, project, projects_dir)
+        if watch:
+            def _on_sync(board: dict, iteration: int) -> None:
+                m = board["metrics"]
+                typer.echo(
+                    f"[{iteration}] Synced board.json for '{board['project']}': "
+                    f"stage={board['current_stage']}, cards={m['total_cards']}, done={m['done_cards']}"
+                )
+
+            watch_board(
+                proj_dir,
+                live_orca=live,
+                interval=interval,
+                max_iterations=max_iterations,
+                on_sync=_on_sync,
+            )
+            return
+
         board = sync_board(proj_dir, live_orca=live)
         m = board["metrics"]
         typer.echo(
             f"Synced board.json for '{board['project']}': "
             f"stage={board['current_stage']}, cards={m['total_cards']}, done={m['done_cards']}"
+        )
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _write_cli_temp_body(body: str) -> Path:
+    """Write CLI --body text to a temporary UTF-8 file so Orca always receives --body-file."""
+    fd, tmp_name = tempfile.mkstemp(prefix="factory-orca-body-", suffix=".md")
+    tmp_path = Path(tmp_name)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(body)
+    return tmp_path
+
+
+@orca_app.command("send")
+def orca_send_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    to: str = typer.Option(..., "--to", help="Target recipient (dispatch:<id>, run:<id>, @group, ...)."),
+    body: Optional[str] = typer.Option(None, "--body", help="Message body text."),
+    body_file: Optional[Path] = typer.Option(None, "--body-file", help="Path to UTF-8 message body file."),
+    subject: Optional[str] = typer.Option(None, "--subject", help="Message subject."),
+    msg_type: str = typer.Option("status", "--type", help="Orca message type."),
+    task_id: Optional[str] = typer.Option(None, "--task-id", help="Orca/task ID metadata."),
+    dispatch_id: Optional[str] = typer.Option(None, "--dispatch-id", help="Dispatch ID metadata."),
+    card_id: Optional[str] = typer.Option(None, "--card-id", help="Card ID for event log."),
+    live: bool = typer.Option(False, "--live", help="Send via live Orca CLI."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Record in .sdd/orca-mock.json."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Send an Orca message via --body-file and record event."""
+    if live and dry_run:
+        typer.echo("Error: Specify at most one of --live or --dry-run.", err=True)
+        raise typer.Exit(code=1)
+    if (body is None and body_file is None) or (body is not None and body_file is not None):
+        typer.echo("Error: Specify exactly one of --body or --body-file.", err=True)
+        raise typer.Exit(code=1)
+    temp_file: Optional[Path] = None
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        resolved_file = body_file
+        if body is not None:
+            temp_file = _write_cli_temp_body(body)
+            resolved_file = temp_file
+        res = orca_send(
+            proj_dir,
+            to=to,
+            body_file=resolved_file,
+            subject=subject,
+            msg_type=msg_type,
+            task_id=task_id,
+            dispatch_id=dispatch_id,
+            card_id=card_id,
+            live=live,
+        )
+        typer.echo(json.dumps(res, indent=2, ensure_ascii=False))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    finally:
+        if temp_file is not None and temp_file.exists():
+            temp_file.unlink(missing_ok=True)
+
+
+@orca_app.command("ask")
+def orca_ask_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    question: str = typer.Option(..., "--question", help="Question to send."),
+    to: Optional[str] = typer.Option(None, "--to", help="Optional target recipient."),
+    options: Optional[list[str]] = typer.Option(None, "--options", help="Optional answer options."),
+    card_id: Optional[str] = typer.Option(None, "--card-id", help="Card ID for event log."),
+    live: bool = typer.Option(False, "--live", help="Ask via live Orca CLI."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Record in .sdd/orca-mock.json."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Ask a question via Orca and record event."""
+    if live and dry_run:
+        typer.echo("Error: Specify at most one of --live or --dry-run.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        res = orca_ask(
+            proj_dir,
+            question=question,
+            to=to,
+            options=_split_csv_flags(options),
+            card_id=card_id,
+            live=live,
+        )
+        typer.echo(json.dumps(res, indent=2, ensure_ascii=False))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@orca_app.command("reply")
+def orca_reply_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    message_id: str = typer.Option(..., "--id", help="Message ID to reply to."),
+    body: Optional[str] = typer.Option(None, "--body", help="Reply body text."),
+    body_file: Optional[Path] = typer.Option(None, "--body-file", help="Path to UTF-8 reply body file."),
+    card_id: Optional[str] = typer.Option(None, "--card-id", help="Card ID for event log."),
+    live: bool = typer.Option(False, "--live", help="Reply via live Orca CLI."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Record in .sdd/orca-mock.json."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Reply to an Orca message via --body-file and record event."""
+    if live and dry_run:
+        typer.echo("Error: Specify at most one of --live or --dry-run.", err=True)
+        raise typer.Exit(code=1)
+    if (body is None and body_file is None) or (body is not None and body_file is not None):
+        typer.echo("Error: Specify exactly one of --body or --body-file.", err=True)
+        raise typer.Exit(code=1)
+    temp_file: Optional[Path] = None
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        resolved_file = body_file
+        if body is not None:
+            temp_file = _write_cli_temp_body(body)
+            resolved_file = temp_file
+        res = orca_reply(
+            proj_dir,
+            message_id=message_id,
+            body_file=resolved_file,
+            card_id=card_id,
+            live=live,
+        )
+        typer.echo(json.dumps(res, indent=2, ensure_ascii=False))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    finally:
+        if temp_file is not None and temp_file.exists():
+            temp_file.unlink(missing_ok=True)
+
+
+@orca_app.command("worker-read")
+def orca_worker_read_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    dispatch_id: str = typer.Option(..., "--dispatch", help="Worker dispatch ID."),
+    source: str = typer.Option("auto", "--source", help="Output source: auto, transcript, or terminal."),
+    cursor: Optional[str] = typer.Option(None, "--cursor", help="Pagination cursor."),
+    limit: Optional[int] = typer.Option(None, "--limit", help="Maximum rows."),
+    card_id: Optional[str] = typer.Option(None, "--card-id", help="Card ID for event log."),
+    live: bool = typer.Option(False, "--live", help="Read via live Orca CLI."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Read from .sdd/orca-mock.json."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Read bounded transcript/output from an Orca worker and record event."""
+    if live and dry_run:
+        typer.echo("Error: Specify at most one of --live or --dry-run.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        res = orca_worker_read(
+            proj_dir,
+            dispatch_id=dispatch_id,
+            source=source,
+            cursor=cursor,
+            limit=limit,
+            card_id=card_id,
+            live=live,
+        )
+        typer.echo(json.dumps(res, indent=2, ensure_ascii=False))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@worktree_app.command("create")
+def worktree_create_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    task_id: str = typer.Argument(..., help="Task ID."),
+    base: str = typer.Option("main", "--base", help="Base git ref/branch."),
+    branch: Optional[str] = typer.Option(None, "--branch", help="Custom branch name."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Create an isolated git worktree for a task."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        res = create_task_worktree(proj_dir, task_id, base=base, branch=branch)
+        typer.echo(
+            f"Created worktree for {res['task_id']}: branch={res['branch']}, path={res['worktree_path']}"
+        )
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@worktree_app.command("commit")
+def worktree_commit_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    task_id: str = typer.Argument(..., help="Task ID."),
+    summary: str = typer.Option(..., "--summary", help="Commit summary."),
+    commit_type: str = typer.Option("feat", "--type", help="Commit type: feat or fix."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Validate changed files against task owns globs and commit in the task worktree."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        res = commit_task_worktree(
+            proj_dir, task_id, summary=summary, commit_type=commit_type
+        )
+        typer.echo(
+            f"Committed {res['task_id']} ({res['commit_sha'][:7]}) by {res['author_vendor']}"
+        )
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@worktree_app.command("list")
+def worktree_list_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON output."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """List git worktrees for the project's repository."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        items = list_worktrees(proj_dir)
+        if as_json:
+            typer.echo(json.dumps(items, indent=2, ensure_ascii=False))
+        else:
+            for item in items:
+                card_tag = f" card={item['card_id']}" if item.get("card_id") else ""
+                branch_tag = item.get("branch") or ("detached" if item.get("detached") else "-")
+                typer.echo(f"{item['path']} [{branch_tag}]{card_tag}")
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("merge")
+def merge_cmd(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    task_id: str = typer.Argument(..., help="Task ID to merge."),
+    target: str = typer.Option("main", "--target", help="Target branch to merge into."),
+    cleanup: bool = typer.Option(
+        True, "--cleanup/--no-cleanup", help="Remove worktree and branch after merge."
+    ),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Verify cross-vendor approval and merge a task branch with --no-ff."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        res = merge_task(proj_dir, task_id, target=target, cleanup=cleanup)
+        typer.echo(
+            f"Merged {res['task_id']} ({res['branch']} -> {res['target']}, {res['merged_commit'][:7]})"
         )
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)

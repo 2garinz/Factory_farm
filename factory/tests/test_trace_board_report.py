@@ -535,3 +535,32 @@ def test_board_sync_live_orca_reconciliation_and_fallback(tmp_path: Path) -> Non
     board_fallback = sync_board(proj_dir, live_orca=True, orca_client=FailingLiveOrca())  # type: ignore[arg-type]
     assert board_fallback["project"] == "live-sync"
 
+
+def test_board_sync_watch_max_iterations(tmp_path: Path) -> None:
+    proj_dir = init_project("watch-proj", projects_dir=tmp_path)
+    _seed_trace_project(proj_dir)
+
+    res = runner.invoke(
+        app,
+        [
+            "board",
+            "sync",
+            "watch-proj",
+            "--watch",
+            "--interval",
+            "0",
+            "--max-iterations",
+            "2",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert res.exit_code == 0, res.stderr
+    assert "[1] Synced board.json" in res.stdout
+    assert "[2] Synced board.json" in res.stdout
+    board_path = proj_dir / ".sdd" / "board.json"
+    assert board_path.is_file()
+    board_data = json.loads(board_path.read_text(encoding="utf-8"))
+    assert board_data["project"] == "watch-proj"
+
+

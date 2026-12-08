@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -340,6 +341,70 @@ def init_project(
     return project_dir
 
 
+def _auto_advance_cards(
+    state: dict[str, Any],
+    stage_id: str,
+    action_kind: str,
+    now: str,
+) -> list[tuple[str, str, str]]:
+    """Automatically progress Kanban card columns at key SDD stage boundaries."""
+    cards = state.get("cards") or {}
+    if not isinstance(cards, dict):
+        return []
+
+    moved: list[tuple[str, str, str]] = []
+
+    def _move(cid: str, card: dict[str, Any], target_col: str) -> None:
+        old_col = str(card.get("column") or "backlog")
+        if old_col == target_col:
+            return
+        card["column"] = target_col
+        card["updated_at"] = now
+        moved.append((cid, old_col, target_col))
+
+    if action_kind == "start":
+        if stage_id in {"spec", "grill_me"}:
+            for cid, card in cards.items():
+                if isinstance(card, dict) and card.get("type") == "epic" and card.get("column") == "backlog":
+                    _move(cid, card, "spec")
+        elif stage_id == "qa":
+            for cid, card in cards.items():
+                if not isinstance(card, dict):
+                    continue
+                col = card.get("column")
+                ctype = card.get("type")
+                if col == "blocked":
+                    continue
+                if ctype == "epic" or (ctype == "task" and (col == "done" or card.get("verdict") == "approve")):
+                    _move(cid, card, "testing")
+        elif stage_id == "sdd_audit":
+            for cid, card in cards.items():
+                if not isinstance(card, dict):
+                    continue
+                col = card.get("column")
+                ctype = card.get("type")
+                if col == "testing" or (ctype == "epic" and col != "blocked"):
+                    _move(cid, card, "sdd_check")
+        elif stage_id == "report":
+            for cid, card in cards.items():
+                if not isinstance(card, dict):
+                    continue
+                col = card.get("column")
+                ctype = card.get("type")
+                if col == "sdd_check" or (ctype == "epic" and col != "blocked"):
+                    _move(cid, card, "done")
+    elif action_kind == "done" and stage_id == "sdd_audit":
+        for cid, card in cards.items():
+            if not isinstance(card, dict):
+                continue
+            col = card.get("column")
+            ctype = card.get("type")
+            if col == "sdd_check" or (ctype == "epic" and col != "blocked"):
+                _move(cid, card, "done")
+
+    return moved
+
+
 def transition_stage(
     project_dir: Path,
     stage_id: str,
@@ -383,7 +448,17 @@ def transition_stage(
             if stage_id == current_stage and target_rec["status"] == "in_progress":
                 if artifact:
                     target_rec["artifact"] = artifact
+                moved_cards = _auto_advance_cards(state, stage_id, "start", now)
                 save_state(project_dir, state)
+                for cid, old_col, new_col in moved_cards:
+                    append_event(
+                        project_dir,
+                        action="card_moved",
+                        message=f"Auto-moved {cid} ({old_col} -> {new_col}) on stage {stage_id}",
+                        stage=stage_id,
+                        card_id=cid,
+                        role="coordinator",
+                    )
                 return state
             if current_stage != prev_id or stages[prev_id]["status"] != "done":
                 raise StateError(
@@ -403,6 +478,7 @@ def transition_stage(
         target_rec["duration_sec"] = None
         if artifact:
             target_rec["artifact"] = artifact
+        moved_cards = _auto_advance_cards(state, stage_id, "start", now)
         save_state(project_dir, state)
         append_event(
             project_dir,
@@ -412,6 +488,15 @@ def transition_stage(
             role="coordinator",
             artifact=artifact,
         )
+        for cid, old_col, new_col in moved_cards:
+            append_event(
+                project_dir,
+                action="card_moved",
+                message=f"Auto-moved {cid} ({old_col} -> {new_col}) on stage {stage_id}",
+                stage=stage_id,
+                card_id=cid,
+                role="coordinator",
+            )
         return state
 
     if done:
@@ -430,6 +515,7 @@ def transition_stage(
             )
         if artifact:
             target_rec["artifact"] = artifact
+        moved_cards = _auto_advance_cards(state, stage_id, "done", now)
         save_state(project_dir, state)
         append_event(
             project_dir,
@@ -439,6 +525,15 @@ def transition_stage(
             role="coordinator",
             artifact=artifact or target_rec.get("artifact"),
         )
+        for cid, old_col, new_col in moved_cards:
+            append_event(
+                project_dir,
+                action="card_moved",
+                message=f"Auto-moved {cid} ({old_col} -> {new_col}) on stage {stage_id}",
+                stage=stage_id,
+                card_id=cid,
+                role="coordinator",
+            )
         return state
 
     assert loop_to is not None
@@ -513,6 +608,8 @@ def update_gate(
     create: bool = False,
     task_id: str | None = None,
     note: str | None = None,
+    tag: str | None = None,
+    force_tag: bool = False,
     live: bool = False,
     orca_client: Any | None = None,
 ) -> dict[str, Any]:
@@ -577,6 +674,52 @@ def update_gate(
     if client is not None and gate.get("orca_gate_id"):
         client.gate_resolve(gate_id=gate["orca_gate_id"], resolution=resolution)
 
+    tagged_name: str | None = None
+    if norm_gate == "G3" and approve and tag is not None:
+        clean_tag = tag.strip()
+        if not clean_tag:
+            raise StateError("Release tag cannot be empty.")
+        project_slug = state.get("project") or project_dir.name
+        tag_msg = f"Release {project_slug} {clean_tag} (Gate G3 approved)"
+        cmd = ["git", "tag"]
+        if force_tag:
+            cmd.append("-f")
+        cmd.extend(["-a", clean_tag, "-m", tag_msg])
+        env = os.environ.copy()
+        cfg_proc = subprocess.run(
+            ["git", "config", "--get", "user.name"],
+            cwd=str(project_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if not (cfg_proc.returncode == 0 and cfg_proc.stdout.strip()):
+            env.setdefault("GIT_COMMITTER_NAME", "Factory Integrator (coordinator)")
+            env.setdefault("GIT_COMMITTER_EMAIL", "coordinator@factory-farm.ai")
+            env.setdefault("GIT_AUTHOR_NAME", "Factory Integrator (coordinator)")
+            env.setdefault("GIT_AUTHOR_EMAIL", "coordinator@factory-farm.ai")
+        try:
+            tag_proc = subprocess.run(
+                cmd,
+                cwd=str(project_dir),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                check=False,
+            )
+        except OSError as exc:
+            raise StateError(f"Failed to execute git tag '{clean_tag}': {exc}") from exc
+        if tag_proc.returncode != 0:
+            detail = (tag_proc.stderr or tag_proc.stdout or f"exit code {tag_proc.returncode}").strip()
+            raise StateError(f"Failed to create git release tag '{clean_tag}': {detail}")
+        gate["release_tag"] = clean_tag
+        state["release_tag"] = clean_tag
+        tagged_name = clean_tag
+
     save_state(project_dir, state)
     append_event(
         project_dir,
@@ -586,6 +729,15 @@ def update_gate(
         card_id=gate.get("task_id"),
         role="human",
     )
+    if tagged_name is not None:
+        append_event(
+            project_dir,
+            action="release_tagged",
+            message=f"Created release git tag '{tagged_name}' on Gate G3 approval",
+            stage=gate["stage"],
+            card_id=gate.get("task_id"),
+            role="coordinator",
+        )
     return state
 
 
@@ -616,6 +768,11 @@ def _default_card(card_id: str, card_type: str = "task", title: str | None = Non
         "orca_task_id": None,
         "orca_status": None,
         "verdict": None,
+        "retry_count": 0,
+        "worktree_path": None,
+        "branch": None,
+        "commit_sha": None,
+        "merged_commit": None,
     }
 
 

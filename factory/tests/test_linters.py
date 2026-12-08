@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from factory.cli.linters import globs_overlap, lint_spec, lint_tasks
+from factory.cli.linters import globs_overlap, lint_spec, lint_tasks, matches_glob
 from factory.cli.main import app
 from factory.cli.state import init_project
 
@@ -377,3 +377,65 @@ def test_lint_tasks_parallel_owns_overlap_vs_transitive_deps(tmp_path: Path) -> 
     )
     res_seq = lint_tasks(proj_dir)
     assert res_seq.ok is True, res_seq.errors
+
+
+def test_lint_spec_vague_req_and_ac_warnings_only(tmp_path: Path) -> None:
+    proj_dir = init_project("spec-vague-warn", projects_dir=tmp_path)
+    _write_spec(
+        proj_dir,
+        """# Spec: Vague REQ and AC checks
+
+## 1. Context & Goals
+Goal text.
+
+## 2. Personas
+- User
+
+## 3. Functional Requirements
+### REQ-001 Fast Search [MUST]
+System provides fast and easy search for notes.
+- AC-001.1 Given saved notes When user searches Then results appear
+- AC-001.2 Given invalid filter When user submits Then error handling is user-friendly
+
+### REQ-002 Fast Measured Search [MUST]
+System provides fast search across notes.
+- AC-002.1 Given 1000 notes When user searches Then response completes within 150 ms
+- AC-002.2 Given invalid query When submitting Then HTTP 400 and "INVALID_QUERY" return fast
+
+## 4. Non-Functional Requirements
+### NFR-001 Latency — p95 < 150 ms
+
+## 5. Out of Scope
+Mobile app.
+
+## 6. Assumptions
+Local storage.
+
+## 7. Glossary
+Note — text record.
+""",
+    )
+    res = lint_spec(proj_dir)
+    assert res.ok is True, f"REQ/AC vague words must be warnings only, got errors={res.errors}"
+    assert any("REQ-001" in w and "fast" in w.lower() for w in res.warnings)
+    assert any("AC-001.2" in w and "user-friendly" in w.lower() for w in res.warnings)
+    assert not any("REQ-002" in w for w in res.warnings)
+    assert not any("AC-002.1" in w for w in res.warnings)
+    assert not any("AC-002.2" in w for w in res.warnings)
+
+
+@pytest.mark.parametrize(
+    ("file_path", "pattern", "expected"),
+    [
+        ("src/auth/login.py", "src/auth/**", True),
+        ("src/auth/sub/token.py", "src/auth/**", True),
+        ("src/billing/pay.py", "src/auth/**", False),
+        ("src/auth/login.py", "src/auth/*.py", True),
+        ("src/auth/sub/login.py", "src/auth/*.py", False),
+        ("src/recipes/api.ts", "src/recipes", True),
+        ("src/recipes/api.ts", "src/recipe", False),
+        ("./src/app.py", "src/app.py", True),
+    ],
+)
+def test_matches_glob_matrix(file_path: str, pattern: str, expected: bool) -> None:
+    assert matches_glob(file_path, pattern) is expected

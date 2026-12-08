@@ -22,12 +22,27 @@ REQ_ANY_HEADING_RE = re.compile(r"^###\s+(REQ-(\d+))(?:\s+(.*))?$")
 AC_LINE_RE = re.compile(r"^[-*]\s+\*{0,2}(AC-(\d+)\.\d+)\*{0,2}(?::|\s)\s*(.+)$")
 NFR_HEADING_RE = re.compile(r"^###\s+(NFR-\d+)\s+(.+)$")
 
+VAGUE_ADJECTIVES: tuple[str, ...] = (
+    r"быстр\w*",
+    r"удобн\w*",
+    r"над[её]жн\w*",
+    r"безопасн\w*",
+    r"fast",
+    r"user-friendly",
+    r"reliable",
+    r"scalable",
+    r"easy",
+)
 VAGUE_ADJ_RE = re.compile(
-    r"\b(быстр\w*|удобн\w*|над[её]жн\w*|безопасн\w*|fast|user-friendly|reliable|scalable|easy)\b",
+    r"\b(" + "|".join(VAGUE_ADJECTIVES) + r")\b",
     re.IGNORECASE,
 )
 MEASURABLE_RE = re.compile(
     r"\d+|(?:\b(?:ms|sec|rps|mb|gb|kb|px)\b)|%|(?:(?<=[\s\d<>=~])(?:мс|с)\b)",
+    re.IGNORECASE,
+)
+CONCRETE_MEASURE_RE = re.compile(
+    r'(?:\d+|(?:\b(?:ms|sec|rps|mb|gb|kb|px)\b)|%|(?:(?<=[\s\d<>=~])(?:мс|с)\b)|"[^"\n]+"|\'[^\'\n]+\'|`[^`\n]+`|«[^»\n]+»)',
     re.IGNORECASE,
 )
 
@@ -328,6 +343,29 @@ def lint_spec(project_dir: Path) -> LintResult:
                 f"{nfr['id']} uses vague wording ('{vague_match.group(1)}') without a measurable numeric metric or unit"
             )
 
+    # REQ / AC vague-wording check (warnings only; do not fail lint).
+    for req_id, req_rec in parsed.reqs.items():
+        req_text = f"{req_rec['title']} {req_rec.get('description', '')}".strip()
+        ac_texts = [
+            parsed.acs[ac_id]["text"]
+            for ac_id in req_rec.get("acs") or []
+            if ac_id in parsed.acs
+        ]
+        req_block_text = " ".join([req_text, *ac_texts]).strip()
+        req_vague = VAGUE_ADJ_RE.search(req_text)
+        if req_vague and not CONCRETE_MEASURE_RE.search(req_block_text):
+            warnings.append(
+                f"{req_id} uses vague wording ('{req_vague.group(1)}') without a concrete metric, HTTP code, or quoted literal across REQ and ACs"
+            )
+
+    for ac_id, ac_rec in parsed.acs.items():
+        ac_text = ac_rec["text"]
+        ac_vague = VAGUE_ADJ_RE.search(ac_text)
+        if ac_vague and not CONCRETE_MEASURE_RE.search(ac_text):
+            warnings.append(
+                f"{ac_id} uses vague wording ('{ac_vague.group(1)}') without a concrete metric, HTTP code, or quoted literal"
+            )
+
     priority_counts = {"MUST": 0, "SHOULD": 0, "COULD": 0, "WONT": 0}
     for req in parsed.reqs.values():
         priority_counts[req["priority"]] = priority_counts.get(req["priority"], 0) + 1
@@ -378,6 +416,54 @@ def _char_globs_overlap(seg1: str, seg2: str) -> bool:
         if i < n and j < m:
             if seg1[i] == "?" or seg2[j] == "?" or seg1[i] == seg2[j]:
                 return dp(i + 1, j + 1)
+        return False
+
+    return dp(0, 0)
+
+
+@lru_cache(maxsize=4096)
+def _char_match(text: str, pattern: str) -> bool:
+    """Return True if literal single-segment text matches a glob segment supporting * and ?."""
+    n, m = len(text), len(pattern)
+
+    @lru_cache(maxsize=None)
+    def dp(i: int, j: int) -> bool:
+        if i == n and j == m:
+            return True
+        if j < m and pattern[j] == "*":
+            return dp(i, j + 1) or (i < n and dp(i + 1, j))
+        if i < n and j < m and (pattern[j] == "?" or text[i] == pattern[j]):
+            return dp(i + 1, j + 1)
+        return False
+
+    return dp(0, 0)
+
+
+def matches_glob(path: str, pattern: str) -> bool:
+    """Return True if a concrete slash-separated file path matches an owns glob pattern."""
+    path_segs, _ = _normalize_glob(path)
+    pat_segs, _ = _normalize_glob(pattern)
+    if not path_segs or not pat_segs:
+        return False
+
+    has_wild = any("*" in s or "?" in s for s in pat_segs)
+    if not has_wild and len(pat_segs) < len(path_segs) and path_segs[: len(pat_segs)] == pat_segs:
+        return True
+
+    n, m = len(path_segs), len(pat_segs)
+
+    @lru_cache(maxsize=None)
+    def dp(i: int, j: int) -> bool:
+        if i == n and j == m:
+            return True
+        if j < m and pat_segs[j] == "**":
+            if dp(i, j + 1):
+                return True
+            if i < n and dp(i + 1, j):
+                return True
+            return False
+        if i < n and j < m and _char_match(path_segs[i], pat_segs[j]):
+            return dp(i + 1, j + 1)
         return False
 
     return dp(0, 0)

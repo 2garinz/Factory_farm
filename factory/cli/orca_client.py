@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from collections import deque
 from pathlib import Path
 from typing import Any, Protocol
@@ -24,6 +25,7 @@ from factory.cli.state import (
     _default_card,
     append_event,
     atomic_write_json,
+    load_pipeline_config,
     load_state,
     save_state,
 )
@@ -73,6 +75,7 @@ class OrcaClientProtocol(Protocol):
         model: str | None = None,
         effort: str | None = None,
         run_id: str | None = None,
+        retry_of: str | None = None,
     ) -> dict[str, Any]: ...
     def gate_create(
         self,
@@ -81,6 +84,51 @@ class OrcaClientProtocol(Protocol):
         options: list[str] | None = None,
     ) -> dict[str, Any]: ...
     def gate_resolve(self, gate_id: str, resolution: str) -> dict[str, Any]: ...
+    def send_message(
+        self,
+        to: str | None = None,
+        *,
+        subject: str | None = None,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        msg_type: str = "status",
+        task_id: str | None = None,
+        dispatch_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]: ...
+    def ask_question(
+        self,
+        question: str,
+        *,
+        to: str | None = None,
+        run_id: str | None = None,
+        options: list[str] | None = None,
+    ) -> dict[str, Any]: ...
+    def reply_message(
+        self,
+        message_id: str,
+        *,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]: ...
+    def worker_read(
+        self,
+        dispatch_id: str,
+        *,
+        source: str = "auto",
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]: ...
+
+
+def _write_temp_body_file(body: str) -> Path:
+    """Write a message body to a temporary UTF-8 file so no multiline CLI args or heredocs are used."""
+    fd, tmp_name = tempfile.mkstemp(prefix="orca-body-", suffix=".md")
+    tmp_path = Path(tmp_name)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(body)
+    return tmp_path
 
 
 def resolve_orca_binary() -> str:
@@ -263,6 +311,7 @@ class OrcaClient:
         model: str | None = None,
         effort: str | None = None,
         run_id: str | None = None,
+        retry_of: str | None = None,
     ) -> dict[str, Any]:
         args: list[str] = []
         if task_id:
@@ -284,6 +333,8 @@ class OrcaClient:
             args.extend(["--effort", effort])
         if run_id:
             args.extend(["--run", run_id])
+        if retry_of:
+            args.extend(["--retry-of", retry_of])
         payload = self._run("worker-start", args)
         return _extract_record(payload, ("dispatch", "worker", "data"))
 
@@ -304,6 +355,124 @@ class OrcaClient:
         payload = self._run("gate-resolve", args)
         return _extract_record(payload, ("gate", "data"))
 
+    def send_message(
+        self,
+        to: str | None = None,
+        *,
+        subject: str | None = None,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        msg_type: str = "status",
+        task_id: str | None = None,
+        dispatch_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        if body is not None and body_file is not None:
+            raise OrcaError("Specify at most one of body or body_file.")
+        if body is None and body_file is None:
+            raise OrcaError("send_message requires either body or body_file.")
+
+        args = ["--subject", subject or f"Message ({msg_type})"]
+        if to:
+            args.extend(["--to", to])
+        if msg_type:
+            args.extend(["--type", msg_type])
+        if task_id:
+            args.extend(["--task-id", task_id])
+        if dispatch_id:
+            args.extend(["--dispatch-id", dispatch_id])
+        if run_id:
+            args.extend(["--run", run_id])
+
+        temp_file: Path | None = None
+        try:
+            if body_file is not None:
+                bf_path = Path(body_file)
+                if not bf_path.is_file():
+                    raise OrcaError(f"Message body file not found: {bf_path}")
+                args.extend(["--body-file", str(bf_path)])
+            else:
+                assert body is not None
+                temp_file = _write_temp_body_file(body)
+                args.extend(["--body-file", str(temp_file)])
+            payload = self._run("send", args)
+            return _extract_record(payload, ("message", "data"))
+        finally:
+            if temp_file is not None and temp_file.exists():
+                temp_file.unlink(missing_ok=True)
+
+    def ask_question(
+        self,
+        question: str,
+        *,
+        to: str | None = None,
+        run_id: str | None = None,
+        options: list[str] | None = None,
+    ) -> dict[str, Any]:
+        args = ["--question", question]
+        if to:
+            args.extend(["--to", to])
+        if run_id:
+            args.extend(["--run", run_id])
+        if options:
+            args.extend(["--options", ",".join(options)])
+        payload = self._run("ask", args)
+        return _extract_record(payload, ("message", "question", "data"))
+
+    def reply_message(
+        self,
+        message_id: str,
+        *,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        if body is not None and body_file is not None:
+            raise OrcaError("Specify at most one of body or body_file.")
+        if body is None and body_file is None:
+            raise OrcaError("reply_message requires either body or body_file.")
+
+        args = ["--id", message_id]
+        if run_id:
+            args.extend(["--run", run_id])
+
+        temp_file: Path | None = None
+        try:
+            if body_file is not None:
+                bf_path = Path(body_file)
+                if not bf_path.is_file():
+                    raise OrcaError(f"Reply body file not found: {bf_path}")
+                args.extend(["--body-file", str(bf_path)])
+            else:
+                assert body is not None
+                temp_file = _write_temp_body_file(body)
+                args.extend(["--body-file", str(temp_file)])
+            payload = self._run("reply", args)
+            return _extract_record(payload, ("message", "reply", "data"))
+        finally:
+            if temp_file is not None and temp_file.exists():
+                temp_file.unlink(missing_ok=True)
+
+    def worker_read(
+        self,
+        dispatch_id: str,
+        *,
+        source: str = "auto",
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        if source not in {"auto", "transcript", "terminal"}:
+            raise ValidationError(
+                f"Invalid worker-read source '{source}'. Expected auto, transcript, or terminal."
+            )
+        args = ["--dispatch", dispatch_id, "--source", source]
+        if cursor:
+            args.extend(["--cursor", cursor])
+        if limit is not None:
+            args.extend(["--limit", str(limit)])
+        payload = self._run("worker-read", args)
+        return _extract_record(payload, ("worker", "transcript", "data"))
+
 
 class DryRunOrcaClient:
     """Deterministic offline Orca mock storing orchestration state in .sdd/orca-mock.json."""
@@ -318,11 +487,12 @@ class DryRunOrcaClient:
             if isinstance(data, dict):
                 return data
         return {
-            "counters": {"run": 0, "task": 0, "worker": 0, "gate": 0},
+            "counters": {"run": 0, "task": 0, "worker": 0, "gate": 0, "message": 0},
             "runs": {},
             "tasks": {},
             "workers": {},
             "gates": {},
+            "messages": [],
         }
 
     def _save(self, data: dict[str, Any]) -> None:
@@ -448,6 +618,7 @@ class DryRunOrcaClient:
         model: str | None = None,
         effort: str | None = None,
         run_id: str | None = None,
+        retry_of: str | None = None,
     ) -> dict[str, Any]:
         data = self._load()
         disp_id = self._next_id(data, "worker", "disp_dry")
@@ -464,6 +635,7 @@ class DryRunOrcaClient:
             "model": model,
             "effort": effort,
             "runId": run_id,
+            "retryOf": retry_of,
             "specFile": str(spec_file) if spec_file else None,
             "terminalState": "active",
             "started_at": utc_now_iso(),
@@ -509,6 +681,140 @@ class DryRunOrcaClient:
             self._refresh_readiness(data["tasks"])
         self._save(data)
         return gate
+
+    def _resolve_body_text(
+        self, body: str | None, body_file: Path | str | None, *, label: str
+    ) -> str:
+        if body is not None and body_file is not None:
+            raise OrcaError("Specify at most one of body or body_file.")
+        if body is None and body_file is None:
+            raise OrcaError(f"{label} requires either body or body_file.")
+        if body_file is not None:
+            bf_path = Path(body_file)
+            if not bf_path.is_file():
+                raise OrcaError(f"Body file not found: {bf_path}")
+            return bf_path.read_text(encoding="utf-8")
+        assert body is not None
+        return body
+
+    def send_message(
+        self,
+        to: str | None = None,
+        *,
+        subject: str | None = None,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        msg_type: str = "status",
+        task_id: str | None = None,
+        dispatch_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        text = self._resolve_body_text(body, body_file, label="send_message")
+        data = self._load()
+        msg_id = self._next_id(data, "message", "msg_dry")
+        record = {
+            "id": msg_id,
+            "kind": "send",
+            "to": to,
+            "subject": subject or f"Message ({msg_type})",
+            "body": text,
+            "type": msg_type,
+            "taskId": task_id,
+            "dispatchId": dispatch_id,
+            "runId": run_id,
+            "created_at": utc_now_iso(),
+        }
+        data.setdefault("messages", []).append(record)
+        self._save(data)
+        return record
+
+    def ask_question(
+        self,
+        question: str,
+        *,
+        to: str | None = None,
+        run_id: str | None = None,
+        options: list[str] | None = None,
+    ) -> dict[str, Any]:
+        data = self._load()
+        msg_id = self._next_id(data, "message", "msg_dry")
+        record = {
+            "id": msg_id,
+            "kind": "ask",
+            "to": to,
+            "question": question,
+            "options": list(options) if options else None,
+            "runId": run_id,
+            "status": "pending",
+            "reply": None,
+            "created_at": utc_now_iso(),
+        }
+        data.setdefault("messages", []).append(record)
+        self._save(data)
+        return record
+
+    def reply_message(
+        self,
+        message_id: str,
+        *,
+        body: str | None = None,
+        body_file: Path | str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        text = self._resolve_body_text(body, body_file, label="reply_message")
+        data = self._load()
+        messages = data.setdefault("messages", [])
+        for existing in messages:
+            if isinstance(existing, dict) and existing.get("id") == message_id:
+                existing["status"] = "answered"
+                existing["reply"] = text
+        msg_id = self._next_id(data, "message", "msg_dry")
+        record = {
+            "id": msg_id,
+            "kind": "reply",
+            "replyTo": message_id,
+            "body": text,
+            "runId": run_id,
+            "created_at": utc_now_iso(),
+        }
+        messages.append(record)
+        self._save(data)
+        return record
+
+    def worker_read(
+        self,
+        dispatch_id: str,
+        *,
+        source: str = "auto",
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        if source not in {"auto", "transcript", "terminal"}:
+            raise ValidationError(
+                f"Invalid worker-read source '{source}'. Expected auto, transcript, or terminal."
+            )
+        data = self._load()
+        worker = data.get("workers", {}).get(dispatch_id)
+        related_msgs = [
+            m
+            for m in data.get("messages", [])
+            if isinstance(m, dict)
+            and (m.get("dispatchId") == dispatch_id or m.get("to") == f"dispatch:{dispatch_id}")
+        ]
+        if limit is not None and limit >= 0:
+            related_msgs = related_msgs[:limit]
+        return {
+            "dispatchId": dispatch_id,
+            "source": source,
+            "status": (worker or {}).get("terminalState", "unknown"),
+            "agent": (worker or {}).get("agent"),
+            "taskId": (worker or {}).get("taskId"),
+            "output": (
+                f"[dry-run {source}] dispatch={dispatch_id} "
+                f"agent={(worker or {}).get('agent')} task={(worker or {}).get('taskId')}"
+            ),
+            "messages": related_msgs,
+        }
 
 
 def _topological_task_order(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -745,6 +1051,23 @@ def plan_to_orca(
     }
 
 
+def _resolve_max_parallel_workers(max_parallel: int | None = None) -> int:
+    """Resolve concurrency limit from override or factory/pipeline.yaml (default 4)."""
+    if max_parallel is not None:
+        if max_parallel < 1:
+            raise StateError("max_parallel must be >= 1")
+        return max_parallel
+    cfg = load_pipeline_config()
+    raw = cfg.get("max_parallel_workers")
+    if raw is None and isinstance(cfg.get("concurrency"), dict):
+        raw = cfg["concurrency"].get("max_parallel_workers")
+    try:
+        val = int(raw) if raw is not None else 4
+    except (TypeError, ValueError):
+        val = 4
+    return max(1, val)
+
+
 def dispatch_task(
     project_dir: Path,
     task_id: str,
@@ -753,15 +1076,32 @@ def dispatch_task(
     role: str = "developer",
     worktree: str | None = "new-child",
     live: bool = False,
+    max_parallel: int | None = None,
+    retry_of: str | None = None,
     client: OrcaClientProtocol | None = None,
 ) -> dict[str, Any]:
-    """Render worker spec, dispatch worker via Orca (or DryRun), and update card state."""
+    """Render worker spec, enforce concurrency limit, dispatch worker via Orca, and update state."""
     state = load_state(project_dir)
     cards = state.setdefault("cards", {})
     card = cards.get(task_id)
     if card is None:
         raise StateError(
             f"Task card '{task_id}' not found in state.json. Run `plan-to-orca` or `card add` first."
+        )
+
+    limit = _resolve_max_parallel_workers(max_parallel)
+    active_count = sum(
+        1
+        for cid, c in cards.items()
+        if isinstance(c, dict)
+        and not (retry_of and cid == task_id)
+        and c.get("column") in {"in_progress", "review"}
+        and c.get("orca_status") == "dispatched"
+    )
+    if active_count >= limit:
+        raise StateError(
+            f"max_parallel_workers limit ({limit}) reached ({active_count} active). "
+            f"Settle an active worker before dispatching '{task_id}'."
         )
 
     vendor = agent or card.get("author_vendor") or "claude"
@@ -782,6 +1122,7 @@ def dispatch_task(
         name=f"task-{task_id}",
         task_title=f"{task_id}: {card.get('title', task_id)}",
         run_id=state.get("orca_run_id"),
+        retry_of=retry_of,
     )
 
     dispatch_id = receipt.get("dispatchId") or receipt.get("id")
@@ -796,19 +1137,171 @@ def dispatch_task(
         card["started_at"] = now
     card["updated_at"] = now
     card["orca_status"] = "dispatched"
+    if retry_of:
+        card["retry_count"] = int(card.get("retry_count") or 0) + 1
 
     metrics = state.setdefault("metrics", {"estimated_cost_usd": 0.0, "workers_started": 0})
     metrics["workers_started"] = int(metrics.get("workers_started", 0)) + 1
 
     save_state(project_dir, state)
+    action = "worker_retried" if retry_of else "worker_dispatched"
+    event_msg = (
+        f"Retried {role} ({vendor}) for {task_id} (dispatch={dispatch_id}, retry_of={retry_of})"
+        if retry_of
+        else f"Dispatched {role} ({vendor}) for {task_id} (dispatch={dispatch_id})"
+    )
     append_event(
         project_dir,
-        action="worker_dispatched",
-        message=f"Dispatched {role} ({vendor}) for {task_id} (dispatch={dispatch_id})",
+        action=action,
+        message=event_msg,
         stage=state.get("current_stage"),
         card_id=task_id,
         role=role,
         vendor=vendor,
         artifact=str(spec_path.relative_to(project_dir / ".sdd")).replace("\\", "/"),
     )
-    return {"task_id": task_id, "dispatch_id": dispatch_id, "vendor": vendor, "spec_file": str(spec_path)}
+    return {
+        "task_id": task_id,
+        "dispatch_id": dispatch_id,
+        "vendor": vendor,
+        "spec_file": str(spec_path),
+        "retry_of": retry_of,
+        "retry_count": int(card.get("retry_count") or 0),
+    }
+
+
+def orca_send(
+    project_dir: Path,
+    *,
+    to: str,
+    body: str | None = None,
+    body_file: Path | str | None = None,
+    subject: str | None = None,
+    msg_type: str = "status",
+    task_id: str | None = None,
+    dispatch_id: str | None = None,
+    card_id: str | None = None,
+    live: bool = False,
+    client: OrcaClientProtocol | None = None,
+) -> dict[str, Any]:
+    """Send an Orca message via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
+    state = load_state(project_dir)
+    orca_client: OrcaClientProtocol = (
+        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+    )
+    receipt = orca_client.send_message(
+        to=to,
+        subject=subject,
+        body=body,
+        body_file=body_file,
+        msg_type=msg_type,
+        task_id=task_id,
+        dispatch_id=dispatch_id,
+        run_id=state.get("orca_run_id"),
+    )
+    append_event(
+        project_dir,
+        action="orca_sent",
+        message=f"Sent Orca {msg_type} message to '{to}' (subject={subject or '-'})",
+        stage=state.get("current_stage"),
+        card_id=card_id or task_id,
+        role="coordinator",
+    )
+    return receipt
+
+
+def orca_ask(
+    project_dir: Path,
+    *,
+    question: str,
+    to: str | None = None,
+    options: list[str] | None = None,
+    card_id: str | None = None,
+    live: bool = False,
+    client: OrcaClientProtocol | None = None,
+) -> dict[str, Any]:
+    """Ask a question via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
+    state = load_state(project_dir)
+    orca_client: OrcaClientProtocol = (
+        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+    )
+    receipt = orca_client.ask_question(
+        question,
+        to=to,
+        run_id=state.get("orca_run_id"),
+        options=options,
+    )
+    append_event(
+        project_dir,
+        action="orca_asked",
+        message=f"Asked Orca question: {question[:120]}",
+        stage=state.get("current_stage"),
+        card_id=card_id,
+        role="coordinator",
+    )
+    return receipt
+
+
+def orca_reply(
+    project_dir: Path,
+    *,
+    message_id: str,
+    body: str | None = None,
+    body_file: Path | str | None = None,
+    card_id: str | None = None,
+    live: bool = False,
+    client: OrcaClientProtocol | None = None,
+) -> dict[str, Any]:
+    """Reply to an Orca message via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
+    state = load_state(project_dir)
+    orca_client: OrcaClientProtocol = (
+        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+    )
+    receipt = orca_client.reply_message(
+        message_id,
+        body=body,
+        body_file=body_file,
+        run_id=state.get("orca_run_id"),
+    )
+    append_event(
+        project_dir,
+        action="orca_replied",
+        message=f"Replied to Orca message '{message_id}'",
+        stage=state.get("current_stage"),
+        card_id=card_id,
+        role="coordinator",
+    )
+    return receipt
+
+
+def orca_worker_read(
+    project_dir: Path,
+    *,
+    dispatch_id: str,
+    source: str = "auto",
+    cursor: str | None = None,
+    limit: int | None = None,
+    card_id: str | None = None,
+    live: bool = False,
+    client: OrcaClientProtocol | None = None,
+) -> dict[str, Any]:
+    """Read worker transcript/output via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
+    state = load_state(project_dir)
+    orca_client: OrcaClientProtocol = (
+        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+    )
+    receipt = orca_client.worker_read(
+        dispatch_id,
+        source=source,
+        cursor=cursor,
+        limit=limit,
+    )
+    append_event(
+        project_dir,
+        action="orca_worker_read",
+        message=f"Read Orca worker output for '{dispatch_id}' (source={source})",
+        stage=state.get("current_stage"),
+        card_id=card_id,
+        role="coordinator",
+    )
+    return receipt

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ from factory.cli.models import (
     PACKAGE_ROOT,
     STAGES,
     VALID_VENDORS,
+    StateError,
     utc_now_iso,
 )
 from factory.cli.orca_client import OrcaClient, OrcaClientProtocol
@@ -402,6 +405,40 @@ def sync_board(
     board_path = project_dir / ".sdd" / "board.json"
     atomic_write_json(board_path, board)
     return board
+
+
+def watch_board(
+    project_dir: Path,
+    *,
+    live_orca: bool = False,
+    orca_client: OrcaClientProtocol | None = None,
+    interval: float = 2.0,
+    max_iterations: int | None = None,
+    on_sync: Callable[[dict[str, Any], int], None] | None = None,
+) -> dict[str, Any]:
+    """Continuously sync board.json every `interval` seconds until max_iterations or KeyboardInterrupt."""
+    if interval < 0:
+        raise StateError("Watch interval must be >= 0.")
+    if max_iterations is not None and max_iterations < 1:
+        raise StateError("max_iterations must be >= 1.")
+
+    iterations = 0
+    last_board: dict[str, Any] = {}
+    try:
+        while True:
+            last_board = sync_board(
+                project_dir, live_orca=live_orca, orca_client=orca_client
+            )
+            iterations += 1
+            if on_sync is not None:
+                on_sync(last_board, iterations)
+            if max_iterations is not None and iterations >= max_iterations:
+                break
+            if interval > 0:
+                time.sleep(interval)
+    except KeyboardInterrupt:
+        pass
+    return last_board
 
 
 def _collect_sdd_artifacts(sdd_root: Path) -> dict[str, str]:

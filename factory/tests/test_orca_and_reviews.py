@@ -10,15 +10,16 @@ import pytest
 from typer.testing import CliRunner
 
 from factory.cli.main import app
-from factory.cli.models import CIRCULAR_REVIEW_MAP, OrcaError, ValidationError
+from factory.cli.models import CIRCULAR_REVIEW_MAP, OrcaError, StateError, ValidationError
 from factory.cli.orca_client import (
     DryRunOrcaClient,
     OrcaClient,
+    dispatch_task,
     plan_to_orca,
     resolve_orca_binary,
 )
 from factory.cli.specs_and_reviews import pick_reviewer, render_worker_spec
-from factory.cli.state import init_project, load_state
+from factory.cli.state import init_project, load_state, read_events, upsert_card
 
 
 runner = CliRunner()
@@ -348,3 +349,295 @@ def test_live_orca_client_result_envelope(
 
     with pytest.raises(OrcaError, match="error payload"):
         client.gate_create("task_env_1", "Fail?")
+
+
+def test_dispatch_max_parallel_workers_and_retry_of(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proj_dir = init_project("parallel-proj", projects_dir=tmp_path)
+    tasks_yaml = ["epics:", "  - id: E-01", "    title: Core", "    reqs: [REQ-001]", "    tasks:"]
+    for i in range(1, 6):
+        tasks_yaml.extend(
+            [
+                f"      - id: T-00{i}",
+                f"        title: Task {i}",
+                "        reqs: [REQ-001]",
+                "        acs: [AC-001.1]",
+                "        size: S",
+                "        deps: []",
+                f"        owns: [\"src/t{i}/**\"]",
+                "        dod: [\"tests green\"]",
+                "        subtasks: []",
+            ]
+        )
+    (proj_dir / ".sdd" / "04-tasks.yaml").write_text("\n".join(tasks_yaml), encoding="utf-8")
+    plan_to_orca(proj_dir, live=False)
+
+    # Dispatch 4 tasks (default max_parallel_workers=4 from pipeline.yaml)
+    first_disp_id = None
+    for i in range(1, 5):
+        r = runner.invoke(
+            app,
+            [
+                "dispatch",
+                "parallel-proj",
+                "--task",
+                f"T-00{i}",
+                "--dry-run",
+                "--projects-dir",
+                str(tmp_path),
+            ],
+        )
+        assert r.exit_code == 0, r.stderr
+        if i == 1:
+            first_disp_id = load_state(proj_dir)["cards"]["T-001"]["agent"]["dispatch"]
+
+    # 5th active dispatch exceeds limit 4
+    r_5 = runner.invoke(
+        app,
+        [
+            "dispatch",
+            "parallel-proj",
+            "--task",
+            "T-005",
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_5.exit_code != 0
+    assert "max_parallel_workers limit (4) reached (4 active)" in r_5.stderr
+
+    # Explicit --max-parallel 2 override rejects when 4 active
+    with pytest.raises(StateError, match=r"max_parallel_workers limit \(2\) reached"):
+        dispatch_task(proj_dir, "T-005", max_parallel=2)
+
+    # Retry T-001 with --retry-of excludes T-001 itself from active count even when 4 are active
+    assert first_disp_id is not None
+    r_retry = runner.invoke(
+        app,
+        [
+            "dispatch",
+            "parallel-proj",
+            "--task",
+            "T-001",
+            "--retry-of",
+            first_disp_id,
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_retry.exit_code == 0, r_retry.stderr
+    st = load_state(proj_dir)
+    assert st["cards"]["T-001"]["retry_count"] == 1
+
+    mock_data = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
+    new_disp_id = st["cards"]["T-001"]["agent"]["dispatch"]
+    assert mock_data["workers"][new_disp_id]["retryOf"] == first_disp_id
+
+    events = read_events(proj_dir)
+    assert any(
+        e["action"] == "worker_retried" and e["card_id"] == "T-001" for e in events
+    )
+
+    # Verify live OrcaClient passes --retry-of flag
+    monkeypatch.setenv("ORCA_CLI_COMMAND", "/mock/bin/orca")
+    captured_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        captured_cmds.append(list(cmd))
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout=json.dumps({"dispatchId": "disp_live_retry"}), stderr=""
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    live_client = OrcaClient()
+    live_client.worker_start(
+        task_id="orca_t_001", agent="claude", retry_of="disp_live_prev"
+    )
+    assert "--retry-of" in captured_cmds[0]
+    assert "disp_live_prev" in captured_cmds[0]
+
+
+def test_orca_messaging_and_transcript_cli_dry_run_and_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proj_dir = init_project("msg-proj", projects_dir=tmp_path)
+    upsert_card(proj_dir, "T-001", card_type="task", column="in_progress", title="Auth API")
+    DryRunOrcaClient(proj_dir).worker_start(task_id="orca_t_001", agent="codex")
+
+    # 1. Dry-run CLI: send (--body), send (--body-file), ask, reply, worker-read
+    r_send = runner.invoke(
+        app,
+        [
+            "orca",
+            "send",
+            "msg-proj",
+            "--to",
+            "dispatch:disp_dry_001",
+            "--subject",
+            "Review notes",
+            "--body",
+            "Line 1\nLine 2",
+            "--type",
+            "status",
+            "--task-id",
+            "T-001",
+            "--dispatch-id",
+            "disp_dry_001",
+            "--card-id",
+            "T-001",
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_send.exit_code == 0, r_send.stderr
+    sent_payload = json.loads(r_send.stdout)
+    assert sent_payload["body"] == "Line 1\nLine 2"
+
+    body_path = tmp_path / "msg.md"
+    body_path.write_text("Broadcast message\nfrom file", encoding="utf-8")
+    r_send_file = runner.invoke(
+        app,
+        [
+            "orca",
+            "send",
+            "msg-proj",
+            "--to",
+            "@all",
+            "--body-file",
+            str(body_path),
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_send_file.exit_code == 0, r_send_file.stderr
+
+    r_ask = runner.invoke(
+        app,
+        [
+            "orca",
+            "ask",
+            "msg-proj",
+            "--question",
+            "Should PIN expire after 12h?",
+            "--card-id",
+            "T-001",
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_ask.exit_code == 0, r_ask.stderr
+    ask_payload = json.loads(r_ask.stdout)
+    ask_id = ask_payload["id"]
+
+    r_reply = runner.invoke(
+        app,
+        [
+            "orca",
+            "reply",
+            "msg-proj",
+            "--id",
+            ask_id,
+            "--body",
+            "Yes, <= 12h per NFR-003.",
+            "--card-id",
+            "T-001",
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_reply.exit_code == 0, r_reply.stderr
+    reply_payload = json.loads(r_reply.stdout)
+    assert reply_payload["replyTo"] == ask_id
+
+    r_read = runner.invoke(
+        app,
+        [
+            "orca",
+            "worker-read",
+            "msg-proj",
+            "--dispatch",
+            "disp_dry_001",
+            "--source",
+            "transcript",
+            "--card-id",
+            "T-001",
+            "--dry-run",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_read.exit_code == 0, r_read.stderr
+    read_payload = json.loads(r_read.stdout)
+    assert read_payload["dispatchId"] == "disp_dry_001"
+    assert read_payload["source"] == "transcript"
+    assert len(read_payload["messages"]) >= 1
+
+    mock_data = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
+    assert len(mock_data["messages"]) == 4
+    ask_rec = next(m for m in mock_data["messages"] if m["id"] == ask_id)
+    assert ask_rec["status"] == "answered"
+
+    events = read_events(proj_dir)
+    actions = {e["action"] for e in events}
+    assert {"orca_sent", "orca_asked", "orca_replied", "orca_worker_read"}.issubset(actions)
+
+    # 2. Live OrcaClient wrappers: verify --body-file (never --body), --environment local --json, and cleanup
+    monkeypatch.setenv("ORCA_CLI_COMMAND", "/mock/bin/orca")
+    live_calls: list[dict[str, object]] = []
+
+    def fake_live_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        assert kwargs.get("encoding") == "utf-8"
+        assert "--environment" in cmd and "local" in cmd
+        assert "--json" in cmd
+        assert "--body" not in cmd
+        body_file_contents = None
+        if "--body-file" in cmd:
+            bf_idx = cmd.index("--body-file") + 1
+            body_file_contents = Path(cmd[bf_idx]).read_text(encoding="utf-8")
+        live_calls.append({"cmd": list(cmd), "body_file_contents": body_file_contents})
+        sub = cmd[2]
+        if sub == "send":
+            out = json.dumps({"ok": True, "result": {"id": "msg_live_1"}})
+        elif sub == "ask":
+            out = json.dumps({"ok": True, "result": {"id": "ask_live_1"}})
+        elif sub == "reply":
+            out = json.dumps({"ok": True, "result": {"id": "rep_live_1"}})
+        elif sub == "worker-read":
+            out = json.dumps({"ok": True, "result": {"dispatchId": "disp_live_1", "output": "ok"}})
+        else:
+            out = json.dumps({"ok": True})
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_live_run)
+    r_live_send = runner.invoke(
+        app,
+        [
+            "orca",
+            "send",
+            "msg-proj",
+            "--to",
+            "dispatch:disp_live_1",
+            "--body",
+            "Multiline\nlive body",
+            "--live",
+            "--projects-dir",
+            str(tmp_path),
+        ],
+    )
+    assert r_live_send.exit_code == 0, r_live_send.stderr
+    assert live_calls[0]["body_file_contents"] == "Multiline\nlive body"
+    # Temp body file was cleaned up after command completed
+    bf_idx = live_calls[0]["cmd"].index("--body-file") + 1  # type: ignore[union-attr]
+    assert not Path(live_calls[0]["cmd"][bf_idx]).exists()  # type: ignore[index]
+
+    live_client = OrcaClient()
+    assert live_client.ask_question("Question?")["id"] == "ask_live_1"
+    assert live_client.reply_message("ask_live_1", body="Multiline\nreply")["id"] == "rep_live_1"
+    assert live_client.worker_read("disp_live_1", source="auto")["output"] == "ok"

@@ -53,6 +53,11 @@
             <span id="connection-label">Connecting…</span>
           </span>
 
+          <button type="button" id="btn-replay-toggle" class="btn-icon btn-replay-entry" title="Interactive step-by-step run replay" aria-label="Replay Run" aria-pressed="false">
+            <span class="replay-btn-glyph" aria-hidden="true">&#9654;</span>
+            <span class="btn-text">Replay Run</span>
+          </button>
+
           <button type="button" id="btn-refresh" class="btn-icon" title="Refresh board data" aria-label="Refresh board data">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
@@ -114,6 +119,46 @@
 
     <!-- Error / Notice Banner (hidden unless needed) -->
     <div id="global-banner" class="global-banner is-hidden" role="alert"></div>
+
+    <!-- Interactive Replay Control Bar -->
+    <section id="replay-bar" class="replay-bar is-hidden" aria-label="Run Replay Controls">
+      <div class="replay-bar-top">
+        <div class="replay-controls">
+          <span class="replay-mode-badge">
+            <span class="replay-rec-dot" aria-hidden="true"></span>
+            <span>REPLAY</span>
+          </span>
+
+          <button type="button" id="btn-replay-play" class="btn-replay-ctrl btn-replay-play" title="Play or pause replay (Space)" aria-label="Play replay">
+            <span id="replay-play-icon" aria-hidden="true">&#9654;</span>
+            <span id="replay-play-label">Play</span>
+          </button>
+
+          <div class="replay-step-group" role="group" aria-label="Replay step controls">
+            <button type="button" id="btn-replay-reset" class="btn-replay-ctrl" title="Reset to Step 0" aria-label="Reset replay to step 0">&#9198;</button>
+            <button type="button" id="btn-replay-prev" class="btn-replay-ctrl" title="Step back (Left Arrow)" aria-label="Step back">&#9664;</button>
+            <button type="button" id="btn-replay-next" class="btn-replay-ctrl" title="Step forward (Right Arrow)" aria-label="Step forward">&#9654;</button>
+          </div>
+
+          <div class="replay-speed-group" role="group" aria-label="Replay speed selector">
+            <button type="button" class="replay-speed-btn is-active" data-replay-speed="1">1&times;</button>
+            <button type="button" class="replay-speed-btn" data-replay-speed="2">2&times;</button>
+            <button type="button" class="replay-speed-btn" data-replay-speed="4">4&times;</button>
+          </div>
+        </div>
+
+        <div class="replay-scrubber-wrap">
+          <label for="replay-scrubber" id="replay-step-counter" class="replay-step-counter">Step 0 / 0</label>
+          <input type="range" id="replay-scrubber" class="replay-scrubber" min="0" max="0" value="0" aria-label="Replay step scrubber">
+        </div>
+
+        <button type="button" id="btn-replay-exit" class="btn-replay-exit" title="Exit replay and restore live board">
+          Exit Replay
+        </button>
+      </div>
+
+      <div id="replay-caption" class="replay-caption" aria-live="polite"></div>
+    </section>
 
     <!-- Main Workspace -->
     <main class="main-content">

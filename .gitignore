@@ -23,4 +23,7 @@ projects/*/reports/
 *.sqlite-journal
 *.sqlite-wal
 .factory/tmp/
+.factory/worktrees/
 projects/*/.sdd/specs/
+projects/*/playwright-report/
+projects/*/test-results/

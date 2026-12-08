@@ -160,6 +160,7 @@ Verdict: approve
 };
 
 const state = {
+  liveBoard: null,
   board: null,
   mode: 'loading', // 'live' | 'reconnecting' | 'snapshot' | 'sample' | 'error'
   errorMessage: null,
@@ -174,6 +175,15 @@ const state = {
     timelineVendor: 'all',
     timelineSearch: '',
   },
+  replay: {
+    active: false,
+    isPlaying: false,
+    stepIndex: 0,
+    speed: 1,
+    timerId: null,
+    activeCardId: null,
+    lastRenderedStep: -1,
+  },
   openCardId: null,
   drawerArtifactPath: null,
   openReqId: null,
@@ -183,6 +193,13 @@ const state = {
 };
 
 /* ---------- Utilities & Escaping ---------- */
+
+function cssEscape(value) {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(String(value));
+  }
+  return String(value).replace(/["\\]/g, '\\$&');
+}
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return '';
@@ -468,15 +485,24 @@ function renderMarkdown(markdown) {
 
 /* ---------- Snapshot / Live Data Loading ---------- */
 
+function normalizeArtifactKey(relpath) {
+  return String(relpath || '')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '')
+    .replace(/^\.sdd\//, '');
+}
+
 function lookupSnapshotArtifact(relpath) {
   const snap = window.__FACTORY_SNAPSHOT__;
   if (!snap || !snap.artifacts) return null;
   if (Object.prototype.hasOwnProperty.call(snap.artifacts, relpath)) {
     return snap.artifacts[relpath];
   }
-  const normalized = String(relpath).replace(/^\.\//, '').replace(/^\/+/, '');
+  const rawNorm = String(relpath).replace(/^\.\//, '').replace(/^\/+/, '');
+  const sddNorm = normalizeArtifactKey(relpath);
   for (const [k, v] of Object.entries(snap.artifacts)) {
-    if (k.replace(/^\.\//, '').replace(/^\/+/, '') === normalized) {
+    const kRaw = k.replace(/^\.\//, '').replace(/^\/+/, '');
+    if (kRaw === rawNorm || normalizeArtifactKey(k) === sddNorm) {
       return v;
     }
   }
@@ -510,7 +536,8 @@ async function fetchArtifactContent(relpath, forceRefresh = false) {
   } catch (err) {
     if (state.mode === 'sample') {
       const normalized = String(relpath).replace(/^\.\//, '');
-      const sampleContent = SAMPLE_ARTIFACTS[relpath] ?? SAMPLE_ARTIFACTS[normalized];
+      const withSdd = normalized.startsWith('.sdd/') ? normalized : `.sdd/${normalized}`;
+      const sampleContent = SAMPLE_ARTIFACTS[relpath] ?? SAMPLE_ARTIFACTS[normalized] ?? SAMPLE_ARTIFACTS[withSdd];
       if (sampleContent !== undefined) {
         const result = { content: sampleContent, error: null };
         state.artifactCache.set(relpath, result);
@@ -626,18 +653,808 @@ async function loadInitialBoard(isManualRefresh = false) {
   }
 }
 
+/* ---------- Replay State Reconstruction Engine ---------- */
+
+const VALID_COLUMN_SET = new Set(CANONICAL_COLUMNS.map((c) => c.id));
+
+function normalizeStageKey(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\d+[a-z]?[-_]/, '')
+    .replace(/-/g, '_');
+}
+
+function findReplayStage(stages, stageRef) {
+  if (!stageRef) return null;
+  const exact = stages.find(
+    (s) => s.id === stageRef || String(s.index) === String(stageRef) || String(s.number) === String(stageRef),
+  );
+  if (exact) return exact;
+  const norm = normalizeStageKey(stageRef);
+  return stages.find((s) => normalizeStageKey(s.id) === norm) || null;
+}
+
+function inferCardTypeFromId(cardId) {
+  const upper = String(cardId || '').toUpperCase();
+  if (upper.startsWith('E-')) return 'epic';
+  if (upper.startsWith('BUG-')) return 'bug';
+  if (upper.startsWith('GAP-')) return 'gap';
+  if (upper.startsWith('SC-')) return 'spec-change';
+  return 'task';
+}
+
+function parseColumnFromEvent(ev, stageKey, cardType) {
+  const action = String(ev.action || '').toLowerCase();
+  const msg = String(ev.message || '');
+
+  const explicitCol = msg.match(/\bcolumn\s*=\s*([a-z_]+)/i);
+  if (explicitCol && VALID_COLUMN_SET.has(explicitCol[1].toLowerCase())) {
+    return explicitCol[1].toLowerCase();
+  }
+
+  const arrowCol = msg.match(/(?:->|moved\s+to|column\s+to)\s*([a-z_]+)/i);
+  if (arrowCol && VALID_COLUMN_SET.has(arrowCol[1].toLowerCase())) {
+    return arrowCol[1].toLowerCase();
+  }
+
+  if (action === 'bug_opened') return 'in_progress';
+  if (action === 'spec_change_drafted') return 'spec';
+  if (action === 'escalated_to_human') return 'blocked';
+  if (action === 'sdd_check_started') return 'sdd_check';
+  if (['task_started', 'worktree_created', 'worker_dispatched'].includes(action)) return 'in_progress';
+  if (action === 'changes_requested' || /\bchanges_requested\b/i.test(msg)) return 'changes_requested';
+  if (['review_requested', 'review_started'].includes(action)) return 'review';
+  if (action === 'reviewer_assigned') return 'review';
+  if (['approve', 'approved', 'task_merged', 'code_review_completed'].includes(action)) return 'done';
+  if (action === 'review_approved') {
+    if (stageKey === 'design_review' || cardType === 'epic') return null;
+    return 'done';
+  }
+  if (action === 'card_moved' || action === 'card_updated') {
+    for (const col of CANONICAL_COLUMNS) {
+      const idPat = new RegExp(`\\b${col.id.replace('_', '[_\\s]')}\\b`, 'i');
+      const labelPat = new RegExp(`\\b${col.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+      if (idPat.test(msg) || labelPat.test(msg)) {
+        return col.id;
+      }
+    }
+  }
+  return null;
+}
+
+function setCardSubtasksForColumn(card, column) {
+  const subtasks = Array.isArray(card.subtasks) ? card.subtasks : [];
+  if (!subtasks.length) return;
+
+  if (['backlog', 'spec', 'ready'].includes(column)) {
+    for (const st of subtasks) st.status = 'pending';
+  } else if (column === 'in_progress') {
+    const hasProgress = subtasks.some((st) => st.status === 'done' || st.status === 'in_progress');
+    if (!hasProgress) {
+      subtasks[0].status = 'in_progress';
+    }
+  } else if (column === 'changes_requested') {
+    const lastIdx = subtasks.length - 1;
+    subtasks.forEach((st, idx) => {
+      st.status = idx < lastIdx ? 'done' : 'in_progress';
+    });
+  } else if (['review', 'testing', 'sdd_check', 'done'].includes(column)) {
+    for (const st of subtasks) st.status = 'done';
+  }
+}
+
+function parseReviewRoundHint(ev) {
+  const msg = String(ev.message || '');
+  const art = String(ev.artifact || '');
+  const msgMatch = msg.match(/\bround\s+(\d+)\b/i);
+  if (msgMatch) return Number(msgMatch[1]);
+  const artMatch = art.match(/-r(\d+)\b/i);
+  if (artMatch) return Number(artMatch[1]);
+  return null;
+}
+
+const KNOWN_VENDOR_MENTIONS = new Set([
+  'claude', 'codex', 'antigravity', 'gemini', 'gpt', 'anthropic', 'openai', 'google',
+]);
+
+function parseVendorMention(text, kind) {
+  const re = kind === 'author'
+    ? /\bauthor\s*(?:[=:]\s*['"]?|\s+['"]?)([a-z0-9_-]+)/i
+    : /\breviewer\s*(?:[=:]\s*['"]?|\s+['"]?)([a-z0-9_-]+)/i;
+  const m = String(text || '').match(re);
+  if (!m) return null;
+  const candidate = m[1].toLowerCase();
+  return KNOWN_VENDOR_MENTIONS.has(candidate) ? normalizeVendor(candidate).key : null;
+}
+
+function computeSecDiff(startIso, endIso) {
+  const a = Date.parse(startIso || '');
+  const b = Date.parse(endIso || '');
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.max(0, Math.round((b - a) / 1000));
+}
+
+function syncDynamicEpicColumns(virtualCards) {
+  for (const card of virtualCards.values()) {
+    if (card.type !== 'epic' || card.column === 'done') continue;
+    const childIds = Array.isArray(card.children) ? card.children : [];
+    const childCols = childIds
+      .map((cid) => virtualCards.get(cid)?.column)
+      .filter(Boolean);
+    if (!childCols.length) continue;
+
+    if (childCols.some((c) => c === 'in_progress' || c === 'review' || c === 'changes_requested')) {
+      card.column = 'in_progress';
+      card.orca_status = 'in_progress';
+    } else if (childCols.some((c) => c === 'testing' || c === 'sdd_check')) {
+      card.column = 'testing';
+      card.orca_status = 'in_progress';
+    } else if (childCols.some((c) => c === 'ready') && card.column === 'backlog') {
+      card.column = 'ready';
+      card.orca_status = 'ready';
+    }
+  }
+}
+
+function unlockDependentBacklogCards(virtualCards) {
+  for (const card of virtualCards.values()) {
+    if (card.column !== 'backlog' || card.type === 'epic') continue;
+    const deps = Array.isArray(card.deps) ? card.deps : [];
+    if (deps.length > 0 && deps.every((depId) => virtualCards.get(depId)?.column === 'done')) {
+      card.column = 'ready';
+      card.orca_status = 'ready';
+    }
+  }
+}
+
+function buildBoardAtReplayStep(liveBoard, stepIndex) {
+  if (!liveBoard || typeof liveBoard !== 'object') return null;
+
+  const allEvents = Array.isArray(liveBoard.events) ? liveBoard.events : [];
+  const step = Math.max(0, Math.min(Number.isFinite(stepIndex) ? Math.floor(stepIndex) : 0, allEvents.length));
+  const sliceEvents = allEvents.slice(0, step);
+
+  const liveStages = Array.isArray(liveBoard.stages) ? liveBoard.stages : [];
+  const liveStagesByNorm = new Map(liveStages.map((s) => [normalizeStageKey(s.id), s]));
+  const stages = liveStages.map((st) => ({
+    ...st,
+    status: 'pending',
+    started_at: null,
+    completed_at: null,
+    duration_sec: 0,
+    artifact: null,
+    loops: 0,
+  }));
+
+  const gates = (Array.isArray(liveBoard.gates) ? liveBoard.gates : []).map((g) => ({
+    ...g,
+    status: 'pending',
+    decided_at: null,
+    note: null,
+  }));
+
+  const liveCards = Array.isArray(liveBoard.cards) ? liveBoard.cards : [];
+  const liveCardsById = new Map(liveCards.map((c) => [c.id, c]));
+  const virtualCards = new Map();
+
+  const liveReqs = liveBoard.reqs && typeof liveBoard.reqs === 'object' ? liveBoard.reqs : {};
+  const reqs = {};
+  for (const [reqId, r] of Object.entries(liveReqs)) {
+    reqs[reqId] = {
+      ...r,
+      acs: Array.isArray(r.acs) ? r.acs.map((ac) => (typeof ac === 'object' ? { ...ac } : ac)) : [],
+      covered_by_tasks: Array.isArray(r.covered_by_tasks) ? [...r.covered_by_tasks] : [],
+      covered_by_tests: Array.isArray(r.covered_by_tests) ? [...r.covered_by_tests] : [],
+      status: 'missing',
+    };
+  }
+
+  function ensureReplayCard(cardId, defaultCol = 'spec', ts = null) {
+    if (!cardId) return null;
+    if (virtualCards.has(cardId)) return virtualCards.get(cardId);
+    const bp = liveCardsById.get(cardId);
+    const card = bp
+      ? {
+          ...bp,
+          column: defaultCol,
+          subtasks: (Array.isArray(bp.subtasks) ? bp.subtasks : []).map((s) => ({ ...s, status: 'pending' })),
+          artifacts: [],
+          agent: null,
+          author_vendor: null,
+          reviewer_vendor: null,
+          review_round: 0,
+          verdict: null,
+          started_at: null,
+          updated_at: ts || bp.updated_at || null,
+          orca_status: defaultCol === 'ready' ? 'ready' : 'pending',
+          children: Array.isArray(bp.children) ? [...bp.children] : [],
+          reqs: Array.isArray(bp.reqs) ? [...bp.reqs] : [],
+          acs: Array.isArray(bp.acs) ? [...bp.acs] : [],
+          deps: Array.isArray(bp.deps) ? [...bp.deps] : [],
+          owns: Array.isArray(bp.owns) ? [...bp.owns] : [],
+          dod: Array.isArray(bp.dod) ? [...bp.dod] : [],
+        }
+      : {
+          id: cardId,
+          type: inferCardTypeFromId(cardId),
+          title: cardId,
+          parent: null,
+          children: [],
+          subtasks: [],
+          reqs: [],
+          acs: [],
+          size: null,
+          deps: [],
+          owns: [],
+          dod: [],
+          column: defaultCol,
+          agent: null,
+          author_vendor: null,
+          reviewer_vendor: null,
+          review_round: 0,
+          verdict: null,
+          started_at: null,
+          updated_at: ts || null,
+          artifacts: [],
+          orca_task_id: null,
+          orca_status: defaultCol === 'ready' ? 'ready' : 'pending',
+        };
+    virtualCards.set(cardId, card);
+    return card;
+  }
+
+  let currentStage = stages[0]?.id || liveBoard.current_stage || 'intake';
+  let prevStage = null;
+  let changesRequestedEvents = 0;
+  let decomposed = false;
+  let qaPassed = false;
+  let auditPassed = false;
+  const vendorActivity = { claude: 0, codex: 0, antigravity: 0 };
+
+  for (const ev of sliceEvents) {
+    const action = String(ev.action || '').toLowerCase();
+    const msg = String(ev.message || '');
+    const stageKey = normalizeStageKey(ev.stage);
+    const st = findReplayStage(stages, ev.stage);
+
+    const vNorm = normalizeVendor(ev.vendor).key;
+    if (Object.prototype.hasOwnProperty.call(vendorActivity, vNorm)) {
+      vendorActivity[vNorm] += 1;
+    }
+
+    // 1. Update stage state machine
+    if (st) {
+      currentStage = st.id;
+      if (ev.artifact && (!ev.card_id || ['stage_completed', 'stage_done', 'dag_created', 'plan_synced_to_orca', 'design_approved', 'code_review_completed', 'qa_passed', 'audit_passed', 'report_published', 'grill_round', 'grill_me_round_1'].includes(action))) {
+        st.artifact = ev.artifact;
+      }
+
+      if (action === 'stage_started') {
+        st.status = 'in_progress';
+        if (!st.started_at) st.started_at = ev.ts || null;
+        st.completed_at = null;
+      } else if (action === 'stage_loopback') {
+        if (prevStage && prevStage.id !== st.id) {
+          prevStage.loops = (prevStage.loops || 0) + 1;
+          const lo = Math.min(st.index ?? 0, prevStage.index ?? 0);
+          const hi = Math.max(st.index ?? 0, prevStage.index ?? 0);
+          for (const other of stages) {
+            const idx = other.index ?? 0;
+            if (idx > lo && idx <= hi) {
+              other.status = 'pending';
+              other.completed_at = null;
+            }
+          }
+        } else {
+          st.loops = (st.loops || 0) + 1;
+        }
+        st.status = 'in_progress';
+        st.started_at = ev.ts || st.started_at;
+        st.completed_at = null;
+      } else if (['stage_completed', 'stage_done', 'dag_created', 'plan_synced_to_orca', 'design_approved', 'code_review_completed', 'qa_passed', 'audit_passed', 'report_published'].includes(action)) {
+        st.status = 'done';
+        if (!st.started_at) st.started_at = ev.ts || null;
+        st.completed_at = ev.ts || st.completed_at;
+        const diff = computeSecDiff(st.started_at, st.completed_at);
+        const liveDur = Number(liveStagesByNorm.get(normalizeStageKey(st.id))?.duration_sec || 0);
+        st.duration_sec = diff && diff > 0 ? diff : (st.duration_sec || liveDur);
+      } else if (['gate_approved', 'review_approved'].includes(action) && (!ev.card_id || inferCardTypeFromId(ev.card_id) === 'epic')) {
+        st.status = 'done';
+        if (!st.started_at) st.started_at = ev.ts || null;
+        st.completed_at = ev.ts || st.completed_at;
+        const liveDur = Number(liveStagesByNorm.get(normalizeStageKey(st.id))?.duration_sec || 0);
+        st.duration_sec = computeSecDiff(st.started_at, st.completed_at) || st.duration_sec || liveDur;
+        if (stageKey === 'design_review') {
+          const designSt = findReplayStage(stages, 'design');
+          if (designSt && designSt.status === 'pending') {
+            designSt.status = 'done';
+            designSt.artifact = designSt.artifact || liveStagesByNorm.get('design')?.artifact || null;
+            designSt.duration_sec = Number(liveStagesByNorm.get('design')?.duration_sec || 0);
+          }
+        }
+      } else if (st.status === 'pending') {
+        st.status = 'in_progress';
+        if (!st.started_at) st.started_at = ev.ts || null;
+      }
+      prevStage = st;
+    }
+
+    if (action === 'qa_passed') qaPassed = true;
+    if (action === 'audit_passed') auditPassed = true;
+
+    // 2. Update gates
+    if (['gate_created', 'gate_approved', 'gate_rejected', 'design_approved'].includes(action) || (action === 'review_approved' && stageKey === 'design_review')) {
+      const explicitGate = msg.match(/\b(G[123])\b/i);
+      const targetGate = explicitGate
+        ? gates.find((g) => g.id === explicitGate[1].toUpperCase())
+        : gates.find((g) => normalizeStageKey(g.stage) === stageKey);
+      if (targetGate) {
+        if (action === 'gate_created') {
+          targetGate.status = 'pending';
+          targetGate.note = ev.message || targetGate.note;
+        } else if (action === 'gate_rejected') {
+          targetGate.status = 'rejected';
+          targetGate.decided_at = ev.ts || targetGate.decided_at;
+          targetGate.note = ev.message || targetGate.note;
+        } else {
+          targetGate.status = 'approved';
+          targetGate.decided_at = ev.ts || targetGate.decided_at;
+          targetGate.note = ev.message || targetGate.note;
+        }
+      }
+    }
+
+    // 3. Decompose / plan sync reveals planned epics and tasks in ready/backlog
+    if (action === 'plan_synced_to_orca' || action === 'dag_created') {
+      decomposed = true;
+      for (const bp of liveCards) {
+        if (bp.type && !['epic', 'task'].includes(bp.type)) continue;
+        const deps = Array.isArray(bp.deps) ? bp.deps : [];
+        const initCol = deps.length > 0 ? 'backlog' : 'ready';
+        if (virtualCards.has(bp.id)) {
+          const existing = virtualCards.get(bp.id);
+          if (existing.column === 'spec') {
+            existing.column = initCol;
+            existing.orca_status = initCol === 'ready' ? 'ready' : 'pending';
+          }
+        } else {
+          ensureReplayCard(bp.id, initCol, ev.ts);
+        }
+      }
+      for (const r of Object.values(reqs)) {
+        if (r.status === 'missing' && r.covered_by_tasks.length > 0) {
+          r.status = 'linked';
+        }
+      }
+    }
+
+    // 4. Card creation, transitions, and review rounds
+    const cardIdsToTouch = [];
+    if (ev.card_id) cardIdsToTouch.push(ev.card_id);
+    if (action === 'task_started') {
+      const extraMatches = msg.match(/\bT-\d+\b/g) || [];
+      for (const tid of extraMatches) {
+        if (!cardIdsToTouch.includes(tid)) cardIdsToTouch.push(tid);
+      }
+    }
+
+    if (action === 'changes_requested' || /\bverdict\s*=\s*changes_requested\b/i.test(msg)) {
+      changesRequestedEvents += 1;
+    }
+
+    for (const cid of cardIdsToTouch) {
+      const bp = liveCardsById.get(cid);
+      const cardType = bp?.type || inferCardTypeFromId(cid);
+      const fallbackCol = decomposed ? 'ready' : 'spec';
+      const card = ensureReplayCard(cid, fallbackCol, ev.ts);
+      if (!card) continue;
+
+      card.updated_at = ev.ts || card.updated_at;
+      if (ev.artifact && !card.artifacts.includes(ev.artifact)) {
+        card.artifacts.push(ev.artifact);
+      }
+
+      const parsedAuthor = parseVendorMention(msg, 'author');
+      const parsedReviewer = parseVendorMention(msg, 'reviewer');
+      if (parsedAuthor) card.author_vendor = parsedAuthor;
+      if (parsedReviewer) card.reviewer_vendor = parsedReviewer;
+
+      if (ev.vendor && normalizeVendor(ev.vendor).key !== 'human') {
+        card.agent = {
+          role: ev.role || card.agent?.role || 'developer',
+          vendor: ev.vendor,
+          dispatch: bp?.agent?.dispatch || card.agent?.dispatch || null,
+        };
+        if ((ev.role === 'developer' || !ev.role) && !card.author_vendor && action !== 'reviewer_assigned') {
+          card.author_vendor = ev.vendor;
+        }
+        if (ev.role === 'reviewer' && !card.reviewer_vendor) {
+          card.reviewer_vendor = ev.vendor;
+        }
+      }
+
+      const targetCol = parseColumnFromEvent(ev, stageKey, cardType);
+      const verdictMatch = msg.match(/\bverdict\s*=\s*([a-z_]+)/i);
+      if (verdictMatch) {
+        card.verdict = verdictMatch[1].toLowerCase();
+      }
+
+      const roundHint = parseReviewRoundHint(ev);
+      if (action === 'changes_requested' || targetCol === 'changes_requested') {
+        card.verdict = 'changes_requested';
+        card.review_round = roundHint ?? Math.max(1, card.review_round || 0);
+      } else if (targetCol === 'review' && card.column === 'changes_requested') {
+        card.review_round = roundHint ?? (card.review_round || 1) + 1;
+        card.verdict = 'pending';
+      } else if ((action === 'reviewer_assigned' || targetCol === 'review') && card.review_round === 0) {
+        card.review_round = roundHint ?? 1;
+      } else if (['review_approved', 'approve', 'approved', 'task_merged'].includes(action) || (targetCol === 'done' && card.type === 'task')) {
+        card.verdict = card.verdict || 'approve';
+        if (card.review_round === 0 && (card.reviewer_vendor || roundHint)) {
+          card.review_round = roundHint ?? 1;
+        }
+      }
+      if (roundHint && roundHint > card.review_round) {
+        card.review_round = roundHint;
+      }
+
+      if (targetCol) {
+        card.column = targetCol;
+        if (targetCol === 'in_progress') {
+          if (!card.started_at) card.started_at = ev.ts || null;
+          if (!card.author_vendor && bp?.author_vendor) card.author_vendor = bp.author_vendor;
+        }
+        card.orca_status = targetCol === 'done'
+          ? 'completed'
+          : targetCol === 'blocked'
+            ? 'blocked'
+            : targetCol === 'ready'
+              ? 'ready'
+              : targetCol === 'backlog'
+                ? 'pending'
+                : 'running';
+        setCardSubtasksForColumn(card, targetCol);
+      }
+
+      if (card.type === 'bug' || action === 'bug_opened') {
+        for (const reqId of card.reqs) {
+          if (reqs[reqId] && liveReqs[reqId]?.status === 'failed') {
+            reqs[reqId].status = 'failed';
+          }
+        }
+      }
+    }
+
+    unlockDependentBacklogCards(virtualCards);
+    syncDynamicEpicColumns(virtualCards);
+  }
+
+  // Update in-progress stage elapsed durations up to current replay timestamp
+  const currentTs = sliceEvents.length > 0 ? sliceEvents[sliceEvents.length - 1].ts : null;
+  for (const st of stages) {
+    if (st.status === 'in_progress' && st.started_at && currentTs) {
+      const elapsed = computeSecDiff(st.started_at, currentTs);
+      if (elapsed !== null) st.duration_sec = elapsed;
+    }
+  }
+
+  // Recompute progressive REQ statuses
+  const hasFullPipelineEvents = allEvents.some((e) => ['qa_passed', 'audit_passed'].includes(String(e.action || '').toLowerCase()));
+  for (const [reqId, r] of Object.entries(reqs)) {
+    const liveStatus = liveReqs[reqId]?.status;
+    if (r.status === 'failed') continue;
+    if (liveStatus === 'passed') {
+      const covTasks = r.covered_by_tasks.filter((tid) => liveCardsById.has(tid));
+      const allDone = covTasks.length > 0 && covTasks.every((tid) => virtualCards.get(tid)?.column === 'done');
+      const anyProgressed = covTasks.some((tid) => ['done', 'sdd_check'].includes(virtualCards.get(tid)?.column));
+      if (qaPassed || auditPassed || allDone || (!hasFullPipelineEvents && anyProgressed)) {
+        r.status = 'passed';
+      }
+    }
+  }
+
+  const cardsList = Array.from(virtualCards.values());
+  const activeWorkers = cardsList
+    .filter((c) => ['in_progress', 'review', 'testing', 'sdd_check'].includes(c.column) && c.agent?.vendor)
+    .map((c) => ({
+      dispatchId: c.agent.dispatch || `disp_${c.id}`,
+      taskId: c.id,
+      role: c.agent.role || 'developer',
+      agent: c.agent.vendor,
+      terminalState: 'running',
+      worktree: `.orca/worktrees/task-${c.id}`,
+    }));
+
+  // Compute progressive metrics
+  let totalSubtasks = 0;
+  let doneSubtasks = 0;
+  let reviewRoundsTotal = 0;
+  let bugsFound = 0;
+  let gapsFound = 0;
+  const crossReviews = [];
+
+  for (const c of cardsList) {
+    const subs = Array.isArray(c.subtasks) ? c.subtasks : [];
+    totalSubtasks += subs.length;
+    doneSubtasks += subs.filter((s) => s.status === 'done').length;
+    reviewRoundsTotal += Number(c.review_round || 0);
+    if (c.type === 'bug') bugsFound += 1;
+    if (c.type === 'gap') gapsFound += 1;
+    if (c.reviewer_vendor || c.review_round > 0 || c.verdict) {
+      crossReviews.push({
+        task_id: c.id,
+        title: c.title || c.id,
+        author: c.author_vendor,
+        reviewer: c.reviewer_vendor,
+        rounds: c.review_round || 0,
+        verdict: c.verdict || 'pending',
+      });
+    }
+  }
+
+  const reqValues = Object.values(reqs);
+  const mustReqs = reqValues.filter((r) => r.priority === 'MUST');
+  const liveMetrics = liveBoard.metrics || {};
+  const liveCost = Number(liveMetrics.estimated_cost_usd || 0);
+  const estCost = allEvents.length > 0 ? Number(((liveCost * step) / allEvents.length).toFixed(2)) : 0;
+  const totalDur = Math.round(stages.reduce((acc, s) => acc + Number(s.duration_sec || 0), 0));
+  const changesRequestedCards = cardsList.filter(
+    (c) => c.column === 'changes_requested' || c.verdict === 'changes_requested',
+  ).length;
+
+  return {
+    project: liveBoard.project,
+    title: liveBoard.title,
+    updated_at: currentTs || allEvents[0]?.ts || liveBoard.updated_at || null,
+    autonomy: liveBoard.autonomy || 'gated',
+    orca_run_id: liveBoard.orca_run_id || null,
+    current_stage: currentStage,
+    stages,
+    gates,
+    columns: Array.isArray(liveBoard.columns) && liveBoard.columns.length
+      ? liveBoard.columns.map((col) => ({ ...col }))
+      : CANONICAL_COLUMNS.map((col) => ({ ...col })),
+    cards: cardsList,
+    reqs,
+    workers: activeWorkers,
+    events: sliceEvents,
+    metrics: {
+      total_cards: cardsList.length,
+      done_cards: cardsList.filter((c) => c.column === 'done').length,
+      total_subtasks: totalSubtasks,
+      done_subtasks: doneSubtasks,
+      must_reqs_total: mustReqs.length || Number(liveMetrics.must_reqs_total || 0),
+      must_reqs_passed: mustReqs.filter((r) => r.status === 'passed').length,
+      all_reqs_total: reqValues.length || Number(liveMetrics.all_reqs_total || 0),
+      all_reqs_passed: reqValues.filter((r) => r.status === 'passed').length,
+      review_rounds_total: reviewRoundsTotal,
+      changes_requested_count: Math.max(changesRequestedEvents, changesRequestedCards),
+      bugs_found: bugsFound,
+      gaps_found: gapsFound,
+      vendor_activity: vendorActivity,
+      cross_reviews: crossReviews,
+      estimated_cost_usd: estCost,
+      workers_started: activeWorkers.length,
+      total_duration_sec: totalDur,
+    },
+    _replayActiveCardId: sliceEvents.length > 0 ? (sliceEvents[sliceEvents.length - 1].card_id || null) : null,
+  };
+}
+
+function stopReplayTimer() {
+  if (state.replay.timerId !== null) {
+    clearTimeout(state.replay.timerId);
+    state.replay.timerId = null;
+  }
+}
+
+function getReplayDelayMs() {
+  const speed = Number(state.replay.speed) || 1;
+  if (speed >= 4) return 180;
+  if (speed >= 2) return 380;
+  return 760;
+}
+
+function scheduleNextReplayTick() {
+  stopReplayTimer();
+  if (!state.replay.active || !state.replay.isPlaying) return;
+  const total = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events.length : 0;
+  if (state.replay.stepIndex >= total) {
+    state.replay.isPlaying = false;
+    renderReplayBar();
+    return;
+  }
+  state.replay.timerId = setTimeout(() => {
+    if (!state.replay.active || !state.replay.isPlaying) return;
+    const maxSteps = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events.length : 0;
+    if (state.replay.stepIndex < maxSteps) {
+      setReplayStep(state.replay.stepIndex + 1, { keepPlaying: true });
+      scheduleNextReplayTick();
+    } else {
+      state.replay.isPlaying = false;
+      renderReplayBar();
+    }
+  }, getReplayDelayMs());
+}
+
+function setReplayStep(stepIndex, { keepPlaying = false } = {}) {
+  const events = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events : [];
+  const clamped = Math.max(0, Math.min(Number(stepIndex) || 0, events.length));
+  if (!keepPlaying) {
+    stopReplayTimer();
+    state.replay.isPlaying = false;
+  }
+  state.replay.stepIndex = clamped;
+  const snapBoard = buildBoardAtReplayStep(state.liveBoard, clamped);
+  state.replay.activeCardId = snapBoard?._replayActiveCardId || null;
+  renderBoardSnapshot(snapBoard);
+}
+
+function enterReplayMode() {
+  if (!state.liveBoard) return;
+  const events = Array.isArray(state.liveBoard.events) ? state.liveBoard.events : [];
+  if (!events.length) return;
+  stopReplayTimer();
+  state.replay.active = true;
+  state.replay.isPlaying = true;
+  state.replay.stepIndex = 0;
+  state.replay.lastRenderedStep = -1;
+  setReplayStep(0, { keepPlaying: true });
+  scheduleNextReplayTick();
+}
+
+function exitReplayMode() {
+  stopReplayTimer();
+  state.replay.active = false;
+  state.replay.isPlaying = false;
+  state.replay.stepIndex = 0;
+  state.replay.activeCardId = null;
+  state.replay.lastRenderedStep = -1;
+  renderBoardSnapshot(state.liveBoard);
+}
+
+function toggleReplayPlay() {
+  if (!state.replay.active) {
+    enterReplayMode();
+    return;
+  }
+  const total = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events.length : 0;
+  if (state.replay.isPlaying) {
+    stopReplayTimer();
+    state.replay.isPlaying = false;
+    renderReplayBar();
+  } else {
+    if (state.replay.stepIndex >= total) {
+      setReplayStep(0, { keepPlaying: true });
+    }
+    state.replay.isPlaying = true;
+    renderReplayBar();
+    scheduleNextReplayTick();
+  }
+}
+
+function pauseReplayIfPlaying() {
+  if (state.replay.active && state.replay.isPlaying) {
+    stopReplayTimer();
+    state.replay.isPlaying = false;
+    renderReplayBar();
+  }
+}
+
+function renderReplayBar() {
+  const bar = document.getElementById('replay-bar');
+  const toggleBtn = document.getElementById('btn-replay-toggle');
+  const totalEvents = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events.length : 0;
+
+  if (toggleBtn) {
+    toggleBtn.disabled = totalEvents === 0;
+    toggleBtn.classList.toggle('is-active', state.replay.active);
+    toggleBtn.setAttribute('aria-pressed', state.replay.active ? 'true' : 'false');
+    toggleBtn.title = totalEvents === 0
+      ? 'No recorded events available to replay yet'
+      : state.replay.active
+        ? 'Exit replay mode'
+        : 'Interactive step-by-step run replay';
+  }
+
+  if (!bar) return;
+  if (!state.replay.active) {
+    bar.classList.add('is-hidden');
+    return;
+  }
+
+  bar.classList.remove('is-hidden');
+
+  const step = state.replay.stepIndex;
+  const playBtn = document.getElementById('btn-replay-play');
+  const playIcon = document.getElementById('replay-play-icon');
+  const playLabel = document.getElementById('replay-play-label');
+  const resetBtn = document.getElementById('btn-replay-reset');
+  const prevBtn = document.getElementById('btn-replay-prev');
+  const nextBtn = document.getElementById('btn-replay-next');
+  const counter = document.getElementById('replay-step-counter');
+  const scrubber = document.getElementById('replay-scrubber');
+  const caption = document.getElementById('replay-caption');
+
+  if (playBtn) playBtn.classList.toggle('is-playing', state.replay.isPlaying);
+  if (playIcon) playIcon.textContent = state.replay.isPlaying ? '⏸' : '▶';
+  if (playLabel) playLabel.textContent = state.replay.isPlaying ? 'Pause' : (step >= totalEvents ? 'Replay' : 'Play');
+  if (resetBtn) resetBtn.disabled = step === 0;
+  if (prevBtn) prevBtn.disabled = step <= 0;
+  if (nextBtn) nextBtn.disabled = step >= totalEvents;
+
+  if (counter) counter.textContent = `Step ${step} / ${totalEvents}`;
+  if (scrubber) {
+    scrubber.max = String(totalEvents);
+    scrubber.value = String(step);
+  }
+
+  document.querySelectorAll('.replay-speed-btn').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.replaySpeed) === state.replay.speed);
+  });
+
+  if (caption) {
+    if (step === 0) {
+      caption.innerHTML = `
+        <span class="replay-caption-ts">[Step 0]</span>
+        <span class="vendor-pill vendor-neutral">coordinator &middot; initial</span>
+        <span class="meta-pill meta-mono">${escapeHtml(state.board?.current_stage || 'intake')}</span>
+        <span class="action-pill">initial_state</span>
+        <span class="replay-caption-msg">Run initialized — ${totalEvents} recorded events ready. Press Play, Step, or drag the scrubber.</span>
+      `;
+    } else {
+      const ev = state.liveBoard.events[step - 1];
+      const vendorPill = ev.vendor
+        ? renderVendorPill(ev.vendor, ev.role || 'agent')
+        : `<span class="vendor-pill vendor-neutral">${escapeHtml(ev.role || 'system')} &middot; factory</span>`;
+      const cardBtn = ev.card_id
+        ? `<button type="button" class="card-link-btn" data-open-card="${escapeHtml(ev.card_id)}" title="Inspect card ${escapeHtml(ev.card_id)}">${escapeHtml(ev.card_id)}</button>`
+        : `<span class="code-chip">run-level</span>`;
+      const artBtn = ev.artifact
+        ? `<button type="button" class="artifact-btn" data-artifact-modal="${escapeHtml(ev.artifact)}" title="Preview ${escapeHtml(ev.artifact)}">&#128196; ${escapeHtml(ev.artifact)}</button>`
+        : '';
+
+      caption.innerHTML = `
+        <span class="replay-caption-ts">[${escapeHtml(formatTimestamp(ev.ts))}]</span>
+        ${vendorPill}
+        ${ev.stage ? `<span class="meta-pill meta-mono">${escapeHtml(ev.stage)}</span>` : ''}
+        ${cardBtn}
+        ${ev.action ? `<span class="action-pill">${escapeHtml(ev.action)}</span>` : ''}
+        <span class="replay-caption-msg">${formatBadgeTokens(escapeHtml(ev.message || ''))}</span>
+        ${artBtn}
+      `;
+    }
+  }
+}
+
 /* ---------- Render Pipeline ---------- */
 
-function applyBoardData(board) {
+function renderBoardSnapshot(board) {
   state.board = board;
   renderHeader();
   renderConnectionStatus();
   renderGlobalBanner();
+  renderReplayBar();
   syncFilterOptions();
   renderActiveView();
   if (state.openCardId) renderCardDrawer();
   if (state.openReqId) renderReqModal();
   if (state.openArtifactPath) renderArtifactModal();
+}
+
+function applyBoardData(board) {
+  state.liveBoard = board;
+  if (state.replay.active) {
+    const maxSteps = Array.isArray(board?.events) ? board.events.length : 0;
+    const clamped = Math.min(state.replay.stepIndex, maxSteps);
+    state.replay.stepIndex = clamped;
+    const snapBoard = buildBoardAtReplayStep(board, clamped);
+    state.replay.activeCardId = snapBoard?._replayActiveCardId || null;
+    renderBoardSnapshot(snapBoard);
+    return;
+  }
+  renderBoardSnapshot(board);
 }
 
 function renderConnectionStatus() {
@@ -646,6 +1463,12 @@ function renderConnectionStatus() {
   if (!pill || !label) return;
 
   pill.className = 'status-pill';
+  if (state.replay.active) {
+    const total = Array.isArray(state.liveBoard?.events) ? state.liveBoard.events.length : 0;
+    pill.classList.add('status-replay');
+    label.textContent = `Replay · ${state.replay.stepIndex}/${total}`;
+    return;
+  }
   switch (state.mode) {
     case 'live':
       pill.classList.add('status-live');
@@ -852,6 +1675,7 @@ function renderReqChip(reqId) {
 function renderKanbanCard(card, allCardsById) {
   const typeCls = `type-${escapeHtml(card.type || 'task')}`;
   const selectedCls = state.openCardId === card.id ? ' is-selected' : '';
+  const replayActiveCls = state.replay.active && state.replay.activeCardId === card.id ? ' card-replay-active' : '';
 
   // Subtask progress (or child tasks progress on epics without explicit subtasks)
   const subtasks = Array.isArray(card.subtasks) ? card.subtasks : [];
@@ -903,7 +1727,7 @@ function renderKanbanCard(card, allCardsById) {
   const depsCount = Array.isArray(card.deps) ? card.deps.length : 0;
 
   return `
-    <article class="card ${typeCls}${selectedCls}" data-card-id="${escapeHtml(card.id)}" tabindex="0">
+    <article class="card ${typeCls}${selectedCls}${replayActiveCls}" data-card-id="${escapeHtml(card.id)}" tabindex="0">
       <div class="card-top">
         <div class="card-id-group">
           <span class="card-id">${escapeHtml(card.id)}</span>
@@ -1020,6 +1844,16 @@ function renderKanbanBoard() {
     const savedTop = prevColScrolls.get(el.dataset.colId);
     if (savedTop) el.scrollTop = savedTop;
   });
+
+  if (state.replay.active && state.replay.lastRenderedStep !== state.replay.stepIndex) {
+    state.replay.lastRenderedStep = state.replay.stepIndex;
+    if (state.replay.activeCardId) {
+      const activeEl = container.querySelector(`.card[data-card-id="${cssEscape(state.replay.activeCardId)}"]`);
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
+    }
+  }
 }
 
 /* ---------- View 2: SDD Pipeline (0-9) ---------- */
@@ -1407,13 +2241,14 @@ function renderMetricsView() {
 /* ---------- Card & Artifact Slide-Over Drawer ---------- */
 
 async function openCardDrawer(cardId) {
+  pauseReplayIfPlaying();
   state.openCardId = cardId;
   state.drawerArtifactPath = null;
   renderCardDrawer();
   // Highlight selected card on board without full layout jump
   if (state.activeTab === 'board') {
     document.querySelectorAll('.card.is-selected').forEach((el) => el.classList.remove('is-selected'));
-    const cardEl = document.querySelector(`.card[data-card-id="${CSS.escape(cardId)}"]`);
+    const cardEl = document.querySelector(`.card[data-card-id="${cssEscape(cardId)}"]`);
     if (cardEl) cardEl.classList.add('is-selected');
   }
 }
@@ -1690,6 +2525,7 @@ function renderCardDrawer() {
 /* ---------- Spec Requirement Modal ---------- */
 
 function openReqModal(reqId) {
+  pauseReplayIfPlaying();
   state.openReqId = reqId;
   renderReqModal();
 }
@@ -1803,6 +2639,7 @@ function renderReqModal() {
 /* ---------- Standalone Artifact Preview Modal ---------- */
 
 async function openArtifactModal(relpath) {
+  pauseReplayIfPlaying();
   state.openArtifactPath = relpath;
   renderArtifactModal({ loading: true });
   const result = await fetchArtifactContent(relpath);
@@ -1898,9 +2735,39 @@ function resetBoardFilters() {
 }
 
 function bindEvents() {
-  // Header refresh
+  // Header refresh & replay toggle
   document.getElementById('btn-refresh')?.addEventListener('click', () => {
     loadInitialBoard(true);
+  });
+
+  document.getElementById('btn-replay-toggle')?.addEventListener('click', () => {
+    if (state.replay.active) exitReplayMode();
+    else enterReplayMode();
+  });
+
+  // Replay Control Bar bindings
+  document.getElementById('btn-replay-play')?.addEventListener('click', toggleReplayPlay);
+  document.getElementById('btn-replay-reset')?.addEventListener('click', () => setReplayStep(0));
+  document.getElementById('btn-replay-prev')?.addEventListener('click', () => {
+    setReplayStep(state.replay.stepIndex - 1);
+  });
+  document.getElementById('btn-replay-next')?.addEventListener('click', () => {
+    setReplayStep(state.replay.stepIndex + 1);
+  });
+  document.getElementById('btn-replay-exit')?.addEventListener('click', exitReplayMode);
+
+  document.querySelectorAll('.replay-speed-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.replay.speed = Number(btn.dataset.replaySpeed) || 1;
+      renderReplayBar();
+      if (state.replay.active && state.replay.isPlaying) {
+        scheduleNextReplayTick();
+      }
+    });
+  });
+
+  document.getElementById('replay-scrubber')?.addEventListener('input', (e) => {
+    setReplayStep(Number(e.target.value));
   });
 
   // View tabs
@@ -2048,6 +2915,26 @@ function bindEvents() {
     ) {
       e.preventDefault();
       document.getElementById('filter-search')?.focus();
+      return;
+    }
+
+    if (
+      state.replay.active &&
+      !state.openCardId &&
+      !state.openReqId &&
+      !state.openArtifactPath &&
+      !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
+    ) {
+      if (e.key === ' ') {
+        e.preventDefault();
+        toggleReplayPlay();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setReplayStep(state.replay.stepIndex - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setReplayStep(state.replay.stepIndex + 1);
+      }
     }
   });
 }
@@ -2057,8 +2944,12 @@ function init() {
   loadInitialBoard(false);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
-  init();
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 }
+
+export { buildBoardAtReplayStep };
