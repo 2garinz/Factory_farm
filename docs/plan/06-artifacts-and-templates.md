@@ -105,6 +105,11 @@ Verdict: approve | changes_requested
 - [nit] ...
 ```
 
+## QA checklist + test report
+
+- Шаблон чеклиста: `factory/templates/qa-checklist.md` → `.sdd/reports/qa-checklist.md` (пишется **до** прогона; все MUST AC/NFR).
+- Шаблон отчёта: `factory/templates/test-report.md` → `.sdd/reports/test-report.md` (после исполнения, со ссылками на `CHK-*`).
+
 ## Шаблон `final-report.md`
 
 ```markdown

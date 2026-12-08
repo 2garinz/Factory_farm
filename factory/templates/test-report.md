@@ -4,10 +4,12 @@
 - **QA Agent:** `antigravity`
 - **Branch / Commit:** {{BRANCH}} @ {{COMMIT_SHA}}
 - **Date:** {{DATE}}
+- **Checklist:** `.sdd/reports/qa-checklist.md` (must be `Status: executed`)
 
 Overall Status: pass | fail
 
 ## 1. Summary
+- **Checklist MUST rows:** {{CHK_MUST_PASS}} pass / {{CHK_MUST_FAIL}} fail / {{CHK_MUST_PENDING}} pending
 - **Total Tests:** {{TOTAL_TESTS}}
 - **Passed:** {{PASSED_TESTS}}
 - **Failed:** {{FAILED_TESTS}}
@@ -22,15 +24,15 @@ Overall Status: pass | fail
 | Integration | `{{INT_CMD}}` | {{INT_PASS}} | {{INT_FAIL}} | {{INT_SKIP}} | {{INT_DURATION}} | `{{INT_REPORT_PATH}}` |
 | E2E (Playwright) | `{{E2E_CMD}}` | {{E2E_PASS}} | {{E2E_FAIL}} | {{E2E_SKIP}} | {{E2E_DURATION}} | `{{E2E_REPORT_PATH}}` |
 
-## 3. AC Verification Matrix
-| AC ID | REQ ID | Test Case | Suite | Result | Evidence |
-|---|---|---|---|---|---|
-| AC-001.1 | REQ-001 | `{{TEST_CASE_REF}}` | Unit / E2E | ✅ / ❌ | {{EVIDENCE}} |
+## 3. AC Verification Matrix (from checklist)
+| Checklist ID | AC ID | REQ ID | Test Case | Suite | Result | Evidence |
+|---|---|---|---|---|---|---|
+| CHK-AC-001 | AC-001.1 | REQ-001 | `{{TEST_CASE_REF}}` | Unit / E2E | ✅ / ❌ | {{EVIDENCE}} |
 
-## 4. NFR Verification
-| NFR ID | Target Metric | Measured Result | Status | Notes |
-|---|---|---|---|---|
-| NFR-001 | {{NFR_TARGET}} | {{NFR_MEASURED}} | ✅ / ❌ / N/A | {{NFR_NOTES}} |
+## 4. NFR Verification (from checklist)
+| Checklist ID | NFR ID | Target Metric | Measured Result | Status | Notes |
+|---|---|---|---|---|---|
+| CHK-NFR-001 | NFR-001 | {{NFR_TARGET}} | {{NFR_MEASURED}} | ✅ / ❌ / N/A | {{NFR_NOTES}} |
 
 ## 5. Bug Cards (Route -> `implement`)
 | Bug ID | Severity | REQ / AC | Title | Expected | Actual | Suggested `owns` |

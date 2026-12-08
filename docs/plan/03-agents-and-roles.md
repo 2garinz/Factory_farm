@@ -20,7 +20,7 @@
 | **Planner** | 4 | `antigravity` (Gemini) | Длинный контекст: видит спеку и дизайн целиком | `04-tasks.yaml` |
 | **Developer** | 5 | ротация `claude` / `codex` / `antigravity` / `cursor` | Демо мультимодельности, балансировка лимитов | код, тесты |
 | **Code Reviewer** | 6 | вендор ≠ автор | Правило кросс-ревью | `reviews/<task>-r<N>.md` |
-| **QA Engineer** | 7 | `antigravity` (Gemini) | e2e-сценарии по AC | `reports/test-report.md` |
+| **QA Engineer** | 7 | `antigravity` (Gemini) | чеклист по AC → e2e/integration | `reports/qa-checklist.md`, `reports/test-report.md` |
 | **SDD Auditor** | 8 | `codex` (GPT) | Независим от Analyst и Architect | `reports/sdd-audit.md` |
 | **Reporter** | 9 | `claude` | Хорошо собирает итоговые документы | `reports/final-report.md` |
 

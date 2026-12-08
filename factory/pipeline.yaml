@@ -201,7 +201,8 @@ stages:
     label: QA
     role: qa
     artifact: reports/test-report.md
-    exit_check: integration_and_e2e_tests_passing
+    # Prerequisite: reports/qa-checklist.md drafted from all MUST AC/NFR, then executed
+    exit_check: qa_checklist_executed_and_integration_e2e_passing
     allowed_next:
       - sdd_audit
       - implement

@@ -70,5 +70,5 @@ projects/{{PROJECT_NAME}}/
 ## 8. Test Strategy
 - **Unit Tests:** TDD per `AC-xxx.y` tagged with `REQ-xxx` and `AC-xxx.y`.
 - **Integration Tests:** API + Database contract checks.
-- **E2E Tests:** Playwright scenarios covering `[MUST]` user flows and negative cases.
+- **E2E Tests:** Playwright lean suite — smoke / primary happy paths plus 2–3 highest-risk negative checks; remaining AC coverage via unit/integration.
 - **Coverage & Outputs:** `>= 80%` domain logic coverage; emit JUnit XML / Playwright JSON for `factory trace`.

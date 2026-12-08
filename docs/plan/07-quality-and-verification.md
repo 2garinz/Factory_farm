@@ -11,8 +11,8 @@
 | TDD в задаче | Developer | Регрессии на уровне юнитов |
 | Кросс-ревью | Reviewer ≠ вендор автора | Логика, безопасность, соответствие AC и design |
 | CI | GitHub Actions: lint, typecheck, unit, coverage | Сломанная сборка после мержа |
-| QA | Gemini + Playwright | Интеграционные и e2e-баги по пользовательским сценариям |
-| SDD audit | Auditor (GPT) | Пробелы в покрытии требований, scope creep, drift |
+| QA | Gemini: `qa-checklist.md` → прогон; e2e = smoke + 2–3 главных негатива | Пропуски в плане, раздутый/дырявый e2e, integration-баги |
+| SDD audit | Auditor (GPT) | Пробелы в покрытии, неисполненный QA-чеклист, scope creep, drift |
 
 ## Матрица трассируемости
 
