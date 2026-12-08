@@ -1,10 +1,10 @@
 {
   "project": "todo-focus",
   "title": "Todo Focus MVP",
-  "updated_at": "2026-12-08T11:54:27Z",
+  "updated_at": "2026-12-08T12:34:37Z",
   "autonomy": "autonomous",
   "orca_run_id": "run_fa5f8152412f",
-  "current_stage": "implement",
+  "current_stage": "report",
   "stages": [
     {
       "id": "intake",
@@ -83,10 +83,10 @@
       "index": 6,
       "number": "5",
       "label": "5 Implement",
-      "status": "in_progress",
+      "status": "done",
       "started_at": "2026-12-08T11:54:26Z",
-      "completed_at": null,
-      "duration_sec": 0,
+      "completed_at": "2026-12-08T12:25:52Z",
+      "duration_sec": 1886.0,
       "artifact": null,
       "loops": 0
     },
@@ -95,10 +95,10 @@
       "index": 7,
       "number": "6",
       "label": "6 Code Review",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": 0,
+      "status": "done",
+      "started_at": "2026-12-08T12:25:52Z",
+      "completed_at": "2026-12-08T12:25:53Z",
+      "duration_sec": 1.0,
       "artifact": null,
       "loops": 0
     },
@@ -107,11 +107,11 @@
       "index": 8,
       "number": "7",
       "label": "7 QA",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": 0,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:25:53Z",
+      "completed_at": "2026-12-08T12:29:34Z",
+      "duration_sec": 221.0,
+      "artifact": "reports/test-report.md",
       "loops": 0
     },
     {
@@ -119,11 +119,11 @@
       "index": 9,
       "number": "8",
       "label": "8 SDD Audit",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": 0,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:29:34Z",
+      "completed_at": "2026-12-08T12:34:15Z",
+      "duration_sec": 281.0,
+      "artifact": "reports/sdd-audit.md",
       "loops": 0
     },
     {
@@ -131,11 +131,11 @@
       "index": 10,
       "number": "9",
       "label": "9 Report",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": 0,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:34:15Z",
+      "completed_at": "2026-12-08T12:34:16Z",
+      "duration_sec": 1.0,
+      "artifact": "reports/final-report.md",
       "loops": 0
     }
   ],
@@ -166,12 +166,12 @@
       "id": "G3",
       "stage": "report",
       "title": "Final Release Acceptance",
-      "status": "pending",
+      "status": "approved",
       "mode": "human",
       "task_id": null,
       "orca_gate_id": null,
-      "decided_at": null,
-      "note": null
+      "decided_at": "2026-12-08T12:34:17Z",
+      "note": "Todo Focus MVP accepted: 4/4 MUST + 1/1 SHOULD REQs verified, 98.16% coverage, non-human worktree merges (S2), zero factory/ edits (S7)."
     }
   ],
   "columns": [
@@ -226,7 +226,7 @@
         "T-101",
         "T-102"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -234,7 +234,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -248,7 +248,7 @@
       "owns": [],
       "dod": [],
       "orca_task_id": "task_b7ef0758df18",
-      "orca_status": "ready",
+      "orca_status": "completed",
       "verdict": null,
       "retry_count": 0,
       "worktree_path": null,
@@ -265,7 +265,7 @@
         "T-103",
         "T-104"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -273,7 +273,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -287,7 +287,7 @@
       "owns": [],
       "dod": [],
       "orca_task_id": "task_d26a6ba13083",
-      "orca_status": "ready",
+      "orca_status": "completed",
       "verdict": null,
       "retry_count": 0,
       "worktree_path": null,
@@ -304,28 +304,30 @@
         "T-101.1",
         "T-101.2"
       ],
-      "column": "ready",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-101.1",
           "title": "Initialize pyproject.toml, tests/conftest.py, src/todo_focus/__init__.py, and pure src/todo_focus/domain.py (title/priority/status, strict tags list[str] normalization, YYYY-MM-DD Gregorian dates, UTC overdue, casefold tag/q filters, deterministic sort, duration_sec/client_session_id validation)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_a281487fd847"
         },
         {
           "id": "T-101.2",
           "title": "Implement src/todo_focus/db.py (tasks & focus_sessions DDL, ON DELETE CASCADE, WAL, BEGIN IMMEDIATE transactions, status lifecycle & idempotent sessions) and write tests/test_domain_db.py including 2,000-task < 50 ms p95 benchmark",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_a59c1ffb016f"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-101-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T11:59:17Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -363,13 +365,13 @@
         "Explicit encoding=\"utf-8\" everywhere and cross-vendor review approved"
       ],
       "orca_task_id": "task_0cf6c6851cdb",
-      "orca_status": "ready",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-101",
+      "commit_sha": "b597361c8930ff9c054ba2f450ee89238989622ce463eb45cafe57fa92711da7",
+      "merged_commit": "88de28121f7c76225d176436cd3884b4b18250114d00f95c82a3883f9e6f6beb"
     },
     {
       "id": "T-102",
@@ -380,28 +382,30 @@
         "T-102.1",
         "T-102.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-102.1",
           "title": "Implement src/todo_focus/exporter.py (single-pass Markdown/HTML metacharacter escaper, bullet-list renderer, filter header, and 0-match empty summary)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_12af2cc9676b"
         },
         {
           "id": "T-102.2",
           "title": "Implement src/todo_focus/api.py (BaseHTTPRequestHandler router, JSON ErrorEnvelope, query/body validation, static file serving) and write tests/test_api_export.py with OpenAPI 3.1 parity & export checks",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_e6920ffe4823"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-102-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:07:49Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -441,13 +445,13 @@
         "Zero third-party runtime imports and cross-vendor review approved"
       ],
       "orca_task_id": "task_dde668aa462d",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-102",
+      "commit_sha": "e64db3271995d9081d048c2b13d8c21f66ab2ec38b85ebdd529d581678871ee7",
+      "merged_commit": "fb76ca349a3c1897e586beffda95445107fcf6a97aadba6b64d37a6c01e58c48"
     },
     {
       "id": "T-103",
@@ -458,28 +462,30 @@
         "T-103.1",
         "T-103.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-103.1",
           "title": "Create src/todo_focus/static/index.html and styles.css (360px-1440px responsive layout, zero horizontal overflow, zero CDN links, <input type=\"date\"> without min=today, task form, filters, timer card, export panel, error banner)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_f4e0fdbd7fa0"
         },
         {
           "id": "T-103.2",
           "title": "Implement src/todo_focus/static/app.js (textContent/createTextNode XSS rendering, CSV tag split, single 1500s localStorage timer with UUID client_session_id & auto-reset, filter preservation, Markdown preview/copy/download) and write tests/test_ui_static.py",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_08235db70bac"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-103-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:07:50Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -516,13 +522,13 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_788fa4e63869",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-103",
+      "commit_sha": "2d13b7a31778d07bd5a75c4399fe3469188f2173f5441d671c8d7f1028ffb2f8",
+      "merged_commit": "17ad6b0ea1d8b025a9155a19775556d696937c1dabf47cf8a5d618a29aef7eca"
     },
     {
       "id": "T-104",
@@ -533,28 +539,30 @@
         "T-104.1",
         "T-104.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": [
         {
           "id": "T-104.1",
           "title": "Implement src/todo_focus/__main__.py (ThreadingHTTPServer bootstrap, CLI flags/env, graceful shutdown) and author README.md (setup, run, API, pytest commands)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_264df2523d26"
         },
         {
           "id": "T-104.2",
           "title": "Write live HTTP E2E tests in tests/test_e2e_http.py covering static UI assets, full task/Pomodoro/export workflows, XSS payload escaping, and 2,000-task < 50 ms p95 latency",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_d7264c6e8412"
         }
       ],
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-104-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:16:20Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -594,13 +602,13 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_aa0835f0f976",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-104",
+      "commit_sha": "c2b4aa61996177afca5e785819fab0166d86d2cad4c495250569b86175787ffb",
+      "merged_commit": "35b232f5be1ea6a51c1bfca8c4f5d427b590649b76f041da8f501e3c5e968653"
     }
   ],
   "reqs": {
@@ -639,18 +647,43 @@
         "T-103",
         "T-104"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "test_REQ_001_to_REQ_005_NFR_002_openapi_route_method_parity_and_stdlib_only",
+        "test_REQ_001_AC_001_1_AC_001_2_AC_001_3_AC_001_4_task_crud_lifecycle_and_validation",
+        "test_REQ_001_to_REQ_005_NFR_002_protocol_errors_405_malformed_json_and_static",
+        "test_REQ_001_AC_001_1_create_task_defaults_and_readonly_ignored",
+        "test_REQ_001_AC_001_2_status_lifecycle_preserves_completed_at_and_focus_sessions",
+        "test_REQ_001_AC_001_3_validation_errors_404_and_cascade_delete",
+        "test_REQ_001_AC_001_4_tags_contract_normalization_and_limits",
+        "test_REQ_001_AC_001_1_AC_001_2_AC_001_3_AC_001_4_task_crud_lifecycle_http",
+        "test_REQ_001_to_REQ_005_NFR_001_NFR_002_cli_main_and_subprocess",
+        "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+        "test_REQ_001_REQ_002_REQ_004_client_api_contracts",
+        "test_REQ_001_to_REQ_005_node_esm_syntax_and_pure_helpers"
+      ],
       "tasks": [
         "T-101",
         "T-102",
         "T-103",
         "T-104"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 12,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-002": {
       "id": "REQ-002",
@@ -682,18 +715,35 @@
         "T-103",
         "T-104"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filtering_overdue_search_and_sort",
+        "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filtering_overdue_and_deterministic_sort",
+        "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filters_and_sort_over_http",
+        "test_REQ_001_REQ_002_REQ_004_client_api_contracts"
+      ],
       "tasks": [
         "T-101",
         "T-102",
         "T-103",
         "T-104"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-003": {
       "id": "REQ-003",
@@ -730,18 +780,36 @@
         "T-103",
         "T-104"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_api_and_idempotency",
+        "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_atomicity_and_idempotency",
+        "test_REQ_003_AC_003_4_concurrent_focus_sessions_begin_immediate",
+        "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_over_http",
+        "test_REQ_003_AC_003_1_AC_003_2_AC_005_3_pomodoro_and_error_handling_structure"
+      ],
       "tasks": [
         "T-101",
         "T-102",
         "T-103",
         "T-104"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 5,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-004": {
       "id": "REQ-004",
@@ -773,18 +841,38 @@
         "T-103",
         "T-104"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_NFR_002_markdown_exporter_unit",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_http_markdown_export",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_export_queries_and_filters",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_markdown_export_http",
+        "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+        "test_REQ_001_REQ_002_REQ_004_client_api_contracts"
+      ],
       "tasks": [
         "T-101",
         "T-102",
         "T-103",
         "T-104"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/exporter.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 6,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     },
     "REQ-005": {
       "id": "REQ-005",
@@ -815,17 +903,41 @@
         "T-103",
         "T-104"
       ],
-      "covered_by_tests": [],
+      "covered_by_tests": [
+        "test_REQ_001_to_REQ_005_NFR_002_openapi_route_method_parity_and_stdlib_only",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_NFR_002_markdown_exporter_unit",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_http_markdown_export",
+        "test_REQ_001_to_REQ_005_NFR_002_protocol_errors_405_malformed_json_and_static",
+        "test_REQ_005_AC_005_1_NFR_001_NFR_002_static_assets_and_health",
+        "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_markdown_export_http",
+        "test_REQ_005_AC_005_3_error_envelope_and_recovery_over_http",
+        "test_REQ_001_to_REQ_005_NFR_001_NFR_002_cli_main_and_subprocess",
+        "test_NFR_001_NFR_002_AC_005_1_static_bundle_size_and_zero_external_urls",
+        "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+        "test_REQ_005_AC_005_2_safe_dom_rendering_without_unsafe_html_sinks",
+        "test_REQ_003_AC_003_1_AC_003_2_AC_005_3_pomodoro_and_error_handling_structure",
+        "test_REQ_001_to_REQ_005_node_esm_syntax_and_pure_helpers"
+      ],
       "tasks": [
         "T-102",
         "T-103",
         "T-104"
       ],
-      "code_files": [],
-      "test_files": [],
-      "tests_passed": 0,
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/exporter.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 13,
       "tests_failed": 0,
-      "status": "missing"
+      "status": "passed"
     }
   },
   "workers": [],
@@ -1089,29 +1201,592 @@
       "action": "stage_started",
       "message": "Started stage 5. implement",
       "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:59:17Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": "coordinator",
+      "vendor": "claude",
+      "action": "worktree_created",
+      "message": "Created isolated worktree D:/Programing/farm/Factory_farm/.factory/worktrees/todo-focus-T-101 (branch=task/todo-focus-T-101, base=main)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:04:39Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "worktree_committed",
+      "message": "Committed feat(REQ-001) for T-101 (b597361)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:04:39Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": "reviewer",
+      "vendor": "codex",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'codex' (author='claude') for T-101",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:04:39Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-101 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:07:48Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-101 -> column=review, verdict=approve",
+      "artifact": "reviews/T-101-r1.md"
+    },
+    {
+      "ts": "2026-12-08T12:07:49Z",
+      "stage": "implement",
+      "card_id": "T-101",
+      "role": "coordinator",
+      "vendor": "codex",
+      "action": "task_merged",
+      "message": "Merged 'task/todo-focus-T-101' into 'main' (88de281; author=claude, reviewer=codex)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:07:49Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": "coordinator",
+      "vendor": "codex",
+      "action": "worktree_created",
+      "message": "Created isolated worktree D:/Programing/farm/Factory_farm/.factory/worktrees/todo-focus-T-102 (branch=task/todo-focus-T-102, base=main)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:07:50Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": "coordinator",
+      "vendor": "antigravity",
+      "action": "worktree_created",
+      "message": "Created isolated worktree D:/Programing/farm/Factory_farm/.factory/worktrees/todo-focus-T-103 (branch=task/todo-focus-T-103, base=main)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:14Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": "developer",
+      "vendor": "codex",
+      "action": "worktree_committed",
+      "message": "Committed feat(REQ-001) for T-102 (e64db32)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:14Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": "reviewer",
+      "vendor": "antigravity",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'antigravity' (author='codex') for T-102",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:15Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-102 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:30Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": "developer",
+      "vendor": "antigravity",
+      "action": "worktree_committed",
+      "message": "Committed feat(REQ-001) for T-103 (2d13b7a)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:30Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": "reviewer",
+      "vendor": "claude",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'claude' (author='antigravity') for T-103",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:12:31Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": null,
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-103 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:15:21Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": null,
+      "vendor": "codex",
+      "action": "card_updated",
+      "message": "Card T-102 -> column=review, verdict=approve",
+      "artifact": "reviews/T-102-r1.md"
+    },
+    {
+      "ts": "2026-12-08T12:15:22Z",
+      "stage": "implement",
+      "card_id": "T-102",
+      "role": "coordinator",
+      "vendor": "antigravity",
+      "action": "task_merged",
+      "message": "Merged 'task/todo-focus-T-102' into 'main' (fb76ca3; author=codex, reviewer=antigravity)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:16:19Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": null,
+      "vendor": "antigravity",
+      "action": "card_updated",
+      "message": "Card T-103 -> column=review, verdict=approve",
+      "artifact": "reviews/T-103-r1.md"
+    },
+    {
+      "ts": "2026-12-08T12:16:20Z",
+      "stage": "implement",
+      "card_id": "T-103",
+      "role": "coordinator",
+      "vendor": "claude",
+      "action": "task_merged",
+      "message": "Merged 'task/todo-focus-T-103' into 'main' (17ad6b0; author=antigravity, reviewer=claude)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:16:20Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": "coordinator",
+      "vendor": "claude",
+      "action": "worktree_created",
+      "message": "Created isolated worktree D:/Programing/farm/Factory_farm/.factory/worktrees/todo-focus-T-104 (branch=task/todo-focus-T-104, base=main)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:22:23Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": "developer",
+      "vendor": "claude",
+      "action": "worktree_committed",
+      "message": "Committed feat(REQ-001) for T-104 (c2b4aa6)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:22:23Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": "reviewer",
+      "vendor": "codex",
+      "action": "reviewer_assigned",
+      "message": "Assigned cross-vendor reviewer 'codex' (author='claude') for T-104",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:22:24Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-104 -> column=review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:28Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": null,
+      "vendor": "claude",
+      "action": "card_updated",
+      "message": "Card T-104 -> column=review, verdict=approve",
+      "artifact": "reviews/T-104-r1.md"
+    },
+    {
+      "ts": "2026-12-08T12:25:29Z",
+      "stage": "implement",
+      "card_id": "T-104",
+      "role": "coordinator",
+      "vendor": "codex",
+      "action": "task_merged",
+      "message": "Merged 'task/todo-focus-T-104' into 'main' (35b232f; author=claude, reviewer=codex)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:52Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 5. implement",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:52Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 6. code_review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "code_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 6. code_review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 7. qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "E-01",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-01 (backlog -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "E-02",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-02 (backlog -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "T-101",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-101 (done -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "T-102",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-102 (done -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "T-103",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-103 (done -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:25:53Z",
+      "stage": "qa",
+      "card_id": "T-104",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-104 (done -> testing) on stage qa",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "qa",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 7. qa",
+      "artifact": "reports/test-report.md"
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 8. sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "E-01",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-01 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "E-02",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-02 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "T-101",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-101 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "T-102",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-102 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "T-103",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-103 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:29:34Z",
+      "stage": "sdd_audit",
+      "card_id": "T-104",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-104 (testing -> sdd_check) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 8. sdd_audit",
+      "artifact": "reports/sdd-audit.md"
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "E-01",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-01 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "E-02",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved E-02 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "T-101",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-101 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "T-102",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-102 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "T-103",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-103 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "sdd_audit",
+      "card_id": "T-104",
+      "role": "coordinator",
+      "vendor": null,
+      "action": "card_moved",
+      "message": "Auto-moved T-104 (sdd_check -> done) on stage sdd_audit",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:15Z",
+      "stage": "report",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 9. report",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:16Z",
+      "stage": "report",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 9. report",
+      "artifact": "reports/final-report.md"
+    },
+    {
+      "ts": "2026-12-08T12:34:17Z",
+      "stage": "report",
+      "card_id": null,
+      "role": "human",
+      "vendor": null,
+      "action": "gate_approved",
+      "message": "Todo Focus MVP accepted: 4/4 MUST + 1/1 SHOULD REQs verified, 98.16% coverage, non-human worktree merges (S2), zero factory/ edits (S7).",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T12:34:17Z",
+      "stage": "report",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "release_tagged",
+      "message": "Created release git tag 'todo-focus-v0.1.0' on Gate G3 approval",
+      "artifact": null
     }
   ],
   "metrics": {
     "total_cards": 6,
-    "done_cards": 0,
+    "done_cards": 6,
     "total_subtasks": 8,
-    "done_subtasks": 0,
+    "done_subtasks": 8,
     "must_reqs_total": 4,
-    "must_reqs_passed": 0,
+    "must_reqs_passed": 4,
     "all_reqs_total": 5,
-    "all_reqs_passed": 0,
-    "review_rounds_total": 0,
+    "all_reqs_passed": 5,
+    "review_rounds_total": 4,
     "changes_requested_count": 0,
     "bugs_found": 0,
     "gaps_found": 0,
     "vendor_activity": {
-      "claude": 5,
-      "codex": 3,
-      "antigravity": 2
+      "claude": 16,
+      "codex": 13,
+      "antigravity": 9
     },
-    "cross_reviews": [],
+    "cross_reviews": [
+      {
+        "task_id": "T-101",
+        "title": "Bootstrap project, pure domain rules, and SQLite WAL repository with 2k benchmark",
+        "author": "claude",
+        "reviewer": "codex",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-102",
+        "title": "Implement stdlib HTTP REST API router, OpenAPI 3.1 parity, and escaped Markdown exporter",
+        "author": "codex",
+        "reviewer": "antigravity",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-103",
+        "title": "Build zero-framework responsive Vanilla ESM UI (360-1440px, localStorage 25m timer, XSS defense)",
+        "author": "antigravity",
+        "reviewer": "claude",
+        "rounds": 1,
+        "verdict": "approve"
+      },
+      {
+        "task_id": "T-104",
+        "title": "Implement CLI server entrypoint, README, and live ThreadingHTTPServer E2E verification",
+        "author": "claude",
+        "reviewer": "codex",
+        "rounds": 1,
+        "verdict": "approve"
+      }
+    ],
     "estimated_cost_usd": 0.0,
     "workers_started": 0,
-    "total_duration_sec": 692.0
+    "total_duration_sec": 3082.0
   }
 }

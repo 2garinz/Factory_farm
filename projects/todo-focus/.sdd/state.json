@@ -3,7 +3,7 @@
   "title": "Todo Focus MVP",
   "autonomy": "autonomous",
   "orca_run_id": "run_fa5f8152412f",
-  "current_stage": "implement",
+  "current_stage": "report",
   "stages": {
     "intake": {
       "id": "intake",
@@ -75,10 +75,10 @@
       "id": "implement",
       "number": "5",
       "label": "Implement",
-      "status": "in_progress",
+      "status": "done",
       "started_at": "2026-12-08T11:54:26Z",
-      "completed_at": null,
-      "duration_sec": null,
+      "completed_at": "2026-12-08T12:25:52Z",
+      "duration_sec": 1886.0,
       "artifact": null,
       "loops": 0
     },
@@ -86,10 +86,10 @@
       "id": "code_review",
       "number": "6",
       "label": "Code Review",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:25:52Z",
+      "completed_at": "2026-12-08T12:25:53Z",
+      "duration_sec": 1.0,
       "artifact": null,
       "loops": 0
     },
@@ -97,33 +97,33 @@
       "id": "qa",
       "number": "7",
       "label": "QA",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": null,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:25:53Z",
+      "completed_at": "2026-12-08T12:29:34Z",
+      "duration_sec": 221.0,
+      "artifact": "reports/test-report.md",
       "loops": 0
     },
     "sdd_audit": {
       "id": "sdd_audit",
       "number": "8",
       "label": "SDD Audit",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": null,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:29:34Z",
+      "completed_at": "2026-12-08T12:34:15Z",
+      "duration_sec": 281.0,
+      "artifact": "reports/sdd-audit.md",
       "loops": 0
     },
     "report": {
       "id": "report",
       "number": "9",
       "label": "Report",
-      "status": "pending",
-      "started_at": null,
-      "completed_at": null,
-      "duration_sec": null,
-      "artifact": null,
+      "status": "done",
+      "started_at": "2026-12-08T12:34:15Z",
+      "completed_at": "2026-12-08T12:34:16Z",
+      "duration_sec": 1.0,
+      "artifact": "reports/final-report.md",
       "loops": 0
     }
   },
@@ -156,13 +156,14 @@
     "G3": {
       "id": "G3",
       "stage": "report",
-      "status": "pending",
+      "status": "approved",
       "mode": "human",
       "task_id": null,
       "orca_gate_id": null,
-      "note": null,
+      "note": "Todo Focus MVP accepted: 4/4 MUST + 1/1 SHOULD REQs verified, 98.16% coverage, non-human worktree merges (S2), zero factory/ edits (S7).",
       "created_at": null,
-      "resolved_at": null
+      "resolved_at": "2026-12-08T12:34:17Z",
+      "release_tag": "todo-focus-v0.1.0"
     }
   },
   "cards": {
@@ -175,7 +176,7 @@
         "T-101",
         "T-102"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -183,7 +184,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -197,7 +198,7 @@
       "owns": [],
       "dod": [],
       "orca_task_id": "task_b7ef0758df18",
-      "orca_status": "ready",
+      "orca_status": "completed",
       "verdict": null,
       "retry_count": 0,
       "worktree_path": null,
@@ -214,7 +215,7 @@
         "T-103",
         "T-104"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": null,
       "reviewer_vendor": null,
       "review_round": 0,
@@ -222,7 +223,7 @@
       "artifacts": [],
       "agent": null,
       "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -236,7 +237,7 @@
       "owns": [],
       "dod": [],
       "orca_task_id": "task_d26a6ba13083",
-      "orca_status": "ready",
+      "orca_status": "completed",
       "verdict": null,
       "retry_count": 0,
       "worktree_path": null,
@@ -253,28 +254,30 @@
         "T-101.1",
         "T-101.2"
       ],
-      "column": "ready",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": {
         "T-101.1": {
           "id": "T-101.1",
           "title": "Initialize pyproject.toml, tests/conftest.py, src/todo_focus/__init__.py, and pure src/todo_focus/domain.py (title/priority/status, strict tags list[str] normalization, YYYY-MM-DD Gregorian dates, UTC overdue, casefold tag/q filters, deterministic sort, duration_sec/client_session_id validation)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_a281487fd847"
         },
         "T-101.2": {
           "id": "T-101.2",
           "title": "Implement src/todo_focus/db.py (tasks & focus_sessions DDL, ON DELETE CASCADE, WAL, BEGIN IMMEDIATE transactions, status lifecycle & idempotent sessions) and write tests/test_domain_db.py including 2,000-task < 50 ms p95 benchmark",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_a59c1ffb016f"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-101-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T11:59:17Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -312,13 +315,13 @@
         "Explicit encoding=\"utf-8\" everywhere and cross-vendor review approved"
       ],
       "orca_task_id": "task_0cf6c6851cdb",
-      "orca_status": "ready",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-101",
+      "commit_sha": "b597361c8930ff9c054ba2f450ee89238989622ce463eb45cafe57fa92711da7",
+      "merged_commit": "88de28121f7c76225d176436cd3884b4b18250114d00f95c82a3883f9e6f6beb"
     },
     "T-102": {
       "id": "T-102",
@@ -329,28 +332,30 @@
         "T-102.1",
         "T-102.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "codex",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "antigravity",
+      "review_round": 1,
       "subtasks": {
         "T-102.1": {
           "id": "T-102.1",
           "title": "Implement src/todo_focus/exporter.py (single-pass Markdown/HTML metacharacter escaper, bullet-list renderer, filter header, and 0-match empty summary)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_12af2cc9676b"
         },
         "T-102.2": {
           "id": "T-102.2",
           "title": "Implement src/todo_focus/api.py (BaseHTTPRequestHandler router, JSON ErrorEnvelope, query/body validation, static file serving) and write tests/test_api_export.py with OpenAPI 3.1 parity & export checks",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_e6920ffe4823"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-102-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:07:49Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -390,13 +395,13 @@
         "Zero third-party runtime imports and cross-vendor review approved"
       ],
       "orca_task_id": "task_dde668aa462d",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-102",
+      "commit_sha": "e64db3271995d9081d048c2b13d8c21f66ab2ec38b85ebdd529d581678871ee7",
+      "merged_commit": "fb76ca349a3c1897e586beffda95445107fcf6a97aadba6b64d37a6c01e58c48"
     },
     "T-103": {
       "id": "T-103",
@@ -407,28 +412,30 @@
         "T-103.1",
         "T-103.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "antigravity",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "claude",
+      "review_round": 1,
       "subtasks": {
         "T-103.1": {
           "id": "T-103.1",
           "title": "Create src/todo_focus/static/index.html and styles.css (360px-1440px responsive layout, zero horizontal overflow, zero CDN links, <input type=\"date\"> without min=today, task form, filters, timer card, export panel, error banner)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_f4e0fdbd7fa0"
         },
         "T-103.2": {
           "id": "T-103.2",
           "title": "Implement src/todo_focus/static/app.js (textContent/createTextNode XSS rendering, CSV tag split, single 1500s localStorage timer with UUID client_session_id & auto-reset, filter preservation, Markdown preview/copy/download) and write tests/test_ui_static.py",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_08235db70bac"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-103-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:07:50Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -465,13 +472,13 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_788fa4e63869",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-103",
+      "commit_sha": "2d13b7a31778d07bd5a75c4399fe3469188f2173f5441d671c8d7f1028ffb2f8",
+      "merged_commit": "17ad6b0ea1d8b025a9155a19775556d696937c1dabf47cf8a5d618a29aef7eca"
     },
     "T-104": {
       "id": "T-104",
@@ -482,28 +489,30 @@
         "T-104.1",
         "T-104.2"
       ],
-      "column": "backlog",
+      "column": "done",
       "author_vendor": "claude",
-      "reviewer_vendor": null,
-      "review_round": 0,
+      "reviewer_vendor": "codex",
+      "review_round": 1,
       "subtasks": {
         "T-104.1": {
           "id": "T-104.1",
           "title": "Implement src/todo_focus/__main__.py (ThreadingHTTPServer bootstrap, CLI flags/env, graceful shutdown) and author README.md (setup, run, API, pytest commands)",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_264df2523d26"
         },
         "T-104.2": {
           "id": "T-104.2",
           "title": "Write live HTTP E2E tests in tests/test_e2e_http.py covering static UI assets, full task/Pomodoro/export workflows, XSS payload escaping, and 2,000-task < 50 ms p95 latency",
-          "status": "pending",
+          "status": "done",
           "orca_task_id": "task_d7264c6e8412"
         }
       },
-      "artifacts": [],
+      "artifacts": [
+        "reviews/T-104-r1.md"
+      ],
       "agent": null,
-      "started_at": null,
-      "updated_at": "2026-12-08T11:54:03Z",
+      "started_at": "2026-12-08T12:16:20Z",
+      "updated_at": "2026-12-08T12:34:15Z",
       "reqs": [
         "REQ-001",
         "REQ-002",
@@ -543,13 +552,13 @@
         "Cross-vendor review approved"
       ],
       "orca_task_id": "task_aa0835f0f976",
-      "orca_status": "pending",
-      "verdict": null,
+      "orca_status": "completed",
+      "verdict": "approve",
       "retry_count": 0,
       "worktree_path": null,
-      "branch": null,
-      "commit_sha": null,
-      "merged_commit": null
+      "branch": "task/todo-focus-T-104",
+      "commit_sha": "c2b4aa61996177afca5e785819fab0166d86d2cad4c495250569b86175787ffb",
+      "merged_commit": "35b232f5be1ea6a51c1bfca8c4f5d427b590649b76f041da8f501e3c5e968653"
     }
   },
   "orca_task_map": {
@@ -573,5 +582,6 @@
     "workers_started": 0
   },
   "created_at": "2026-12-08T11:38:43Z",
-  "updated_at": "2026-12-08T11:54:26Z"
+  "updated_at": "2026-12-08T12:34:18Z",
+  "release_tag": "todo-focus-v0.1.0"
 }

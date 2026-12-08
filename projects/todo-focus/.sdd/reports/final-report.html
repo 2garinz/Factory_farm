@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Final SDD Report — Todo Focus MVP</title>
+  <style>
+    :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --text: #f3f4f6; --muted: #9ca3af; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 32px; line-height: 1.5; }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
+    h1 { margin: 0 0 8px 0; font-size: 28px; }
+    h2 { margin-top: 32px; font-size: 20px; border-left: 4px solid #38bdf8; padding-left: 10px; }
+    .meta { color: var(--muted); font-size: 14px; display: flex; gap: 16px; flex-wrap: wrap; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 10px; font-size: 14px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: #172033; color: #cbd5e1; font-weight: 600; }
+    code { background: #1e293b; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-pass { background: #064e3b; color: #6ee7b7; }
+    .badge-fail { background: #7f1d1d; color: #fca5a5; }
+    .badge-warn { background: #78350f; color: #fcd34d; }
+    .badge-neutral { background: #334155; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>SDD Factory Final Report: Todo Focus MVP</h1>
+      <div class="meta">
+        <span>Project: <code>todo-focus</code></span>
+        <span>Stage: <code>report</code></span>
+        <span>Autonomy: <code>autonomous</code></span>
+        <span>Orca Run: <code>run_fa5f8152412f</code></span>
+        <span>Generated: 2026-12-08T12:34:35Z</span>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-label">Tasks Done</div><div class="kpi-val">6 / 6</div></div>
+<div class="kpi"><div class="kpi-label">Subtasks Done</div><div class="kpi-val">8 / 8</div></div>
+<div class="kpi"><div class="kpi-label">MUST REQs Passed</div><div class="kpi-val">4 / 4</div></div>
+<div class="kpi"><div class="kpi-label">All REQs Passed</div><div class="kpi-val">5 / 5</div></div>
+<div class="kpi"><div class="kpi-label">Review Rounds</div><div class="kpi-val">4</div></div>
+<div class="kpi"><div class="kpi-label">Bugs / Gaps</div><div class="kpi-val">0 / 0</div></div>
+<div class="kpi"><div class="kpi-label">Total Duration</div><div class="kpi-val">3082.0s</div></div>
+<div class="kpi"><div class="kpi-label">Estimated Cost</div><div class="kpi-val">$0.00</div></div>
+    </section>
+
+    <h2>Pipeline Timeline (Stages 0–9)</h2>
+    <table>
+      <thead><tr><th>#</th><th>Stage</th><th>Status</th><th>Loops</th><th>Duration</th><th>Artifact</th></tr></thead>
+      <tbody><tr><td>0</td><td>Intake (<code>intake</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>11.0s</td><td><code>00-brief.md</code></td></tr>
+<tr><td>1</td><td>Spec (<code>spec</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>169.0s</td><td><code>01-spec.md</code></td></tr>
+<tr><td>2</td><td>Grill-me (<code>grill_me</code>)</td><td><span class="badge badge-pass">done</span></td><td>1</td><td>92.0s</td><td><code>02-questions.md</code></td></tr>
+<tr><td>3</td><td>Design (<code>design</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>246.0s</td><td><code>03-design.md</code></td></tr>
+<tr><td>3a</td><td>Design Review (<code>design_review</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>151.0s</td><td><code>reviews/design-r1.md</code></td></tr>
+<tr><td>4</td><td>Decompose (<code>decompose</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>23.0s</td><td><code>04-tasks.yaml</code></td></tr>
+<tr><td>5</td><td>Implement (<code>implement</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>1886.0s</td><td><code>—</code></td></tr>
+<tr><td>6</td><td>Code Review (<code>code_review</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>1.0s</td><td><code>—</code></td></tr>
+<tr><td>7</td><td>QA (<code>qa</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>221.0s</td><td><code>reports/test-report.md</code></td></tr>
+<tr><td>8</td><td>SDD Audit (<code>sdd_audit</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>281.0s</td><td><code>reports/sdd-audit.md</code></td></tr>
+<tr><td>9</td><td>Report (<code>report</code>)</td><td><span class="badge badge-pass">done</span></td><td>0</td><td>1.0s</td><td><code>reports/final-report.md</code></td></tr></tbody>
+    </table>
+
+    <h2>Cross-Vendor Review Matrix</h2>
+    <table>
+      <thead><tr><th>Task</th><th>Title</th><th>Author</th><th>Reviewer</th><th>Rounds</th><th>Verdict</th></tr></thead>
+      <tbody><tr><td><code>T-101</code></td><td>Bootstrap project, pure domain rules, and SQLite WAL repository with 2k benchmark</td><td>claude</td><td>codex</td><td>1</td><td><span class="badge badge-pass">approve</span></td></tr>
+<tr><td><code>T-102</code></td><td>Implement stdlib HTTP REST API router, OpenAPI 3.1 parity, and escaped Markdown exporter</td><td>codex</td><td>antigravity</td><td>1</td><td><span class="badge badge-pass">approve</span></td></tr>
+<tr><td><code>T-103</code></td><td>Build zero-framework responsive Vanilla ESM UI (360-1440px, localStorage 25m timer, XSS defense)</td><td>antigravity</td><td>claude</td><td>1</td><td><span class="badge badge-pass">approve</span></td></tr>
+<tr><td><code>T-104</code></td><td>Implement CLI server entrypoint, README, and live ThreadingHTTPServer E2E verification</td><td>claude</td><td>codex</td><td>1</td><td><span class="badge badge-pass">approve</span></td></tr></tbody>
+    </table>
+
+    <h2>Requirements Traceability Matrix</h2>
+    <table>
+      <thead><tr><th>REQ</th><th>Priority</th><th>Title</th><th>ACs</th><th>Tasks</th><th>Test Files</th><th>Tests</th><th>Status</th></tr></thead>
+      <tbody><tr><td><code>REQ-001</code></td><td>MUST</td><td>Управление задачами (CRUD, приоритет, теги, дедлайн, переключение статуса)</td><td><code>AC-001.1, AC-001.2, AC-001.3, AC-001.4</code></td><td><code>T-101, T-102, T-103, T-104</code></td><td><code>tests/test_api_export.py, tests/test_domain_db.py, tests/test_e2e_http.py, tests/test_ui_static.py</code></td><td>12 passed / 0 failed</td><td><span class="badge badge-pass">passed</span></td></tr>
+<tr><td><code>REQ-002</code></td><td>MUST</td><td>Фильтрация и текстовый поиск задач</td><td><code>AC-002.1, AC-002.2, AC-002.3</code></td><td><code>T-101, T-102, T-103, T-104</code></td><td><code>tests/test_api_export.py, tests/test_domain_db.py, tests/test_e2e_http.py, tests/test_ui_static.py</code></td><td>4 passed / 0 failed</td><td><span class="badge badge-pass">passed</span></td></tr>
+<tr><td><code>REQ-003</code></td><td>MUST</td><td>25-минутный фокус-таймер (Pomodoro) и учёт завершённых фокус-сессий по задаче</td><td><code>AC-003.1, AC-003.2, AC-003.3, AC-003.4</code></td><td><code>T-101, T-102, T-103, T-104</code></td><td><code>tests/test_api_export.py, tests/test_domain_db.py, tests/test_e2e_http.py, tests/test_ui_static.py</code></td><td>5 passed / 0 failed</td><td><span class="badge badge-pass">passed</span></td></tr>
+<tr><td><code>REQ-004</code></td><td>MUST</td><td>Экспорт выполненных задач в Markdown-сводку для отчёта клиенту</td><td><code>AC-004.1, AC-004.2, AC-004.3</code></td><td><code>T-101, T-102, T-103, T-104</code></td><td><code>tests/test_api_export.py, tests/test_domain_db.py, tests/test_e2e_http.py, tests/test_ui_static.py</code></td><td>6 passed / 0 failed</td><td><span class="badge badge-pass">passed</span></td></tr>
+<tr><td><code>REQ-005</code></td><td>SHOULD</td><td>Лёгкий адаптивный веб-интерфейс без тяжёлых фреймворков и с безопасным экранированием XSS</td><td><code>AC-005.1, AC-005.2, AC-005.3</code></td><td><code>T-102, T-103, T-104</code></td><td><code>tests/test_api_export.py, tests/test_e2e_http.py, tests/test_ui_static.py</code></td><td>13 passed / 0 failed</td><td><span class="badge badge-pass">passed</span></td></tr></tbody>
+    </table>
+
+    <h2>Vendor Activity</h2>
+    <table>
+      <thead><tr><th>Vendor</th><th>Cards</th><th>Events</th><th>Total</th></tr></thead>
+      <tbody><tr><td><strong>claude</strong></td><td>3</td><td>13</td><td>16</td></tr>
+<tr><td><strong>codex</strong></td><td>3</td><td>10</td><td>13</td></tr>
+<tr><td><strong>antigravity</strong></td><td>2</td><td>7</td><td>9</td></tr></tbody>
+    </table>
+  </div>
+</body>
+</html>

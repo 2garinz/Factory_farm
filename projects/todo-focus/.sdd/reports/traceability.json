@@ -1,0 +1,792 @@
+{
+  "project": "todo-focus",
+  "generated_at": "2026-12-08T12:34:27Z",
+  "has_test_reports": true,
+  "strict": true,
+  "summary": {
+    "total_reqs": 5,
+    "must_reqs_total": 4,
+    "must_reqs_passed": 4,
+    "all_reqs_passed": 5,
+    "passed": 5,
+    "failed": 0,
+    "linked": 0,
+    "missing": 0
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Управление задачами (CRUD, приоритет, теги, дедлайн, переключение статуса)",
+      "priority": "MUST",
+      "description": "Система предоставляет веб-интерфейс и REST API (`/api/tasks`, `/api/tasks/{id}`) для создания, чтения, редактирования, переключения статуса и удаления задач с сохранением в SQLite. Задача содержит обязательный непустой `title` (после `trim` длиной `1..200` символов), `priority` из фиксированного перечисления `high` | `medium` | `low` (по умолчанию `medium`), список строковых `tags` (по умолчанию `[]`), опциональный `deadline` (`null` или календарная дата), статус `status` (`active` | `done`), счётчик `focus_sessions` (по умолчанию `0`) и UTC-метки `created_at`, `updated_at`, `completed_at`. Контракт и нормализация полей: - **Теги (`tags`):** REST API (`POST`/`PATCH /api/tasks`) принимает `tags` строго как JSON-массив строк (`list[str]`); передача иного типа (включая CSV-строку) или не-строкового элемента отклоняется с HTTP `400`. Поле ввода тегов в UI разбивает введённую строку по запятой `,` перед отправкой JSON-массива. Сервер нормализует каждый элемент (`trim`, схлопывание повторяющихся пробелов, запрет управляющих символов `\\r`, `\\n`, `\\t`, `\\0` с HTTP `400`, отбрасывание пустых элементов, приведение к нижнему регистру `casefold`/`lower` и дедупликация с сохранением порядка первого вхождения), ограничивает задачу максимум `20` уникальными тегами (`> 20` -> HTTP `400`) и длиной каждого тега `1..50` символов (`> 50` -> HTTP `400`), разрешая печатные спецсимволы (включая `<`, `>`, `=`, `'`, `\"`) для совместимости с `AC-005.2`. - **Дедлайн (`deadline`):** Валидация требует одновременного выполнения двух условий: точного соответствия regex `^\\d{4}-\\d{2}-\\d{2}$` и реальной григорианской календарной даты (`\"2026-02-30\"`, `\"2026-02-29\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"08.12.2026\"` -> HTTP `400`). Дедлайны в прошлом (`deadline < текущей даты UTC`) при `POST`/`PATCH` разрешены; в UI пустое поле даты отправляется как `deadline: null` (и `<input type=\"date\">` не задаёт `min=today`), тогда как в REST API пустая строка `\"\"` отклоняется с HTTP `400`. - **Статус, `completed_at` и read-only поля:** `POST /api/tasks` создаёт задачи исключительно со статусом `active` (явная передача `status != \"active\"` отклоняется с HTTP `400`). Серверные поля (`id`, `focus_sessions`, `created_at`, `updated_at`, `completed_at`) при передаче в `POST`/`PATCH` игнорируются как read-only. При переходе `active -> done` в `PATCH /api/tasks/{id}` сервер устанавливает `completed_at` в текущий timestamp UTC; при любых `PATCH` над уже завершённой задачей (`status == 'done'`) без перевода в `active` (включая повторный `status: \"done\"` или правку `title`/`tags`/`priority`/`deadline`) исходный `completed_at` сохраняется без перезаписи; при возврате `done -> active` сервер сбрасывает `completed_at` в `null`, но оставляет счётчик `tasks.focus_sessions` и записи истории `focus_sessions` полностью сохранёнными. - **Ошибки и удаление:** Некорректные поля (`title`, `priority`, `tags`, `deadline`, `status`) отклоняются с HTTP `400`; обращение к несуществующему `id` возвращает HTTP `404`; валидный `DELETE /api/tasks/{id}` удаляет задачу (и связанные записи `focus_sessions` через `ON DELETE CASCADE`) и возвращает HTTP `204`.",
+      "acs": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-001.3",
+        "AC-001.4"
+      ],
+      "ac_details": [
+        {
+          "id": "AC-001.1",
+          "text": "Given пользователь отправляет `POST /api/tasks` (с `tags` как JSON `list[str]` без `status` или со `status: \"active\"`) либо заполняет форму создания задачи в UI (вводя теги через `,` и пустую, прошлую или будущую дату) When переданы валидные `title` (`1..200` символов), `priority`, `tags` и `deadline` (`null` для пустого поля UI или `^\\d{4}-\\d{2}-\\d{2}$`) Then сервер игнорирует переданные read-only поля (`id`, `focus_sessions`, `created_at`, `updated_at`, `completed_at`), сохраняет задачу в SQLite со статусом `active`, `focus_sessions = 0` и `completed_at = null`, возвращает HTTP `201` с JSON задачи, а задача отображается в списке и сохраняется после перезагрузки страницы (`F5`)."
+        },
+        {
+          "id": "AC-001.2",
+          "text": "Given в SQLite существует задача со статусом `active` и значением `focus_sessions > 0` (с записями истории `focus_sessions`) When пользователь переводит её в `done` через UI или `PATCH /api/tasks/{id}`, далее редактирует `title`/`tags` в статусе `done` (либо повторно отправляет `status: \"done\"`), а затем переводит обратно в `active` Then при первом переходе `active -> done` сервер устанавливает UTC `completed_at`, при последующих `PATCH` без возврата в `active` сохраняет исходный `completed_at` без перезаписи, а при возврате `done -> active` сбрасывает `completed_at` в `null`, оставляя `focus_sessions` и историю сессий нетронутыми (`HTTP 200`)."
+        },
+        {
+          "id": "AC-001.3",
+          "text": "Given переданы пустой `title`, `title > 200` символов, `priority` вне `high`/`medium`/`low`, `status != \"active\"` в `POST /api/tasks`, невалидный `deadline` (`\"\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"2026-02-30\"`, `\"2026-02-29\"`, `\"08.12.2026\"`) либо вызывается `PATCH`/`DELETE` для отсутствующего `id` When выполняется запрос к `/api/tasks` Then сервер отклоняет невалидный ввод с HTTP `400`, возвращает HTTP `404` для неизвестного `id`, а при валидном `DELETE /api/tasks/{id}` удаляет задачу из SQLite и возвращает HTTP `204`."
+        },
+        {
+          "id": "AC-001.4",
+          "text": "Given вызывается `POST` или `PATCH /api/tasks` с полем `tags` When передана CSV-строка или не-строковый элемент (`[123]`), управляющий символ (`\\r`, `\\n`, `\\t`, `\\0`), более `20` уникальных тегов или тег длиннее `50` символов — либо передан массив `[\"  Work   Team \", \"work team\", \"<img src=x onerror='window.__xss=2'>\"]` Then невалидный тип, управляющие символы и превышение лимитов (`> 20` тегов или `> 50` символов) отклоняются с HTTP `400`, а валидные теги нормализуются (`trim`, схлопывание пробелов, `casefold`, дедупликация с сохранением порядка и сохранением печатных спецсимволов `< > = ' \"`) в `[\"work team\", \"<img src=x onerror='window.__xss=2'>\"]`."
+        }
+      ],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "commits": [
+        "c2b4aa6 feat(REQ-001): add CLI server entrypoint, README, and live HTTP E2E suite",
+        "17ad6b0 Merge task/todo-focus-T-103 into main (REQ-001)",
+        "2d13b7a feat(REQ-001): build zero-framework responsive Vanilla ESM UI with localStorage Pomodoro timer",
+        "e64db32 feat(REQ-001): implement stdlib HTTP REST API, OpenAPI parity, and Markdown exporter",
+        "b597361 feat(REQ-001): implement domain rules and SQLite WAL repository with 2k benchmark"
+      ],
+      "tests_passed": 12,
+      "tests_failed": 0,
+      "test_cases": [
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_002_openapi_route_method_parity_and_stdlib_only",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_1_AC_001_2_AC_001_3_AC_001_4_task_crud_lifecycle_and_validation",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_002_protocol_errors_405_malformed_json_and_static",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_1_create_task_defaults_and_readonly_ignored",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_2_status_lifecycle_preserves_completed_at_and_focus_sessions",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_3_validation_errors_404_and_cascade_delete",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_4_tags_contract_normalization_and_limits",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_AC_001_1_AC_001_2_AC_001_3_AC_001_4_task_crud_lifecycle_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_001_NFR_002_cli_main_and_subprocess",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_002_REQ_004_client_api_contracts",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_node_esm_syntax_and_pure_helpers",
+          "status": "passed",
+          "source": "junit.xml"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "REQ-002",
+      "title": "Фильтрация и текстовый поиск задач",
+      "priority": "MUST",
+      "description": "Система поддерживает фильтрацию списка задач через REST API (`GET /api/tasks`) и панель фильтров UI по параметрам: `status` (`all`, `active`, `done`, `overdue`), `tag` и поисковый текст `q`, комбинируемым по логическому `AND`. Задача считается просроченной (`overdue`) строго тогда, когда одновременно выполняются три условия: `status == 'active'`, `deadline IS NOT NULL` и `deadline < текущей календарной даты UTC` (задачи со статусом `done`, с `deadline = null` и с дедлайном, равным текущей дате UTC, не относятся к `overdue`, тогда как задачи, созданные/обновлённые с прошлым дедлайном по `REQ-001`, сразу попадают в `overdue`). Фильтр `tag` отбирает задачи по **точному** регистронезависимому (`casefold`) совпадению целого элемента массива `tags` (после `trim`/схлопывания пробелов, так что `?tag=work` **не** находит задачу с тегом `homework`), в отличие от параметра `q`, который выполняет регистронезависимый (`casefold`) поиск подстроки в `title` и элементах `tags` (для кириллицы и латиницы). Пустые и пробельные значения `tag` и `q` игнорируются. Результаты сортируются детерминированно: `status ASC` (`active` перед `done`), порядок приоритета (`high`, `medium`, `low`), `deadline ASC NULLS LAST`, `created_at DESC`, `id DESC`. Недопустимое значение `status` отклоняется со статусом HTTP `400`.",
+      "acs": [
+        "AC-002.1",
+        "AC-002.2",
+        "AC-002.3"
+      ],
+      "ac_details": [
+        {
+          "id": "AC-002.1",
+          "text": "Given в базе есть задачи `active`, `done`, задача `active` с `deadline` меньше текущей даты UTC (включая созданную с прошлым дедлайном) и задача `active` с `deadline` равным текущей дате UTC When вызывается `GET /api/tasks?status=active|done|overdue` или выбирается соответствующий фильтр в UI Then `status=active` возвращает только активные задачи, `status=done` — только выполненные, а `status=overdue` — исключительно активные задачи с `deadline < текущей даты UTC` (без `done`, `null` и сегодняшней даты)."
+        },
+        {
+          "id": "AC-002.2",
+          "text": "Given у задач заданы разные `tags` (например, `\"work\"` и `\"homework\"`, латиница и кириллица) и `title` в разном регистре When передаются `tag=Work` и/или `q` (отдельно или совместно со `status`) в `GET /api/tasks` или полях фильтрации UI Then сервер применяет фильтры по логическому `AND`, при `?tag=Work` возвращает только задачи с точным целым тегом `\"work\"` (исключая `\"homework\"`), при `?q=` выполняет регистронезависимый (`casefold`) поиск подстроки по `title` и `tags`, игнорирует пустые/пробельные `tag`/`q` и возвращает HTTP `200` с детерминированно отсортированным списком."
+        },
+        {
+          "id": "AC-002.3",
+          "text": "Given выбранная комбинация `status`, `tag` и `q` не соответствует ни одной задаче (либо передано неизвестное значение `status`) When выполняется запрос `GET /api/tasks` или применяется фильтр в UI Then при валидных фильтрах с `0` совпадений сервер возвращает HTTP `200` и пустой массив `[]`, UI отображает пустое состояние с кнопкой сброса фильтров, а невалидный `status` отклоняется с HTTP `400`."
+        }
+      ],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "commits": [
+        "c2b4aa6 feat(REQ-001): add CLI server entrypoint, README, and live HTTP E2E suite",
+        "17ad6b0 Merge task/todo-focus-T-103 into main (REQ-001)",
+        "2d13b7a feat(REQ-001): build zero-framework responsive Vanilla ESM UI with localStorage Pomodoro timer",
+        "e64db32 feat(REQ-001): implement stdlib HTTP REST API, OpenAPI parity, and Markdown exporter",
+        "b597361 feat(REQ-001): implement domain rules and SQLite WAL repository with 2k benchmark"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "test_cases": [
+        {
+          "name": "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filtering_overdue_search_and_sort",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filtering_overdue_and_deterministic_sort",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_002_AC_002_1_AC_002_2_AC_002_3_filters_and_sort_over_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_002_REQ_004_client_api_contracts",
+          "status": "passed",
+          "source": "junit.xml"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "REQ-003",
+      "title": "25-минутный фокус-таймер (Pomodoro) и учёт завершённых фокус-сессий по задаче",
+      "priority": "MUST",
+      "description": "Для любой задачи со статусом `active` пользователь может запустить в UI фиксированный `25`-минутный (`1500 sec`) фокус-таймер с отображением обратного отсчёта `MM:SS`, управлением паузой/возобновлением и сбросом (настройка длительности в UI не поддерживается). В UI одновременно активен не более одного таймера: при старте сессии UI генерирует UUID `client_session_id` и сохраняет состояние (`task_id`, `client_session_id`, статус `running`/`paused` и оставшееся время) в `localStorage`, восстанавливая его после `F5`. Запуск таймера на другой активной задаче сбрасывает прежний отсчёт; отмена/сброс до `00:00`, перевод активной задачи таймера в `done`, её удаление или ответ сервера `404`/`409` немедленно останавливают таймер и очищают `localStorage` без инкремента счётчика (также при загрузке/`F5` UI очищает устаревший таймер, если задача удалена или `done`). По завершении сессии (`00:00`) UI отправляет `POST /api/tasks/{id}/focus-sessions` с `duration_sec = 1500` и `client_session_id`. API `POST /api/tasks/{id}/focus-sessions` при отсутствии `duration_sec` подставляет значение по умолчанию `1500` и допускает целое `1 <= duration_sec <= 7200` (нецелое число, булево значение, `<= 0` или `> 7200` отклоняются с HTTP `400`); поле `client_session_id` опционально для внешних API-клиентов (если передано — непустая строка длиной `1..128` без управляющих символов, иначе HTTP `400`). В SQLite ведётся таблица истории `focus_sessions` (`id`, `task_id` FK к `tasks(id)` с `ON DELETE CASCADE`, `duration_sec`, `completed_at` UTC, опциональный `client_session_id` с ограничением `UNIQUE`) вместе со счётчиком `tasks.focus_sessions`: внутри транзакции `BEGIN IMMEDIATE` сервер проверяет существование задачи (`404`), статус `active` (`409` для `done`) и идемпотентность по `client_session_id`: - повторный `POST` с тем же `client_session_id` для **той же** задачи возвращает HTTP `200` с актуальным состоянием без повторного инкремента `tasks.focus_sessions` и без дубля в таблице `focus_sessions`; - `POST` с `client_session_id`, уже привязанным к **другой** задаче, отклоняется с HTTP `409`; - при новом завершении сервер вставляет запись в `focus_sessions`, увеличивает `tasks.focus_sessions` на `+1` и возвращает HTTP `201`.",
+      "acs": [
+        "AC-003.1",
+        "AC-003.2",
+        "AC-003.3",
+        "AC-003.4"
+      ],
+      "ac_details": [
+        {
+          "id": "AC-003.1",
+          "text": "Given выбрана задача со статусом `active` и значением `focus_sessions = 0` When пользователь запускает фиксированный `25`-минутный (`1500 sec`) таймер в UI до `00:00` (либо вызывается `POST /api/tasks/{id}/focus-sessions` без `duration_sec` или с целым `1 <= duration_sec <= 7200`) Then сервер в транзакции `BEGIN IMMEDIATE` записывает событие в таблицу `focus_sessions` (`task_id` FK `ON DELETE CASCADE`, `duration_sec`, UTC `completed_at`, опциональный `client_session_id`), атомарно увеличивает `tasks.focus_sessions` до `1` и возвращает HTTP `201`, а новое значение отображается в карточке задачи."
+        },
+        {
+          "id": "AC-003.2",
+          "text": "Given таймер активен (`running`/`paused`) для задачи `A` и ещё не достиг `00:00` When пользователь нажимает «Пауза», «Возобновить», «Сброс», перезагружает страницу (`F5`), запускает таймер на другой активной задаче `B`, помечает задачу `A` как `done` или удаляет задачу `A` Then пауза/возобновление и перезагрузка `F5` сохраняют `task_id`, `client_session_id` и оставшееся время в `localStorage`; запуск таймера на задаче `B` сбрасывает прежний отсчёт; а сброс, перевод задачи `A` в `done`, её удаление или ответ `404`/`409` немедленно останавливают таймер и очищают `localStorage` без изменения `focus_sessions`."
+        },
+        {
+          "id": "AC-003.3",
+          "text": "Given передан несуществующий `id` задачи, задача со статусом `done` или невалидное значение `duration_sec` (не целое число, булево, `<= 0` или `> 7200`) When отправляется `POST /api/tasks/{id}/focus-sessions` Then сервер возвращает HTTP `404` для отсутствующей задачи, HTTP `409` для задачи в статусе `done` и HTTP `400` для некорректного `duration_sec`, не изменяя `tasks.focus_sessions` и таблицу `focus_sessions`."
+        },
+        {
+          "id": "AC-003.4",
+          "text": "Given запрос `POST /api/tasks/{id}/focus-sessions` уже завершён с `client_session_id = \"uuid-1\"` для задачи `A` (`HTTP 201`) When повторно отправляется запрос с тем же `client_session_id = \"uuid-1\"` для задачи `A` (двойной клик на `00:00` или две вкладки с общим `localStorage`) либо для другой задачи `B` Then для задачи `A` сервер идемпотентно возвращает HTTP `200` без повторного `+1` к `tasks.focus_sessions` и без дубликата строки, а для задачи `B` возвращает HTTP `409`."
+        }
+      ],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "commits": [
+        "c2b4aa6 feat(REQ-001): add CLI server entrypoint, README, and live HTTP E2E suite",
+        "17ad6b0 Merge task/todo-focus-T-103 into main (REQ-001)",
+        "2d13b7a feat(REQ-001): build zero-framework responsive Vanilla ESM UI with localStorage Pomodoro timer",
+        "e64db32 feat(REQ-001): implement stdlib HTTP REST API, OpenAPI parity, and Markdown exporter",
+        "b597361 feat(REQ-001): implement domain rules and SQLite WAL repository with 2k benchmark"
+      ],
+      "tests_passed": 5,
+      "tests_failed": 0,
+      "test_cases": [
+        {
+          "name": "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_api_and_idempotency",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_atomicity_and_idempotency",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_003_AC_003_4_concurrent_focus_sessions_begin_immediate",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_003_AC_003_1_AC_003_3_AC_003_4_focus_sessions_over_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_003_AC_003_1_AC_003_2_AC_005_3_pomodoro_and_error_handling_structure",
+          "status": "passed",
+          "source": "junit.xml"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "REQ-004",
+      "title": "Экспорт выполненных задач в Markdown-сводку для отчёта клиенту",
+      "priority": "MUST",
+      "description": "Система формирует сводку выполненных задач (`status == 'done'`) в формате Markdown через endpoint `GET /api/export/markdown` и панель экспорта в UI с предпросмотром, копированием в буфер обмена и скачиванием файла `.md`. Поддерживаются опциональные query-параметры: `tag` (точное регистронезависимое `casefold`-совпадение целого тега), `from` и `to` (фильтрация `from <= date_utc(completed_at) <= to`), а также `download` (принимает только отсутствие или `0` для inline-ответа либо `1` для заголовка `Content-Disposition: attachment; filename=\"todo-focus-report.md\"`; любое иное значение `download` отклоняется с HTTP `400`). Параметры `from` и `to` обязаны удовлетворять одновременно regex `^\\d{4}-\\d{2}-\\d{2}$` и реальной григорианской календарной дате, а также условию `from <= to` (некорректные значения, включая `\"2026-02-30\"`, `\"2026-02-29\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"\"` и `from > to`, отклоняются с HTTP `400`; UI при пустых полях дат не передаёт `from`/`to` в query). Формат ответа и защита `.md`: - При любой валидной выборке — как с найденными задачами `done`, так и при `0` подходящих задач (как при отсутствии `done`-задач в БД вообще, так и при `0` совпадений по фильтрам, включая `download=1`) — `GET /api/export/markdown` **всегда** возвращает статус `HTTP 200` (не `404`) с заголовком `Content-Type: text/markdown; charset=utf-8`. - Задачи в отчёте сортируются в порядке `completed_at DESC, id DESC` и выводятся **маркированным списком** (`- ...`), а не таблицей. Каждая строка содержит экранированные `title`, `priority`, экранированные `tags`, число `focus_sessions` и UTC-дату `completed_at` (`YYYY-MM-DD`). - Документ содержит заголовок `# Отчёт по выполненным задачам`, применённые фильтры (при наличии), список выполненных задач или строку-заглушку `Выполненные задачи не найдены.` (при `0` задач) и итоговую строку с количеством выполненных задач и суммой `focus_sessions` (при `0` задач — `Итого: 0 задач, 0 фокус-сессий`). - При генерации `.md`-текста символы `\\r` и `\\n` внутри `title` и `tags` заменяются пробелом, а метасимволы Markdown/HTML (`\\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `#`, `|`) экранируются обратным слешем `\\`, блокируя raw HTML и Markdown-инъекции (включая `<script>` / `<img ...>` из `AC-005.2`).",
+      "acs": [
+        "AC-004.1",
+        "AC-004.2",
+        "AC-004.3"
+      ],
+      "ac_details": [
+        {
+          "id": "AC-004.1",
+          "text": "Given в базе находятся как задачи `done` (с разными `completed_at`, `id` и `focus_sessions`), так и задачи `active` When вызывается `GET /api/export/markdown` без фильтров (или с `download=0`) либо открывается экспорт в UI Then сервер возвращает HTTP `200` с `Content-Type: text/markdown; charset=utf-8`, включая исключительно задачи `done` в виде маркированного списка (`- ...`), отсортированного по `completed_at DESC, id DESC`, с указанием `title`, `priority`, `tags`, `focus_sessions`, даты `YYYY-MM-DD` и итоговой строки количества задач и суммы фокус-сессий без попадания активных задач."
+        },
+        {
+          "id": "AC-004.2",
+          "text": "Given в базе либо отсутствуют задачи `done`, либо имеются задачи `done` с разными тегами и датами `completed_at` и передаются фильтры `tag`, `from`, `to`, дающие `>= 1` или `0` совпадений When выполняется `GET /api/export/markdown` (в том числе с `download=1`) Then при `>= 1` совпадениях включаются только задачи `done`, удовлетворяющие точному `casefold`-совпадению `tag` и диапазону UTC `from <= date_utc(completed_at) <= to`, а при `0` подходящих задач всегда возвращается HTTP `200` (не `404`) с заголовком `# Отчёт по выполненным задачам`, применёнными фильтрами (если заданы), строкой `Выполненные задачи не найдены.` и итогом `Итого: 0 задач, 0 фокус-сессий`."
+        },
+        {
+          "id": "AC-004.3",
+          "text": "Given выполнена задача со спецсимволами и переводами строк в `title`/`tags` (например, `\"<script>window.__xss=1</script>\"`, `\"<img src=x onerror='window.__xss=2'>\"`, `[link](https://x)`, `# * _ | \\`) либо переданы невалидные `from`/`to` (`\"\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"2026-02-30\"`, `from > to`) или `download` вне `0`/`1` When выполняется запрос `GET /api/export/markdown` или действие в UI экспорта Then невалидные `from`/`to`/`download` отклоняются с HTTP `400`, в валидном `.md` символы `\\r`/`\\n` заменены пробелом, а `\\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `#`, `|` экранированы `\\`, и в UI работают предпросмотр, копирование в буфер обмена и скачивание (`.md` через `download=1`)."
+        }
+      ],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/db.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/exporter.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "commits": [
+        "c2b4aa6 feat(REQ-001): add CLI server entrypoint, README, and live HTTP E2E suite",
+        "17ad6b0 Merge task/todo-focus-T-103 into main (REQ-001)",
+        "2d13b7a feat(REQ-001): build zero-framework responsive Vanilla ESM UI with localStorage Pomodoro timer",
+        "e64db32 feat(REQ-001): implement stdlib HTTP REST API, OpenAPI parity, and Markdown exporter",
+        "b597361 feat(REQ-001): implement domain rules and SQLite WAL repository with 2k benchmark"
+      ],
+      "tests_passed": 6,
+      "tests_failed": 0,
+      "test_cases": [
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_NFR_002_markdown_exporter_unit",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_http_markdown_export",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_export_queries_and_filters",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_markdown_export_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_002_REQ_004_client_api_contracts",
+          "status": "passed",
+          "source": "junit.xml"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "REQ-005",
+      "title": "Лёгкий адаптивный веб-интерфейс без тяжёлых фреймворков и с безопасным экранированием XSS",
+      "priority": "SHOULD",
+      "description": "Корневой маршрут `/` отдаёт лёгкий одностраничный интерфейс на нативном HTML, CSS и Vanilla ESM JavaScript без сторонних JS/CSS-фреймворков, сборщиков и внешних CDN-скриптов (`0` внешних сетевых запросов, размер статики `<= 100 KB`). Интерфейс корректно адаптируется к экранам шириной от `360 px` до `1440 px` без горизонтальной прокрутки (`scrollWidth <= clientWidth`), отображая форму добавления задачи (с разбором строки тегов по запятой `,` в JSON `list[str]` и полем `<input type=\"date\">` без ограничения `min=today`, отправляющим пустую дату как `deadline: null`), фильтры списка (`status`, `tag`, `q`), карточку одного активного `25`-минутного (`1500 sec`) таймера с `client_session_id` и автосбросом `localStorage` при завершении/удалении задачи или `404`/`409`, кнопки редактирования/переключения статуса/удаления, блок экспорта Markdown (пропускающий пустые `tag`/`from`/`to` в query) и баннер ошибок API (`400`/`404`/`409`). Все пользовательские данные (`title`, `tags`, текст предпросмотра Markdown) выводятся через DOM-свойство `textContent` / `createTextNode` или строгое HTML-экранирование символов `& < > \" '` без небезопасной вставки сырого HTML.",
+      "acs": [
+        "AC-005.1",
+        "AC-005.2",
+        "AC-005.3"
+      ],
+      "ac_details": [
+        {
+          "id": "AC-005.1",
+          "text": "Given пользователь открывает `/` в браузере при ширине окна `360 px` (мобильный) и `1440 px` (десктоп) When страница полностью загружается Then браузер загружает только локальную статику (`0` сторонних фреймворков и CDN, суммарно `<= 100 KB`), поле дедлайна `<input type=\"date\">` не устанавливает `min=today`, а все основные блоки (форма задачи с тегами через `,`, фильтры, таймер `25:00`, список задач, панель экспорта) размещаются без горизонтального переполнения (`scrollWidth <= clientWidth`)."
+        },
+        {
+          "id": "AC-005.2",
+          "text": "Given создана задача с текстом `\"<script>window.__xss=1</script>\"` и тегом `\"<img src=x onerror='window.__xss=2'>\"` When карточка задачи, список тегов и предпросмотр Markdown (полученный от `/api/export/markdown` с `\\`-экранированием) рендерятся в DOM Then спецсимволы `& < > \" '` экранируются или выводятся как буквальный текст через `textContent` / `createTextNode` без создания тегов `<script>`/`<img>` и при `window.__xss === undefined`."
+        },
+        {
+          "id": "AC-005.3",
+          "text": "Given пользователь отправляет невалидную форму или выполняет операцию, на которую сервер отвечает HTTP `400`, `404` или `409` When API возвращает JSON-ответ с ошибкой Then интерфейс отображает текст ошибки в статусном баннере уведомлений, при ответе `404`/`409` для активного таймера немедленно останавливает таймер и очищает `localStorage`, не теряет текущее состояние фильтров и остаётся работоспособным."
+        }
+      ],
+      "tasks": [
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [
+        "src/todo_focus/__main__.py",
+        "src/todo_focus/api.py",
+        "src/todo_focus/exporter.py",
+        "src/todo_focus/static/app.js",
+        "src/todo_focus/static/index.html"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "commits": [
+        "c2b4aa6 feat(REQ-001): add CLI server entrypoint, README, and live HTTP E2E suite",
+        "17ad6b0 Merge task/todo-focus-T-103 into main (REQ-001)",
+        "2d13b7a feat(REQ-001): build zero-framework responsive Vanilla ESM UI with localStorage Pomodoro timer",
+        "e64db32 feat(REQ-001): implement stdlib HTTP REST API, OpenAPI parity, and Markdown exporter"
+      ],
+      "tests_passed": 13,
+      "tests_failed": 0,
+      "test_cases": [
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_002_openapi_route_method_parity_and_stdlib_only",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_NFR_002_markdown_exporter_unit",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_http_markdown_export",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_002_protocol_errors_405_malformed_json_and_static",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_005_AC_005_1_NFR_001_NFR_002_static_assets_and_health",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_004_AC_004_1_AC_004_2_AC_004_3_AC_005_2_markdown_export_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_005_AC_005_3_error_envelope_and_recovery_over_http",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_NFR_001_NFR_002_cli_main_and_subprocess",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_NFR_001_NFR_002_AC_005_1_static_bundle_size_and_zero_external_urls",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_REQ_004_AC_005_1_html_structure_date_inputs_and_responsive_css",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_005_AC_005_2_safe_dom_rendering_without_unsafe_html_sinks",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_003_AC_003_1_AC_003_2_AC_005_3_pomodoro_and_error_handling_structure",
+          "status": "passed",
+          "source": "junit.xml"
+        },
+        {
+          "name": "test_REQ_001_to_REQ_005_node_esm_syntax_and_pure_helpers",
+          "status": "passed",
+          "source": "junit.xml"
+        }
+      ],
+      "status": "passed"
+    }
+  ],
+  "acs": {
+    "AC-001.1": {
+      "req_id": "REQ-001",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-001.2": {
+      "req_id": "REQ-001",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-001.3": {
+      "req_id": "REQ-001",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-001.4": {
+      "req_id": "REQ-001",
+      "tasks": [
+        "T-101",
+        "T-102"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-002.1": {
+      "req_id": "REQ-002",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-002.2": {
+      "req_id": "REQ-002",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-002.3": {
+      "req_id": "REQ-002",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-003.1": {
+      "req_id": "REQ-003",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-003.2": {
+      "req_id": "REQ-003",
+      "tasks": [
+        "T-103"
+      ],
+      "test_files": [
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 1,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-003.3": {
+      "req_id": "REQ-003",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-003.4": {
+      "req_id": "REQ-003",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-004.1": {
+      "req_id": "REQ-004",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-004.2": {
+      "req_id": "REQ-004",
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-004.3": {
+      "req_id": "REQ-004",
+      "tasks": [
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_domain_db.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-005.1": {
+      "req_id": "REQ-005",
+      "tasks": [
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-005.2": {
+      "req_id": "REQ-005",
+      "tasks": [
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0,
+      "status": "passed"
+    },
+    "AC-005.3": {
+      "req_id": "REQ-005",
+      "tasks": [
+        "T-103"
+      ],
+      "test_files": [
+        "tests/test_api_export.py",
+        "tests/test_e2e_http.py",
+        "tests/test_ui_static.py"
+      ],
+      "tests_passed": 2,
+      "tests_failed": 0,
+      "status": "passed"
+    }
+  }
+}
