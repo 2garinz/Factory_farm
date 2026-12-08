@@ -1,0 +1,182 @@
+<!doctype html>
+<!--
+  Todo Focus MVP Static UI (REQ-001..REQ-005, AC-001.1..AC-005.3, NFR-001, NFR-002)
+  Zero external frameworks, zero CDNs, responsive 360px-1440px, safe textContent DOM rendering.
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todo Focus — Задачи, Pomodoro 25:00 и Markdown-отчёт</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <span class="brand-badge" aria-hidden="true">TF</span>
+        <div class="brand-copy">
+          <h1>Todo Focus</h1>
+          <p class="subtitle">Локальный трекер задач, фокус-таймер 25:00 и экспорт отчёта</p>
+        </div>
+      </div>
+      <div id="stats-bar" class="stats-bar" aria-live="polite">
+        <span class="stat-pill">Активные: <strong id="stat-active">0</strong></span>
+        <span class="stat-pill stat-pill-danger">Просрочено: <strong id="stat-overdue">0</strong></span>
+        <span class="stat-pill stat-pill-success">Готово: <strong id="stat-done">0</strong></span>
+        <span class="stat-pill stat-pill-accent">Фокус-сессии: <strong id="stat-sessions">0</strong></span>
+      </div>
+    </header>
+
+    <!-- AC-005.3: API error notification banner (rendered safely via textContent) -->
+    <section id="error-banner" class="error-banner" role="alert" hidden>
+      <div class="error-content">
+        <strong id="error-title" class="error-title">Ошибка запроса</strong>
+        <p id="error-message" class="error-message"></p>
+        <ul id="error-fields" class="error-fields"></ul>
+      </div>
+      <button type="button" id="error-dismiss-btn" class="btn btn-ghost btn-sm" aria-label="Скрыть уведомление об ошибке">Закрыть</button>
+    </section>
+
+    <div id="status-toast" class="status-toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="workspace-grid">
+      <aside class="sidebar-col">
+        <!-- REQ-003, AC-003.1, AC-003.2: Single fixed 25-minute (1500s) Pomodoro timer (no duration input) -->
+        <section id="timer-card" class="card timer-card" aria-labelledby="timer-heading">
+          <div class="card-head">
+            <h2 id="timer-heading">Фокус-таймер 25:00</h2>
+            <span id="timer-badge" class="badge badge-muted">Ожидание</span>
+          </div>
+          <p id="timer-task-title" class="timer-task-title">Выберите активную задачу в списке, чтобы начать 25-минутную сессию.</p>
+          <div id="timer-display" class="timer-display">25:00</div>
+          <div class="timer-progress-track" aria-hidden="true">
+            <div id="timer-progress-bar" class="timer-progress-bar"></div>
+          </div>
+          <div class="timer-controls">
+            <button type="button" id="timer-pause-btn" class="btn btn-secondary" disabled>Пауза</button>
+            <button type="button" id="timer-resume-btn" class="btn btn-primary" disabled>Возобновить</button>
+            <button type="button" id="timer-reset-btn" class="btn btn-danger" disabled>Сброс</button>
+          </div>
+        </section>
+
+        <!-- REQ-001, AC-001.1, AC-001.4, AC-005.1: Task Create/Edit form; <input type="date"> has NO min= -->
+        <section id="task-form-card" class="card" aria-labelledby="task-form-heading">
+          <div class="card-head">
+            <h2 id="task-form-heading">Новая задача</h2>
+            <span id="task-edit-pill" class="badge badge-accent" hidden>Редактирование</span>
+          </div>
+          <form id="task-form" class="stack-form" novalidate>
+            <div class="field">
+              <label for="task-title">Название задачи</label>
+              <input id="task-title" name="title" type="text" autocomplete="off" placeholder="Например: Подготовить отчёт клиенту">
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="task-priority">Приоритет</label>
+                <select id="task-priority" name="priority">
+                  <option value="high">Высокий (high)</option>
+                  <option value="medium" selected>Средний (medium)</option>
+                  <option value="low">Низкий (low)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="task-deadline">Дедлайн</label>
+                <input id="task-deadline" name="deadline" type="date">
+              </div>
+            </div>
+            <div class="field">
+              <label for="task-tags">Теги (через запятую)</label>
+              <input id="task-tags" name="tags" type="text" autocomplete="off" placeholder="work, client, design">
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="task-submit-btn" class="btn btn-primary">Добавить задачу</button>
+              <button type="button" id="task-cancel-btn" class="btn btn-ghost" hidden>Отмена</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- REQ-004, AC-004.1..AC-004.3, AC-005.2: Markdown Export panel -->
+        <section id="export-card" class="card" aria-labelledby="export-heading">
+          <div class="card-head">
+            <h2 id="export-heading">Экспорт отчёта (.md)</h2>
+            <span class="badge badge-muted">Только выполненные</span>
+          </div>
+          <form id="export-form" class="stack-form" novalidate>
+            <div class="field">
+              <label for="export-tag">Тег</label>
+              <input id="export-tag" name="tag" type="text" autocomplete="off" placeholder="client">
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="export-from">С даты (UTC)</label>
+                <input id="export-from" name="from" type="date">
+              </div>
+              <div class="field">
+                <label for="export-to">По дату (UTC)</label>
+                <input id="export-to" name="to" type="date">
+              </div>
+            </div>
+            <div class="export-actions">
+              <button type="button" id="export-preview-btn" class="btn btn-secondary">Предпросмотр</button>
+              <button type="button" id="export-copy-btn" class="btn btn-secondary">Копировать</button>
+              <button type="button" id="export-download-btn" class="btn btn-primary">Скачать .md</button>
+            </div>
+          </form>
+          <div id="export-preview-wrap" class="export-preview-wrap" hidden>
+            <div class="preview-head">
+              <span>Предпросмотр Markdown</span>
+              <button type="button" id="export-hide-btn" class="btn btn-ghost btn-sm">Скрыть</button>
+            </div>
+            <pre id="export-preview" class="export-preview"></pre>
+          </div>
+        </section>
+      </aside>
+
+      <section class="content-col" aria-label="Фильтры и список задач">
+        <!-- REQ-002, AC-002.1..AC-002.3: Task filters bar -->
+        <section id="filters-card" class="card filters-card" aria-labelledby="filters-heading">
+          <div class="card-head">
+            <h2 id="filters-heading">Фильтры списка</h2>
+            <span id="tasks-total-label" class="muted-text">0 задач</span>
+          </div>
+          <form id="filters-form" class="filters-grid" novalidate>
+            <div class="field">
+              <label for="filter-status">Статус</label>
+              <select id="filter-status" name="status">
+                <option value="all" selected>Все</option>
+                <option value="active">Активные</option>
+                <option value="done">Выполненные</option>
+                <option value="overdue">Просроченные</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-tag">Тег (точно)</label>
+              <input id="filter-tag" name="tag" type="text" autocomplete="off" placeholder="work">
+            </div>
+            <div class="field">
+              <label for="filter-q">Поиск</label>
+              <input id="filter-q" name="q" type="search" autocomplete="off" placeholder="Поиск по названию или тегам">
+            </div>
+            <div class="filter-buttons">
+              <button type="submit" id="filter-apply-btn" class="btn btn-primary">Применить</button>
+              <button type="button" id="filter-reset-btn" class="btn btn-ghost">Сбросить фильтры</button>
+            </div>
+          </form>
+        </section>
+
+        <div id="tasks-loading" class="card loading-row" hidden>Загрузка задач...</div>
+
+        <!-- AC-002.3: Empty state with working Reset Filters button -->
+        <section id="tasks-empty" class="card empty-state" hidden>
+          <p id="tasks-empty-text">Задачи не найдены.</p>
+          <button type="button" id="empty-reset-filters-btn" class="btn btn-secondary">Сбросить фильтры</button>
+        </section>
+
+        <div id="tasks-list" class="tasks-list" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
