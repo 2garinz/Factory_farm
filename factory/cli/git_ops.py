@@ -73,15 +73,234 @@ def _write_temp_message_file(message: str) -> Path:
     return tmp_path
 
 
+PROJECT_GITIGNORE = """# Dependencies & build
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
+dist/
+build/
+coverage/
+*.egg-info/
+
+# Runtime / local
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+*.sqlite-*
+.factory/tmp/
+.factory/worktrees/
+.sdd/specs/
+playwright-report/
+test-results/
+orca-mock.json
+"""
+
+PROJECT_README_TEMPLATE = """# {title}
+
+Product repository produced by [Factory Farm](https://github.com/2garinz/Factory_farm) (SDD multi-agent factory).
+
+## Layout
+
+- `src/` — application code
+- `tests/` — automated tests
+- `.sdd/` — Spec-Driven Development artifacts (brief, spec, design, tasks, reviews, reports)
+
+## Commands
+
+```text
+# from the Factory Farm checkout that owns this projects/ folder
+uv run factory lint spec {slug}
+uv run factory lint tasks {slug}
+uv run factory trace {slug} --strict
+```
+"""
+
+
 def resolve_repo_root(project_dir: Path) -> Path:
-    """Resolve git repository root via `git rev-parse --show-toplevel` from project_dir."""
+    """Resolve the **product** git root — must be the project directory itself.
+
+    Each ``projects/<slug>/`` is its own repository (code + ``.sdd`` + tests).
+    A parent Factory Farm monorepo must not be used as the product git root.
+    """
     if not project_dir.exists():
         raise StateError(f"Project directory does not exist: {project_dir}")
+    project_dir = project_dir.resolve()
     proc = _probe_git(["rev-parse", "--show-toplevel"], cwd=project_dir)
     if proc.returncode != 0 or not proc.stdout.strip():
         detail = (proc.stderr or proc.stdout or "not a git repository").strip()
-        raise StateError(f"Cannot resolve git repository root from {project_dir}: {detail}")
-    return Path(proc.stdout.strip()).resolve()
+        raise StateError(
+            f"Project '{project_dir.name}' is not a git repository ({detail}). "
+            "Run `uv run factory init` or `uv run factory repo ensure`."
+        )
+    root = Path(proc.stdout.strip()).resolve()
+    if root != project_dir:
+        raise StateError(
+            f"Project '{project_dir.name}' must be its own git repo, but git root is '{root}'. "
+            "Run `uv run factory repo ensure <project>` to initialize a nested repository."
+        )
+    return root
+
+
+def _skip_github_requested() -> bool:
+    return os.environ.get("FACTORY_SKIP_GITHUB", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def ensure_project_git_repo(
+    project_dir: Path,
+    *,
+    slug: str | None = None,
+    title: str | None = None,
+    create_remote: bool = True,
+    private: bool = False,
+) -> dict[str, Any]:
+    """Ensure ``project_dir`` is a standalone git repo with scaffold + optional GitHub remote.
+
+    Layout committed on first init: ``src/``, ``tests/``, ``.sdd/``, README, ``.gitignore``.
+    """
+    project_dir = project_dir.resolve()
+    if not project_dir.is_dir():
+        raise StateError(f"Project directory does not exist: {project_dir}")
+
+    project_slug = slug or project_dir.name
+    project_title = title or project_slug.replace("-", " ").replace("_", " ").title()
+    created_git = False
+    initial_commit = False
+
+    git_dir = project_dir / ".git"
+    if not git_dir.exists():
+        _run_git(
+            ["init", "-b", "main"],
+            cwd=project_dir,
+            error_prefix="Failed to git init project repository",
+        )
+        _run_git(["config", "user.email", "factory-bot@users.noreply.github.com"], cwd=project_dir)
+        _run_git(["config", "user.name", "Factory Farm"], cwd=project_dir)
+        created_git = True
+
+    gitignore = project_dir / ".gitignore"
+    if not gitignore.is_file():
+        gitignore.write_text(PROJECT_GITIGNORE, encoding="utf-8", newline="\n")
+    readme = project_dir / "README.md"
+    if not readme.is_file():
+        readme.write_text(
+            PROJECT_README_TEMPLATE.format(title=project_title, slug=project_slug),
+            encoding="utf-8",
+            newline="\n",
+        )
+    (project_dir / "src").mkdir(parents=True, exist_ok=True)
+    (project_dir / "tests").mkdir(parents=True, exist_ok=True)
+    (project_dir / ".sdd").mkdir(parents=True, exist_ok=True)
+
+    status = _probe_git(["status", "--porcelain"], cwd=project_dir)
+    if status.returncode == 0 and status.stdout.strip():
+        _run_git(["add", "-A"], cwd=project_dir, error_prefix="Failed to stage project files")
+        msg_path = _write_temp_message_file(
+            f"chore: initialize {project_slug} product repository\n\n"
+            "Includes src/, tests/, and .sdd/ SDD workspace.\n"
+        )
+        try:
+            _run_git(
+                ["commit", "-F", str(msg_path)],
+                cwd=project_dir,
+                error_prefix="Failed to create initial project commit",
+            )
+        finally:
+            msg_path.unlink(missing_ok=True)
+        initial_commit = True
+
+    remote_url: str | None = None
+    remote_created = False
+    want_remote = create_remote and not _skip_github_requested()
+    if want_remote:
+        remote_info = publish_project_github(project_dir, private=private, repo_name=project_slug)
+        remote_url = remote_info.get("url")
+        remote_created = bool(remote_info.get("created"))
+
+    return {
+        "project_dir": project_dir.as_posix(),
+        "slug": project_slug,
+        "created_git": created_git,
+        "initial_commit": initial_commit,
+        "remote_url": remote_url,
+        "remote_created": remote_created,
+        "skipped_github": not want_remote,
+    }
+
+
+def publish_project_github(
+    project_dir: Path,
+    *,
+    private: bool = False,
+    repo_name: str | None = None,
+) -> dict[str, Any]:
+    """Create or attach a GitHub remote for the product repo via ``gh`` and push ``main``."""
+    project_dir = resolve_repo_root(project_dir)
+    name = repo_name or project_dir.name
+
+    remote = _probe_git(["remote", "get-url", "origin"], cwd=project_dir)
+    if remote.returncode == 0 and remote.stdout.strip():
+        url = remote.stdout.strip()
+        push = _probe_git(["push", "-u", "origin", "HEAD"], cwd=project_dir)
+        if push.returncode != 0:
+            detail = (push.stderr or push.stdout or "push failed").strip()
+            raise StateError(f"origin exists ({url}) but push failed: {detail}")
+        return {"url": url, "created": False, "pushed": True}
+
+    visibility = "--private" if private else "--public"
+    cmd = [
+        "gh",
+        "repo",
+        "create",
+        name,
+        visibility,
+        "--source",
+        str(project_dir),
+        "--remote",
+        "origin",
+        "--push",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(project_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError as exc:
+        raise StateError(
+            f"Failed to run `gh` ({exc}). Install GitHub CLI and run `gh auth login`."
+        ) from exc
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        raise StateError(
+            "GitHub repo create failed. Run `gh auth login`, then "
+            f"`uv run factory repo publish {name}`.\n{detail}"
+        )
+
+    url_proc = _probe_git(["remote", "get-url", "origin"], cwd=project_dir)
+    url = (url_proc.stdout or "").strip() or None
+    # gh often prints the https URL on stdout
+    if not url:
+        for line in (proc.stdout or "").splitlines():
+            line = line.strip()
+            if line.startswith("https://") or line.startswith("git@"):
+                url = line
+                break
+    return {"url": url, "created": True, "pushed": True, "gh_stdout": (proc.stdout or "").strip()}
 
 
 def _parse_worktree_porcelain(output: str) -> list[dict[str, Any]]:

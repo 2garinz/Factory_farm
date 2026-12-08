@@ -62,17 +62,17 @@ def _init_git_repo_with_project(
     *,
     nested_projects: bool = True,
 ) -> tuple[Path, Path]:
-    repo_root.mkdir(parents=True, exist_ok=True)
-    _git(["init", "-b", "main"], repo_root)
-    _git(["config", "user.email", "setup@factory-farm.ai"], repo_root)
-    _git(["config", "user.name", "Repo Setup"], repo_root)
-
+    """Create a product project that is its own git repository under projects_dir."""
     if nested_projects:
         projects_dir = repo_root / "projects"
-        proj_dir = init_project(slug, projects_dir=projects_dir)
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        proj_dir = init_project(slug, projects_dir=projects_dir, create_remote=False)
     else:
         projects_dir = repo_root.parent
-        proj_dir = init_project(repo_root.name, projects_dir=projects_dir, force=True)
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        proj_dir = init_project(
+            repo_root.name, projects_dir=projects_dir, force=True, create_remote=False
+        )
 
     (proj_dir / ".sdd" / "01-spec.md").write_text(
         """# Spec: Demo
@@ -118,15 +118,18 @@ User can log in.
     )
     plan_to_orca(proj_dir, live=False)
 
-    _git(["add", "."], repo_root)
-    _git(["commit", "-m", "chore: initial project setup"], repo_root)
+    # Commit task plan onto the product repo (init already created the first commit).
+    _git(["add", "-A"], proj_dir)
+    status = _git(["status", "--porcelain"], proj_dir)
+    if status.strip():
+        _git(["commit", "-m", "chore: add demo spec and tasks"], proj_dir)
     return proj_dir, projects_dir
 
 
 def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None:
-    repo_root = tmp_path / "factory-repo"
-    proj_dir, projects_dir = _init_git_repo_with_project(repo_root, slug="demo")
-    assert resolve_repo_root(proj_dir) == repo_root.resolve()
+    factory_checkout = tmp_path / "factory-repo"
+    proj_dir, projects_dir = _init_git_repo_with_project(factory_checkout, slug="demo")
+    assert resolve_repo_root(proj_dir) == proj_dir.resolve()
 
     # 1. Create isolated worktree
     r_create = runner.invoke(
@@ -135,7 +138,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     )
     assert r_create.exit_code == 0, r_create.stderr
 
-    expected_wt = repo_root / ".factory" / "worktrees" / "demo-T-001"
+    expected_wt = proj_dir / ".factory" / "worktrees" / "demo-T-001"
     assert expected_wt.is_dir()
 
     st = load_state(proj_dir)
@@ -158,7 +161,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     )
 
     # 3. Code-enforced owns check rejects unauthorized file inside project AND outside project
-    bad_inside = expected_wt / "projects" / "demo" / "src" / "billing" / "charge.py"
+    bad_inside = expected_wt / "src" / "billing" / "charge.py"
     bad_inside.parent.mkdir(parents=True, exist_ok=True)
     bad_inside.write_text("# unauthorized inside project\n", encoding="utf-8")
 
@@ -199,10 +202,10 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     bad_outside.unlink()
 
     # 4. Write authorized files and commit with agent attribution & git trailers
-    auth_file = expected_wt / "projects" / "demo" / "src" / "auth" / "login.py"
+    auth_file = expected_wt / "src" / "auth" / "login.py"
     auth_file.parent.mkdir(parents=True, exist_ok=True)
     auth_file.write_text('"""REQ-001 auth."""\ndef login():\n    return 200\n', encoding="utf-8")
-    test_file = expected_wt / "projects" / "demo" / "tests" / "test_auth.py"
+    test_file = expected_wt / "tests" / "test_auth.py"
     test_file.parent.mkdir(parents=True, exist_ok=True)
     test_file.write_text('"""AC-001.1."""\ndef test_login():\n    assert True\n', encoding="utf-8")
 
@@ -290,9 +293,9 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     assert r_merge.exit_code == 0, r_merge.stderr
 
     # Verify --no-ff merge commit (2 parents), Integrator attribution, trailers, and cleanup
-    parents = _git(["rev-list", "--parents", "-n", "1", "HEAD"], repo_root).split()
+    parents = _git(["rev-list", "--parents", "-n", "1", "HEAD"], proj_dir).split()
     assert len(parents) == 3  # commit + 2 parents => --no-ff
-    merge_meta = _git(["log", "-1", "--format=%an|%ae|%cn|%ce|%B"], repo_root)
+    merge_meta = _git(["log", "-1", "--format=%an|%ae|%cn|%ce|%B"], proj_dir)
     assert "Factory Integrator (coordinator)|coordinator@factory-farm.ai|" in merge_meta
     assert "Reviewer-Vendor: antigravity" in merge_meta
     assert "Author-Vendor: codex" in merge_meta
@@ -300,7 +303,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     assert "Task: T-001" in merge_meta
 
     assert not expected_wt.exists()
-    branches = _git(["branch", "--list", "task/demo-T-001"], repo_root)
+    branches = _git(["branch", "--list", "task/demo-T-001"], proj_dir)
     assert branches == ""
     assert (proj_dir / "src" / "auth" / "login.py").is_file()
 
@@ -323,8 +326,8 @@ def test_worktree_attach_existing_branch_and_no_cleanup_merge(tmp_path: Path) ->
         app, ["worktree", "create", "demo", "T-002", "--projects-dir", str(projects_dir)]
     )
     assert r1.exit_code == 0, r1.stderr
-    wt_dir = repo_root / ".factory" / "worktrees" / "demo-T-002"
-    _git(["worktree", "remove", "--force", str(wt_dir)], repo_root)
+    wt_dir = proj_dir / ".factory" / "worktrees" / "demo-T-002"
+    _git(["worktree", "remove", "--force", str(wt_dir)], proj_dir)
     assert not wt_dir.exists()
 
     # Re-creating attaches cleanly to existing un-checked-out branch
@@ -334,7 +337,7 @@ def test_worktree_attach_existing_branch_and_no_cleanup_merge(tmp_path: Path) ->
     assert r2.exit_code == 0, r2.stderr
     assert wt_dir.is_dir()
 
-    doc_file = wt_dir / "projects" / "demo" / "src" / "docs" / "guide.md"
+    doc_file = wt_dir / "src" / "docs" / "guide.md"
     doc_file.parent.mkdir(parents=True, exist_ok=True)
     doc_file.write_text("# Guide\n", encoding="utf-8")
     r_com = runner.invoke(
@@ -373,9 +376,9 @@ def test_worktree_attach_existing_branch_and_no_cleanup_merge(tmp_path: Path) ->
     )
     assert r_merge_keep.exit_code == 0, r_merge_keep.stderr
     assert wt_dir.exists()
-    assert _git(["branch", "--list", "task/demo-T-002"], repo_root) != ""
+    assert _git(["branch", "--list", "task/demo-T-002"], proj_dir) != ""
     # Cleanup explicitly afterwards so tmp_path teardown has no trouble
-    _git(["worktree", "remove", "--force", str(wt_dir)], repo_root)
+    _git(["worktree", "remove", "--force", str(wt_dir)], proj_dir)
 
 
 def _approve_for_merge(proj_dir: Path, task_id: str, reviewer: str = "antigravity") -> None:
@@ -391,8 +394,8 @@ def test_merge_rebases_when_main_advanced_and_preserves_dirty_worktree(tmp_path:
     args = ["--projects-dir", str(projects_dir)]
     creation = runner.invoke(app, ["worktree", "create", "demo", "T-001", *args])
     assert creation.exit_code == 0, creation.stderr
-    worktree = repo_root / ".factory" / "worktrees" / "demo-T-001"
-    source = worktree / "projects" / "demo" / "src" / "auth" / "login.py"
+    worktree = proj_dir / ".factory" / "worktrees" / "demo-T-001"
+    source = worktree / "src" / "auth" / "login.py"
     source.parent.mkdir(parents=True)
     source.write_text("before = 1\n", encoding="utf-8")
     commit = runner.invoke(app, ["worktree", "commit", "demo", "T-001", "--summary", "First", *args])
@@ -417,9 +420,9 @@ def test_merge_rebases_when_main_advanced_and_preserves_dirty_worktree(tmp_path:
     _write_review(proj_dir, "T-001", round_no=2, sha=reviewed_sha)
 
     # Unrelated advance on main: merge must rebase onto current main automatically.
-    _git(["commit", "--allow-empty", "-m", "chore: advance main"], repo_root)
-    main_sha = _git(["rev-parse", "main"], repo_root)
-    assert not git_ops._is_ancestor(repo_root, main_sha, reviewed_sha)
+    _git(["commit", "--allow-empty", "-m", "chore: advance main"], proj_dir)
+    main_sha = _git(["rev-parse", "main"], proj_dir)
+    assert not git_ops._is_ancestor(proj_dir, main_sha, reviewed_sha)
 
     local_file = worktree / "local-work.txt"
     local_file.write_text("keep me", encoding="utf-8")
@@ -434,7 +437,7 @@ def test_merge_rebases_when_main_advanced_and_preserves_dirty_worktree(tmp_path:
     assert result["reviewed_sha"] == reviewed_sha
     assert result["tip_sha"] != old_sha
     assert result["tip_sha"] != reviewed_sha
-    assert git_ops._is_ancestor(repo_root, main_sha, result["tip_sha"])
+    assert git_ops._is_ancestor(proj_dir, main_sha, result["tip_sha"])
     assert load_state(proj_dir)["cards"]["T-001"]["column"] == "done"
 
     # Recreate a dirty worktree scenario for cleanup preservation (already based on main).
@@ -450,8 +453,8 @@ def test_merge_preserves_dirty_worktree_on_cleanup(tmp_path: Path) -> None:
     args = ["--projects-dir", str(projects_dir)]
     creation = runner.invoke(app, ["worktree", "create", "demo", "T-001", *args])
     assert creation.exit_code == 0, creation.stderr
-    worktree = repo_root / ".factory" / "worktrees" / "demo-T-001"
-    source = worktree / "projects" / "demo" / "src" / "auth" / "login.py"
+    worktree = proj_dir / ".factory" / "worktrees" / "demo-T-001"
+    source = worktree / "src" / "auth" / "login.py"
     source.parent.mkdir(parents=True)
     source.write_text("value = 1\n", encoding="utf-8")
     commit = runner.invoke(app, ["worktree", "commit", "demo", "T-001", "--summary", "Auth", *args])
@@ -474,15 +477,15 @@ def test_merge_refuses_when_tests_fail_after_rebase(tmp_path: Path, monkeypatch:
     args = ["--projects-dir", str(projects_dir)]
     creation = runner.invoke(app, ["worktree", "create", "demo", "T-001", *args])
     assert creation.exit_code == 0, creation.stderr
-    worktree = repo_root / ".factory" / "worktrees" / "demo-T-001"
-    source = worktree / "projects" / "demo" / "src" / "auth" / "login.py"
+    worktree = proj_dir / ".factory" / "worktrees" / "demo-T-001"
+    source = worktree / "src" / "auth" / "login.py"
     source.parent.mkdir(parents=True)
     source.write_text("value = 1\n", encoding="utf-8")
     commit = runner.invoke(app, ["worktree", "commit", "demo", "T-001", "--summary", "Auth", *args])
     assert commit.exit_code == 0, commit.stderr
     _approve_for_merge(proj_dir, "T-001")
 
-    _git(["commit", "--allow-empty", "-m", "chore: advance main"], repo_root)
+    _git(["commit", "--allow-empty", "-m", "chore: advance main"], proj_dir)
 
     calls: list[Path] = []
 
@@ -499,11 +502,11 @@ def test_merge_refuses_when_tests_fail_after_rebase(tmp_path: Path, monkeypatch:
         merge_task(proj_dir, "T-001")
     assert calls, "expected pre-merge tests to run after rebase"
     # Branch tip should already be rebased onto main, but main must stay unmerged.
-    tip = _git(["rev-parse", f"task/demo-T-001"], repo_root)
-    main_sha = _git(["rev-parse", "main"], repo_root)
-    assert git_ops._is_ancestor(repo_root, main_sha, tip)
-    assert _git(["rev-parse", "main"], repo_root) == main_sha
-    parents = _git(["rev-list", "--parents", "-n", "1", "main"], repo_root).split()
+    tip = _git(["rev-parse", f"task/demo-T-001"], proj_dir)
+    main_sha = _git(["rev-parse", "main"], proj_dir)
+    assert git_ops._is_ancestor(proj_dir, main_sha, tip)
+    assert _git(["rev-parse", "main"], proj_dir) == main_sha
+    parents = _git(["rev-list", "--parents", "-n", "1", "main"], proj_dir).split()
     assert len(parents) == 2  # still a regular commit, not a merge
 
 
@@ -513,9 +516,9 @@ def test_merge_rebase_conflict_aborts_cleanly(tmp_path: Path) -> None:
     args = ["--projects-dir", str(projects_dir)]
     creation = runner.invoke(app, ["worktree", "create", "demo", "T-001", *args])
     assert creation.exit_code == 0, creation.stderr
-    worktree = repo_root / ".factory" / "worktrees" / "demo-T-001"
+    worktree = proj_dir / ".factory" / "worktrees" / "demo-T-001"
 
-    conflict_rel = Path("projects") / "demo" / "src" / "auth" / "login.py"
+    conflict_rel = Path("src") / "auth" / "login.py"
     wt_file = worktree / conflict_rel
     wt_file.parent.mkdir(parents=True)
     wt_file.write_text("branch_version = 1\n", encoding="utf-8")
@@ -523,22 +526,22 @@ def test_merge_rebase_conflict_aborts_cleanly(tmp_path: Path) -> None:
     assert commit.exit_code == 0, commit.stderr
     _approve_for_merge(proj_dir, "T-001")
 
-    main_file = repo_root / conflict_rel
+    main_file = proj_dir / conflict_rel
     main_file.parent.mkdir(parents=True, exist_ok=True)
     main_file.write_text("main_version = 2\n", encoding="utf-8")
-    _git(["add", str(conflict_rel.as_posix())], repo_root)
-    _git(["commit", "-m", "chore: conflicting main edit"], repo_root)
+    _git(["add", str(conflict_rel.as_posix())], proj_dir)
+    _git(["commit", "-m", "chore: conflicting main edit"], proj_dir)
 
     with pytest.raises(StateError, match="hit conflicts and was aborted"):
         merge_task(proj_dir, "T-001")
 
     assert not git_ops._rebase_in_progress(worktree)
-    assert not git_ops._rebase_in_progress(repo_root)
+    assert not git_ops._rebase_in_progress(proj_dir)
     status = _git(["status", "--porcelain"], worktree)
     assert status == ""
     # Main must remain unmerged with the task branch.
-    merge_base = _git(["merge-base", "main", "task/demo-T-001"], repo_root)
-    tip = _git(["rev-parse", "task/demo-T-001"], repo_root)
+    merge_base = _git(["merge-base", "main", "task/demo-T-001"], proj_dir)
+    tip = _git(["rev-parse", "task/demo-T-001"], proj_dir)
     assert merge_base != tip
     assert load_state(proj_dir)["cards"]["T-001"]["column"] != "done"
 
@@ -549,7 +552,7 @@ def test_developer_dispatch_creates_factory_worktree_and_matching_orca_name(
     """Dispatch developer with new-child creates .factory worktree and aligned Orca --name."""
     repo_root = tmp_path / "dispatch-wt"
     proj_dir, _projects_dir = _init_git_repo_with_project(repo_root, slug="demo")
-    expected_wt = repo_root / ".factory" / "worktrees" / "demo-T-001"
+    expected_wt = proj_dir / ".factory" / "worktrees" / "demo-T-001"
     assert not expected_wt.exists()
 
     result = dispatch_task(proj_dir, "T-001", agent="codex")
@@ -572,9 +575,13 @@ def test_developer_dispatch_creates_factory_worktree_and_matching_orca_name(
 
 def test_worktree_direct_project_repo_root_and_errors(tmp_path: Path) -> None:
     non_git = tmp_path / "plain-dir"
-    init_project("plain", projects_dir=non_git)
+    plain = init_project("plain", projects_dir=non_git, create_remote=False)
+    assert resolve_repo_root(plain) == plain.resolve()
+
+    missing = tmp_path / "missing-proj"
+    missing.mkdir()
     with pytest.raises(StateError):
-        resolve_repo_root(non_git / "plain")
+        resolve_repo_root(missing)
 
     # Project whose own directory IS the git repo root (rel_proj == ".")
     proj_root = tmp_path / "direct-proj"

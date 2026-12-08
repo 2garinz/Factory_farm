@@ -295,8 +295,10 @@ def init_project(
     title: str | None = None,
     autonomy: str | None = None,
     force: bool = False,
+    create_remote: bool = True,
+    private: bool = False,
 ) -> Path:
-    """Initialize a new SDD project directory structure, state.json, and events.jsonl."""
+    """Initialize a product folder as its own git repo: src/, tests/, .sdd/, optional GitHub remote."""
     clean_slug = project.strip()
     if not clean_slug:
         raise StateError("Project slug cannot be empty.")
@@ -340,6 +342,27 @@ def init_project(
         stage="intake",
         role="coordinator",
         artifact="00-brief.md",
+    )
+
+    # Lazy import: git_ops depends on state helpers.
+    from factory.cli.git_ops import ensure_project_git_repo
+
+    repo_info = ensure_project_git_repo(
+        project_dir,
+        slug=clean_slug,
+        title=resolved_title,
+        create_remote=create_remote,
+        private=private,
+    )
+    append_event(
+        project_dir,
+        action="project_repo_ready",
+        message=(
+            f"Product git repo ready (created_git={repo_info.get('created_git')}, "
+            f"remote={repo_info.get('remote_url') or 'local-only'})"
+        ),
+        stage="intake",
+        role="coordinator",
     )
     return project_dir
 

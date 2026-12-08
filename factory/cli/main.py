@@ -16,8 +16,10 @@ from factory.cli.board_sync import export_board_snapshot, sync_board, watch_boar
 from factory.cli.git_ops import (
     commit_task_worktree,
     create_task_worktree,
+    ensure_project_git_repo,
     list_worktrees,
     merge_task,
+    publish_project_github,
 )
 from factory.cli.linters import lint_spec, lint_tasks
 from factory.cli.models import FactoryError
@@ -123,9 +125,17 @@ def init(
         None, "--autonomy", help="Autonomy mode: gated or autonomous."
     ),
     force: bool = typer.Option(False, "--force", help="Reinitialize an existing project."),
+    no_remote: bool = typer.Option(
+        False,
+        "--no-remote",
+        help="Skip GitHub repo create/push (local git only). Also honored via FACTORY_SKIP_GITHUB=1.",
+    ),
+    private: bool = typer.Option(
+        False, "--private", help="Create the GitHub repository as private (default: public)."
+    ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
-    """Initialize a new SDD project directory under --projects-dir."""
+    """Create a product folder as its own git repo (src/, tests/, .sdd/) and publish to GitHub."""
     try:
         base_dir = resolve_projects_dir(_ctx_projects_dir(ctx, projects_dir))
         proj_path = init_project(
@@ -134,8 +144,56 @@ def init(
             title=title,
             autonomy=autonomy,
             force=force,
+            create_remote=not no_remote,
+            private=private,
         )
         typer.echo(f"Initialized project '{project}' at {proj_path}")
+        git_dir = proj_path / ".git"
+        if git_dir.exists():
+            typer.echo(f"Product git repository: {proj_path}")
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+repo_app = typer.Typer(help="Product git repository helpers", no_args_is_help=True)
+app.add_typer(repo_app, name="repo")
+
+
+@repo_app.command("ensure")
+def repo_ensure(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    no_remote: bool = typer.Option(False, "--no-remote", help="Local git only; skip GitHub."),
+    private: bool = typer.Option(False, "--private", help="Create GitHub repo as private."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Ensure projects/<slug> is its own git repo (migrate legacy nested folders)."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        info = ensure_project_git_repo(
+            proj_dir,
+            create_remote=not no_remote,
+            private=private,
+        )
+        typer.echo(json.dumps(info, ensure_ascii=False, indent=2))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@repo_app.command("publish")
+def repo_publish(
+    ctx: typer.Context,
+    project: str = typer.Argument(..., help="Project slug or path."),
+    private: bool = typer.Option(False, "--private", help="Create GitHub repo as private."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Create/push the GitHub remote for an existing product repository."""
+    try:
+        proj_dir = _resolve_proj(ctx, project, projects_dir)
+        info = publish_project_github(proj_dir, private=private)
+        typer.echo(json.dumps(info, ensure_ascii=False, indent=2))
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc

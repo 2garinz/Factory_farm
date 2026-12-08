@@ -154,8 +154,9 @@ def test_init_creates_structure_and_initial_state(tmp_path: Path) -> None:
     assert state["gates"]["G3"]["mode"] == "human"
 
     events = read_events(proj_dir)
-    assert len(events) == 1
     assert events[0]["action"] == "project_initialized"
+    assert any(e["action"] == "project_repo_ready" for e in events)
+    assert (proj_dir / ".git").exists()
 
 
 def test_init_reads_pipeline_yaml_default_and_autonomous_modes(tmp_path: Path) -> None:
@@ -808,75 +809,13 @@ def test_auto_card_column_progression(tmp_path: Path) -> None:
 
 
 def test_gate_g3_release_git_tagging(tmp_path: Path) -> None:
-    # 1. Non-git directory fails cleanly when --tag is supplied
-    non_git_dir = tmp_path / "no-git-projects"
-    no_git = init_project("no-git", projects_dir=non_git_dir)
+    # G3 --tag writes the annotated tag into the product repository (projects/<slug>).
+    projects_dir = tmp_path / "projects"
+    proj_dir = init_project("rel-proj", projects_dir=projects_dir, create_remote=False)
     with pytest.raises(StateError, match="only active during report"):
-        update_gate(no_git, "G3", approve=True, tag="v0.1.0")
-    _advance_until(no_git, "report")
-    _finish_stage(no_git, "report")
-    r_fail = runner.invoke(
-        app,
-        [
-            "gate",
-            "no-git",
-            "G3",
-            "--approve",
-            "--tag",
-            "v0.1.0",
-            "--projects-dir",
-            str(non_git_dir),
-        ],
-    )
-    assert r_fail.exit_code != 0
-
-    # 2. Real git repo tags release cleanly and prevents duplicate without --force-tag
-    repo_dir = tmp_path / "git-repo"
-    repo_dir.mkdir(parents=True)
-    subprocess.run(
-        ["git", "init", "-b", "main"],
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.email", "ci@factory-farm.ai"],
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.name", "Factory CI"],
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
-    projects_dir = repo_dir / "projects"
-    proj_dir = init_project("rel-proj", projects_dir=projects_dir)
+        update_gate(proj_dir, "G3", approve=True, tag="v0.1.0")
     _advance_until(proj_dir, "report")
     _finish_stage(proj_dir, "report")
-    subprocess.run(
-        ["git", "add", "."],
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
-    subprocess.run(
-        ["git", "commit", "-m", "chore: init rel-proj"],
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
 
     r_ok = runner.invoke(
         app,
@@ -903,7 +842,7 @@ def test_gate_g3_release_git_tagging(tmp_path: Path) -> None:
 
     tag_list = subprocess.run(
         ["git", "tag", "-l"],
-        cwd=str(repo_dir),
+        cwd=str(proj_dir),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -913,7 +852,7 @@ def test_gate_g3_release_git_tagging(tmp_path: Path) -> None:
 
     tag_obj = subprocess.run(
         ["git", "cat-file", "-p", "v0.1.0"],
-        cwd=str(repo_dir),
+        cwd=str(proj_dir),
         capture_output=True,
         text=True,
         encoding="utf-8",

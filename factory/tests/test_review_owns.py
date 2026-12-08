@@ -14,13 +14,13 @@ from test_worktree_and_merge import _git, _init_git_repo_with_project
 def test_commit_rejects_spec_changes_alongside_owned_source(tmp_path: Path, staged: bool) -> None:
     project_dir, _ = _init_git_repo_with_project(tmp_path / "repo")
     worktree = Path(git_ops.create_task_worktree(project_dir, "T-001")["worktree_path"])
-    spec = worktree / "projects/demo/.sdd/01-spec.md"
+    spec = worktree / ".sdd/01-spec.md"
     spec.write_text("# Unplanned spec edit", encoding="utf-8")
-    source = worktree / "projects/demo/src/auth/login.py"
+    source = worktree / "src/auth/login.py"
     source.parent.mkdir(parents=True)
     source.write_text("# Allowed source edit", encoding="utf-8")
     if staged:
-        _git(["add", "projects/demo/.sdd/01-spec.md"], worktree)
+        _git(["add", ".sdd/01-spec.md"], worktree)
     original_head = _git(["rev-parse", "HEAD"], worktree)
     original_index = _git(["diff", "--cached", "--name-only"], worktree)
 
@@ -36,13 +36,13 @@ def test_commit_rejects_spec_changes_alongside_owned_source(tmp_path: Path, stag
 def test_commit_checks_both_sides_of_staged_rename(tmp_path: Path, owned_source: bool) -> None:
     repo = tmp_path / "repo"
     project_dir, _ = _init_git_repo_with_project(repo)
-    owned_path = "projects/demo/src/auth/recipe.py"
-    other_path = "projects/demo/src/billing/recipe.py"
+    owned_path = "src/auth/recipe.py"
+    other_path = "src/billing/recipe.py"
     source_path, target_path = (owned_path, other_path) if owned_source else (other_path, owned_path)
-    (repo / source_path).parent.mkdir(parents=True)
-    (repo / source_path).write_text("# existing source", encoding="utf-8")
-    _git(["add", source_path], repo)
-    _git(["commit", "-m", "Add existing source"], repo)
+    (project_dir / source_path).parent.mkdir(parents=True)
+    (project_dir / source_path).write_text("# existing source", encoding="utf-8")
+    _git(["add", source_path], project_dir)
+    _git(["commit", "-m", "Add existing source"], project_dir)
     worktree = Path(git_ops.create_task_worktree(project_dir, "T-001")["worktree_path"])
     (worktree / target_path).parent.mkdir(parents=True)
     _git(["mv", source_path, target_path], worktree)
@@ -54,7 +54,7 @@ def test_commit_checks_both_sides_of_staged_rename(tmp_path: Path, owned_source:
 def test_commit_checks_index_after_staging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project_dir, _ = _init_git_repo_with_project(tmp_path / "repo")
     worktree = Path(git_ops.create_task_worktree(project_dir, "T-001")["worktree_path"])
-    source = worktree / "projects/demo/src/auth/login.py"
+    source = worktree / "src/auth/login.py"
     source.parent.mkdir(parents=True)
     source.write_text("# Allowed source edit", encoding="utf-8")
     original_run_git = git_ops._run_git
@@ -62,9 +62,9 @@ def test_commit_checks_index_after_staging(tmp_path: Path, monkeypatch: pytest.M
     def stage_extra_change(args: list[str], **kwargs) -> str:
         result = original_run_git(args, **kwargs)
         if args[:2] == ["--literal-pathspecs", "add"]:
-            spec = worktree / "projects/demo/.sdd/01-spec.md"
+            spec = worktree / ".sdd/01-spec.md"
             spec.write_text("# Staged during the commit operation", encoding="utf-8")
-            _git(["add", "projects/demo/.sdd/01-spec.md"], worktree)
+            _git(["add", ".sdd/01-spec.md"], worktree)
         return result
 
     monkeypatch.setattr(git_ops, "_run_git", stage_extra_change)
@@ -76,9 +76,9 @@ def test_commit_checks_index_after_staging(tmp_path: Path, monkeypatch: pytest.M
 def test_commit_reports_exact_git_paths_including_dotfiles_and_deletions(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     project_dir, _ = _init_git_repo_with_project(repo, nested_projects=False)
-    (repo / ".dockerignore").write_text("dist/", encoding="utf-8")
-    _git(["add", ".dockerignore"], repo)
-    _git(["commit", "-m", "Add ignore file"], repo)
+    (project_dir / ".dockerignore").write_text("dist/", encoding="utf-8")
+    _git(["add", ".dockerignore"], project_dir)
+    _git(["commit", "-m", "Add ignore file"], project_dir)
     state = load_state(project_dir)
     state["cards"]["T-001"]["owns"] = [".dockerignore", "src/auth/**"]
     save_state(project_dir, state)

@@ -25,22 +25,17 @@ Factory_farm/
 │   ├── cli/                       # factory CLI (Python + Typer)
 │   ├── board/                     # канбан UI + sync-сервер
 │   └── tests/                     # тесты самой фабрики (lint, trace, state machine)
-└── projects/
-    └── coffee-memory/
-        ├── .sdd/
-        │   ├── 00-brief.md
-        │   ├── 01-spec.md
-        │   ├── 02-questions.md
-        │   ├── ui/                    # M11: r<N>/ галерея + decisions/
-        │   ├── 03-design.md
-        │   ├── 04-tasks.yaml
-        │   ├── reviews/
-        │   ├── reports/{test-report,sdd-audit,final-report}.md
-        │   ├── state.json
-        │   └── events.jsonl
-        ├── src/
-        └── tests/
+└── projects/                      # gitignored в фабрике; каждая папка = отдельный git-репо
+    └── coffee-memory/             # `factory init` → git init + gh repo create/push
+        ├── .git/
+        ├── README.md
+        ├── .gitignore
+        ├── .sdd/                  # brief, spec, design, tasks, reviews, reports
+        ├── src/                   # код продукта
+        └── tests/                 # автотесты продукта
 ```
+
+Каждый продукт — **отдельный GitHub-репозиторий** (код + `.sdd` + тесты). Фабрика оркестрирует снаружи; `uv run factory init <slug>` создаёт локальную папку и сразу публикует репо (`--no-remote` / `FACTORY_SKIP_GITHUB=1` для локальных прогонов; `factory repo ensure|publish` для миграции).
 
 После G1 при изменениях UI Coordinator запускает [UI Designer](11-ui-approval.md). Артефакты ревизии — `.sdd/ui/r<N>/` (`index.html`, варианты, `manifest.json` по шаблону `factory/templates/ui-manifest.json`). Решение человека — `.sdd/ui/decisions/<gate-id>.json` и поле `ui_approval` в `state.json`.
 

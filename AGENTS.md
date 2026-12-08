@@ -41,11 +41,12 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
    - Pass multiline task/worker specs via `--spec-file <path>`.
    - Pass multiline messages/reviews via `--body-file <path>`.
 3. **Never poll in loops.** After starting workers, sending mail, creating a gate, or calling `ask`, **end your turn**. Orca automatically wakes the Coordinator or Worker when `worker_done`, `ask`, `reply`, or gate resolution arrives.
-4. **Parallel worktree isolation:**
-   - Start each parallel implementation worker in an isolated git worktree with `--worktree new-child --name task-<id>` (branch `task/<id>`).
+4. **Product repos + parallel worktree isolation:**
+   - Each `projects/<slug>/` is its **own git repository** (application `src/`, automated `tests/`, and `.sdd/`), created by `uv run factory init <slug>` and published to GitHub (`gh repo create`) unless `--no-remote` / `FACTORY_SKIP_GITHUB=1`.
+   - Start each parallel implementation worker in an isolated worktree of that product repo: `--worktree new-child --name <slug>-<id>` (branch `task/<slug>-<id>`).
    - Respect `max_parallel_workers: 4` from `factory/pipeline.yaml`.
 5. **Strict `owns` glob enforcement:**
-   - Each task defines `owns` globs in `04-tasks.yaml` (provided as `OWN FILES` in `worker-spec.md`).
+   - Each task defines `owns` globs in `04-tasks.yaml` (provided as `OWN FILES` in `worker-spec.md`), relative to the product repo root.
    - Workers MUST ONLY create or modify files matching their assigned `owns` globs.
    - If a task requires editing a file outside its `owns` globs, stop and ask the Coordinator via `orca orchestration ask --environment local --json`.
 6. **Worker completion signal (`worker_done`):**
@@ -75,8 +76,9 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
 4. **Node.js 24 `node:sqlite`:**
    - For Node.js components (such as `factory/board/` or lightweight TypeScript/Node services), use **Node 24's built-in `node:sqlite`** (`DatabaseSync`) rather than native C++ addons like `better-sqlite3`, avoiding `node-gyp` build issues on Windows.
 5. **Git & Security Hygiene:**
-   - `main` is protected; never commit directly to `main` during product implementation.
-   - Rebase feature branches (`task/<id>`) onto `main` and pass tests before merging.
+   - Factory Farm repo tracks the factory only (`projects/` is gitignored). Product work happens in each product repo.
+   - Product `main` is protected; never commit directly to it during implementation.
+   - Rebase feature branches (`task/<slug>-<id>`) onto product `main` and pass tests before merging.
    - Never commit secrets, tokens, `.env` credentials, or temporary `.factory/tmp/` scratch files.
 
 ---

@@ -26,7 +26,7 @@ Orchestrate the entire 11-stage Factory Farm SDD lifecycle (`intake` -> `report`
 
 ### A. Deterministic `factory` CLI Commands
 Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and check `$LASTEXITCODE`):
-1. `uv run factory init <project>` — Initialize `projects/<project>/.sdd/` from `factory/templates/*`, creating `state.json` and `events.jsonl`.
+1. `uv run factory init <project>` — Create `projects/<project>/` as its own git repo (`src/`, `tests/`, `.sdd/`), initial commit, and GitHub remote via `gh repo create` (use `--no-remote` locally). Migrate legacy folders with `uv run factory repo ensure <project>`.
 2. `uv run factory stage <project> <stage_id> --start` / `--done` — Advance or loop back the pipeline state machine (enforcing `allowed_next`, `loopbacks.*.max_loops`, and automatic card column progression across `spec`, `testing`, `sdd_check`, and `done`).
 3. `uv run factory gate <project> G1|G2|G3 --create|--approve|--reject [--tag v0.1.0]` — Create or resolve human gates; approving `G3` with `--tag <tag>` creates an annotated git release tag and emits `release_tagged`.
 4. `uv run factory lint spec <project>` / `uv run factory lint tasks <project>` — Validate `01-spec.md` (REQ/AC/NFR regexes, unique IDs, NFR errors, REQ/AC vague-word warnings) and `04-tasks.yaml` (MUST coverage, DAG cycles, `size: L` >= 2 subtasks, non-overlapping `owns` globs).
