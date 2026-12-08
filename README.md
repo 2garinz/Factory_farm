@@ -6,7 +6,9 @@
 
 ---
 
-## Verified Live Product Runs (`S0`–`S7` = 100% DoD)
+## Pilot Results and Evidence
+
+The [implementation review](docs/factory-review.md) records the evidence for S1–S7 at revision `6ad94bf`. The two pilots demonstrate reuse of the factory (S7). Todo Focus has agent-attributed Git history (S2). For Coffee Memory, the available Git history leaves S2 unverified. The repository includes saved Kanban snapshots, replay, and a recording script for S6.
 
 ### Product #1 — `Coffee Memory MVP` (`v0.1.0`) — Node 24 + TypeScript + Hono + `node:sqlite` + Playwright
 Built end-to-end across **Stages 0–9** under live Orca Run **`run_7394c0c6281d`** (`35/35` Orca tasks `completed`) — see [Case Study](docs/CASE_STUDY.md), [OpenAPI 3.1 Contract](projects/coffee-memory/.sdd/openapi.yaml), and [Final Report](projects/coffee-memory/.sdd/reports/final-report.md):
@@ -20,7 +22,7 @@ Built end-to-end across **Stages 0–9** under live Orca Run **`run_7394c0c6281d
 | **SDD Compliance & Release** | **`Verdict: compliant`** (`0` gaps, `0` creep), annotated git tag **`v0.1.0`** | [`final-report.md`](projects/coffee-memory/.sdd/reports/final-report.md) |
 
 ### Product #2 — `Todo Focus MVP` (`todo-focus-v0.1.0`) — Python 3.11 Stdlib + SQLite WAL + Vanilla ESM (Live `S7` Proof)
-Built end-to-end across **Stages 0–9** under live Orca Run **`run_fa5f8152412f`** (`14/14` Orca tasks `completed`) with **zero modifications to `factory/`** (`git diff 17b076a..HEAD -- factory/` empty) and strict non-human worktree isolation (`S2`):
+Built end-to-end across **Stages 0–9** under live Orca Run **`run_fa5f8152412f`** (`14/14` Orca tasks `completed`) with **zero modifications to `factory/` during the pilot** (`git diff 17b076a..6ad94bf -- factory/`) and agent-attributed worktree commits (`S2`):
 
 | Metric | Verified Result | Source |
 |---|---|---|
@@ -119,7 +121,7 @@ Factory_farm/
 │   ├── templates/                   # SDD artifact & worker-spec templates
 │   ├── cli/                         # Deterministic Typer CLI (lint, trace, metrics, worktree, merge, orca, board)
 │   ├── board/                       # Zero-build Kanban UI + SSE stream + ▶ Replay Run mode
-│   └── tests/                       # 71 pytest unit, worktree/merge, Orca wrapper & second-brief S7 tests
+│   └── tests/                       # pytest unit, worktree/merge, Orca wrapper & second-brief S7 tests
 └── projects/
     ├── coffee-memory/               # Product #1 (`v0.1.0`): Node 24 + TypeScript + Hono + node:sqlite
     │   ├── .sdd/                    # Complete SDD trail + openapi.yaml (3.1.0) + board-snapshot.html
@@ -143,7 +145,7 @@ Factory_farm/
 # Install Factory Farm CLI and dev dependencies
 uv sync --extra dev
 
-# Run all 71 factory unit, worktree/merge, Orca wrapper & S7 E2E tests
+# Run factory unit, worktree/merge, Orca wrapper & S7 tests
 uv run pytest factory/tests -v --cov=factory
 
 # Verify SDD linters & strict traceability for both live products

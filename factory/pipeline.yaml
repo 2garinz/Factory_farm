@@ -53,6 +53,11 @@ agents:
     model: null
     effort: high
     playbook: factory/roles/interrogator.md
+  ui_designer:
+    agent: codex
+    model: null
+    effort: high
+    playbook: factory/roles/ui_designer.md
   architect:
     agent: claude
     model: null
@@ -100,6 +105,13 @@ agents:
     model: null
     effort: medium
     playbook: factory/roles/reporter.md
+
+ui_approval:
+  after_stage: grill_me
+  before_stage: design
+  gate: G-UI
+  max_returns: 2
+  review_policy: cross_review_map
 
 stages:
   - id: intake
@@ -253,6 +265,19 @@ gates:
     behavior:
       gated: require_human_approval
       autonomous: auto_approve_if_no_blockers_using_recommended_answers
+  # G-UI is conditional (only when ui_approval.status != skipped). See docs/plan/11-ui-approval.md
+  G-UI:
+    id: G-UI
+    after_stage: grill_me
+    before_stage: design
+    label: UI Variant Approved
+    options:
+      - approve-variant
+      - request-changes
+      - reject-all
+    behavior:
+      gated: require_human_choice
+      autonomous: require_human_choice
   G2:
     id: G2
     after_stage: design_review
@@ -312,4 +337,4 @@ kanban_columns:
     description: Approved, verified, and merged to main
   - id: blocked
     label: Blocked / Needs Human
-    description: Waiting on human gate G1/G2/G3, question answer, or escalation
+    description: Waiting on human gate G1/G-UI/G2/G3, question answer, or escalation

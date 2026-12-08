@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -9,9 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from factory.cli.linters import matches_glob
-from factory.cli.models import StateError, ValidationError, utc_now_iso
-from factory.cli.specs_and_reviews import _find_task_in_yaml
+from factory.cli.models import VALID_VENDORS, StateError, ValidationError, utc_now_iso
+from factory.cli.specs_and_reviews import _find_task_in_yaml, verify_review_approval
 from factory.cli.state import append_event, load_state, save_state, state_file_path
+
+_TEST_OUTPUT_LIMIT = 2000
 
 
 def _run_git(
@@ -20,6 +23,7 @@ def _run_git(
     cwd: Path,
     env: dict[str, str] | None = None,
     error_prefix: str = "Git command failed",
+    decoding_errors: str = "replace",
 ) -> str:
     """Execute a git command with explicit UTF-8 encoding and raise StateError on failure."""
     try:
@@ -29,12 +33,14 @@ def _run_git(
             capture_output=True,
             text=True,
             encoding="utf-8",
-            errors="replace",
+            errors=decoding_errors,
             env=env,
             check=False,
         )
     except OSError as exc:
         raise StateError(f"{error_prefix}: {exc}") from exc
+    except UnicodeError as exc:
+        raise StateError(f"{error_prefix}: Git did not return valid UTF-8.") from exc
 
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
@@ -225,27 +231,153 @@ def create_task_worktree(
     }
 
 
-def _parse_porcelain_paths(output: str) -> list[str]:
-    """Parse `git status --porcelain -uall` lines into repo-relative forward-slash paths."""
-    paths: list[str] = []
-    for raw_line in output.splitlines():
-        if len(raw_line) < 4:
-            continue
-        xy = raw_line[:2]
-        rest = raw_line[3:].strip()
-        if not rest:
-            continue
-        if ("R" in xy or "C" in xy) and " -> " in rest:
-            old_p, new_p = rest.split(" -> ", 1)
-            for candidate in (old_p, new_p):
-                cleaned = candidate.strip().strip('"').replace("\\", "/")
-                if cleaned:
-                    paths.append(cleaned)
-        else:
-            cleaned = rest.strip('"').replace("\\", "/")
-            if cleaned:
-                paths.append(cleaned)
-    return paths
+def task_worktree_identity(project_slug: str, task_id: str) -> tuple[str, str]:
+    """Return (branch, worktree_dir_basename) using factory naming.
+
+    Convention (glues Orca ``--name`` to factory paths):
+    - branch: ``task/{project_slug}-{task_id}``
+    - directory / Orca ``--name``: ``{project_slug}-{task_id}``
+    - path: ``.factory/worktrees/{project_slug}-{task_id}``
+    """
+    safe_id = task_id.replace("/", "_").replace("\\", "_")
+    basename = f"{project_slug}-{safe_id}"
+    return f"task/{basename}", basename
+
+
+def ensure_task_worktree(
+    project_dir: Path,
+    task_id: str,
+    *,
+    base: str = "main",
+) -> dict[str, Any]:
+    """Create or reuse the factory worktree for a task; always persist branch naming on the card.
+
+    When the project is not inside a git repository (common in dry-run sandboxes), records the
+    canonical branch / basename on the card without creating a directory.
+    """
+    state = load_state(project_dir)
+    cards = state.setdefault("cards", {})
+    card = cards.get(task_id)
+    if card is None:
+        raise StateError(
+            f"Task card '{task_id}' not found in state.json. Run `plan-to-orca` or `card add` first."
+        )
+
+    project_slug = state.get("project") or project_dir.name
+    branch, basename = task_worktree_identity(project_slug, task_id)
+    target_branch = card.get("branch") or branch
+
+    existing_path = card.get("worktree_path")
+    if existing_path and Path(existing_path).is_dir():
+        if not card.get("branch"):
+            card["branch"] = target_branch
+            card["updated_at"] = utc_now_iso()
+            save_state(project_dir, state)
+        return {
+            "task_id": task_id,
+            "branch": card.get("branch") or target_branch,
+            "worktree_path": Path(existing_path).resolve().as_posix(),
+            "name": basename,
+            "base": base,
+            "reused": True,
+        }
+
+    try:
+        repo_root = resolve_repo_root(project_dir)
+    except StateError:
+        card["branch"] = target_branch
+        card["updated_at"] = utc_now_iso()
+        save_state(project_dir, state)
+        return {
+            "task_id": task_id,
+            "branch": target_branch,
+            "worktree_path": None,
+            "name": basename,
+            "base": base,
+            "reused": False,
+            "recorded_only": True,
+        }
+
+    worktree_dir = repo_root / ".factory" / "worktrees" / basename
+    if worktree_dir.is_dir():
+        now = utc_now_iso()
+        wt_posix = worktree_dir.resolve().as_posix()
+        card["worktree_path"] = wt_posix
+        card["branch"] = target_branch
+        if card.get("column") not in {"in_progress", "review", "done"}:
+            card["column"] = "in_progress"
+        if not card.get("started_at"):
+            card["started_at"] = now
+        card["updated_at"] = now
+        save_state(project_dir, state)
+        return {
+            "task_id": task_id,
+            "branch": target_branch,
+            "worktree_path": wt_posix,
+            "name": basename,
+            "base": base,
+            "reused": True,
+        }
+
+    created = create_task_worktree(
+        project_dir, task_id, base=base, branch=target_branch,
+    )
+    return {
+        **created,
+        "name": basename,
+        "reused": False,
+    }
+
+
+def _changed_paths(cwd: Path, *diff_args: str) -> list[str]:
+    """List actual index or branch changes with both sides of renames represented."""
+    output = _run_git(
+        ["diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", *diff_args, "--"],
+        cwd=cwd,
+        error_prefix="Failed to inspect changed paths",
+        decoding_errors="strict",
+    )
+    return output.split("\0")[:-1]
+
+
+def validate_task_owns(
+    project_dir: Path,
+    repo_root: Path,
+    task_id: str,
+    card: dict[str, Any],
+    changed_paths: list[str],
+) -> None:
+    """Reject paths outside task owns using the configured project or repository paths."""
+    proj_resolved = project_dir.resolve()
+    if not proj_resolved.is_relative_to(repo_root):
+        raise StateError(f"Project directory {project_dir} is outside repo root {repo_root}.")
+    rel_proj = proj_resolved.relative_to(repo_root).as_posix()
+    prefix = f"{rel_proj}/"
+
+    owns_patterns = [p for p in (card.get("owns") or []) if isinstance(p, str) and p.strip()]
+    if not owns_patterns:
+        yaml_item = _find_task_in_yaml(project_dir, task_id)
+        if yaml_item:
+            owns_patterns = [
+                p for p in (yaml_item.get("owns") or []) if isinstance(p, str) and p.strip()
+            ]
+
+    unauthorized = []
+    for path in changed_paths:
+        project_path = path.removeprefix(prefix) if rel_proj != "." else path
+        # A Git path containing a literal backslash or surrounding whitespace must not
+        # match another path after the glob matcher's normalization.
+        candidates = [
+            p for p in {path, project_path} if p == p.strip() and "\\" not in p and "\n" not in p
+        ]
+        if not any(matches_glob(p, pattern) for p in candidates for pattern in owns_patterns):
+            unauthorized.append(path)
+
+    if unauthorized:
+        raise ValidationError(
+            f"Unauthorized file changes outside task '{task_id}' owns {owns_patterns}: "
+            f"{', '.join(sorted(set(unauthorized)))}"
+        )
 
 
 def commit_task_worktree(
@@ -285,73 +417,39 @@ def commit_task_worktree(
             f"Worktree directory not found for '{task_id}': {worktree_dir}. Run `worktree create` first."
         )
 
-    proj_resolved = project_dir.resolve()
-    if not proj_resolved.is_relative_to(repo_root):
-        raise StateError(f"Project directory {project_dir} is outside repo root {repo_root}.")
-    rel_proj = proj_resolved.relative_to(repo_root).as_posix()
-
     status_out = _run_git(
-        ["-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
+        ["status", "--porcelain=v1", "--no-renames", "--ignore-submodules=none", "-z", "-uall"],
         cwd=worktree_dir,
         error_prefix=f"Failed to inspect git status in {worktree_dir}",
+        decoding_errors="strict",
     )
-    changed_paths = _parse_porcelain_paths(status_out)
+    entries = status_out.split("\0")[:-1]
+    changed_paths = [entry[3:] for entry in entries]
     if not changed_paths:
         raise StateError(f"No modified or untracked files to commit in {worktree_dir}.")
 
-    owns_patterns = [p for p in (card.get("owns") or []) if isinstance(p, str) and p.strip()]
-    if not owns_patterns:
-        yaml_item = _find_task_in_yaml(project_dir, task_id)
-        if yaml_item:
-            owns_patterns = [
-                p for p in (yaml_item.get("owns") or []) if isinstance(p, str) and p.strip()
-            ]
+    validate_task_owns(project_dir, repo_root, task_id, card, changed_paths)
+    paths_to_stage = list(dict.fromkeys(entry[3:] for entry in entries if entry[1] != " "))
+    if paths_to_stage:
+        pathspec_file = _write_temp_message_file("\0".join(paths_to_stage) + "\0")
+        try:
+            _run_git(
+                [
+                    "--literal-pathspecs", "add", "-A",
+                    f"--pathspec-from-file={pathspec_file}", "--pathspec-file-nul",
+                ],
+                cwd=worktree_dir,
+                error_prefix=f"Failed to stage task changes in {worktree_dir}",
+            )
+        finally:
+            pathspec_file.unlink(missing_ok=True)
 
-    unauthorized: list[str] = []
-    commit_candidates: list[str] = []
-    for repo_rel in changed_paths:
-        norm_rel = repo_rel.lstrip("./")
-        if rel_proj == ".":
-            if norm_rel == ".sdd" or norm_rel.startswith(".sdd/"):
-                continue
-            if not any(matches_glob(norm_rel, pat) for pat in owns_patterns):
-                unauthorized.append(norm_rel)
-            else:
-                commit_candidates.append(norm_rel)
-        else:
-            prefix = f"{rel_proj}/"
-            if norm_rel == rel_proj or norm_rel.startswith(prefix):
-                rel_in_proj = norm_rel[len(prefix) :] if norm_rel.startswith(prefix) else ""
-                if rel_in_proj == ".sdd" or rel_in_proj.startswith(".sdd/"):
-                    continue
-                if not any(
-                    matches_glob(rel_in_proj, pat) or matches_glob(norm_rel, pat)
-                    for pat in owns_patterns
-                ):
-                    unauthorized.append(rel_in_proj or norm_rel)
-                else:
-                    commit_candidates.append(norm_rel)
-            else:
-                if not any(matches_glob(norm_rel, pat) for pat in owns_patterns):
-                    unauthorized.append(norm_rel)
-                else:
-                    commit_candidates.append(norm_rel)
-
-    if unauthorized:
-        raise ValidationError(
-            f"Unauthorized file changes outside task '{task_id}' owns {owns_patterns}: "
-            f"{', '.join(sorted(set(unauthorized)))}"
-        )
+    commit_candidates = _changed_paths(worktree_dir, "--cached")
+    validate_task_owns(project_dir, repo_root, task_id, card, commit_candidates)
     if not commit_candidates:
         raise StateError(
-            f"No authorized product files to commit for '{task_id}' in {worktree_dir}."
+            f"No staged changes to commit for '{task_id}' in {worktree_dir}."
         )
-
-    _run_git(
-        ["add", "-A"],
-        cwd=worktree_dir,
-        error_prefix=f"Failed to stage changes in {worktree_dir}",
-    )
 
     reqs = [str(r) for r in (card.get("reqs") or []) if str(r).strip()]
     primary_req = reqs[0] if reqs else task_id
@@ -394,6 +492,7 @@ def commit_task_worktree(
     ).strip()
 
     card["commit_sha"] = commit_sha
+    card["verdict"] = None
     if not card.get("author_vendor"):
         card["author_vendor"] = vendor
     card["updated_at"] = utc_now_iso()
@@ -416,6 +515,250 @@ def commit_task_worktree(
     }
 
 
+def _truncate_output(text: str, limit: int = _TEST_OUTPUT_LIMIT) -> str:
+    """Truncate long command output for error messages."""
+    cleaned = text.strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return f"{cleaned[:limit]}\n... (truncated, {len(cleaned)} chars total)"
+
+
+def detect_project_test_command(project_dir: Path) -> list[str] | None:
+    """Detect a deterministic project test command (pytest via uv, or npm/vitest)."""
+    pyproject = project_dir / "pyproject.toml"
+    if pyproject.is_file():
+        text = pyproject.read_text(encoding="utf-8")
+        lowered = text.lower()
+        if "pytest" in lowered or "[tool.pytest" in lowered:
+            return ["uv", "run", "pytest"]
+
+    package_json = project_dir / "package.json"
+    if package_json.is_file():
+        try:
+            payload = json.loads(package_json.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise StateError(f"Invalid package.json in {project_dir}: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise StateError(f"Invalid package.json in {project_dir}: expected a JSON object.")
+        scripts = payload.get("scripts") if isinstance(payload.get("scripts"), dict) else {}
+        if "test" in scripts:
+            return ["npm", "test"]
+        deps: dict[str, Any] = {}
+        for key in ("dependencies", "devDependencies"):
+            section = payload.get(key)
+            if isinstance(section, dict):
+                deps.update(section)
+        if "vitest" in deps:
+            return ["npx", "vitest", "run"]
+    return None
+
+
+def run_project_tests(project_dir: Path) -> dict[str, Any]:
+    """Run detected project tests; raise StateError on failure. Skip when no runner found."""
+    command = detect_project_test_command(project_dir)
+    if not command:
+        return {"skipped": True, "command": None, "exit_code": None}
+
+    try:
+        proc = subprocess.run(
+            command,
+            cwd=str(project_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError as exc:
+        raise StateError(
+            f"Pre-merge tests could not be started ({' '.join(command)}): {exc}"
+        ) from exc
+
+    if proc.returncode != 0:
+        combined = "\n".join(
+            part for part in (proc.stdout or "", proc.stderr or "") if part.strip()
+        )
+        detail = _truncate_output(combined or f"exit code {proc.returncode}")
+        raise StateError(
+            f"Pre-merge tests failed for {project_dir} "
+            f"(exit {proc.returncode}, command: {' '.join(command)}):\n{detail}"
+        )
+    return {"skipped": False, "command": command, "exit_code": 0}
+
+
+def _resolve_task_worktree(
+    repo_root: Path,
+    project_slug: str,
+    task_id: str,
+    card: dict[str, Any],
+    branch: str,
+) -> Path | None:
+    """Return the task worktree path when it exists and checks out the task branch."""
+    candidates: list[Path] = []
+    raw = card.get("worktree_path")
+    if raw:
+        candidates.append(Path(raw))
+    candidates.append(repo_root / ".factory" / "worktrees" / f"{project_slug}-{task_id}")
+
+    seen: set[str] = set()
+    for path in candidates:
+        key = path.resolve().as_posix() if path.exists() else path.as_posix()
+        if key in seen:
+            continue
+        seen.add(key)
+        if not path.is_dir():
+            continue
+        head_branch = _probe_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=path)
+        if head_branch.returncode == 0 and head_branch.stdout.strip() == branch:
+            return path.resolve()
+    return None
+
+
+def _project_dir_in_worktree(
+    project_dir: Path,
+    repo_root: Path,
+    worktree: Path | None,
+) -> Path:
+    """Map the project directory into a task worktree when one is available."""
+    if worktree is None:
+        return project_dir.resolve()
+    proj_resolved = project_dir.resolve()
+    if not proj_resolved.is_relative_to(repo_root):
+        raise StateError(f"Project directory {project_dir} is outside repo root {repo_root}.")
+    rel = proj_resolved.relative_to(repo_root)
+    return (worktree / rel).resolve()
+
+
+def _rebase_in_progress(cwd: Path) -> bool:
+    """Return True when a rebase is in progress in the given git directory."""
+    probe = _probe_git(["rev-parse", "--git-path", "rebase-merge"], cwd=cwd)
+    if probe.returncode == 0:
+        path = Path(probe.stdout.strip())
+        if not path.is_absolute():
+            path = cwd / path
+        if path.is_dir():
+            return True
+    probe = _probe_git(["rev-parse", "--git-path", "rebase-apply"], cwd=cwd)
+    if probe.returncode == 0:
+        path = Path(probe.stdout.strip())
+        if not path.is_absolute():
+            path = cwd / path
+        if path.is_dir():
+            return True
+    return False
+
+
+def _abort_rebase(cwd: Path) -> None:
+    """Abort an in-progress rebase; ignore when none is active."""
+    if _rebase_in_progress(cwd):
+        _probe_git(["rebase", "--abort"], cwd=cwd)
+
+
+def rebase_task_onto_target(
+    repo_root: Path,
+    branch: str,
+    target: str,
+    *,
+    task_id: str,
+    worktree: Path | None,
+) -> dict[str, Any]:
+    """Rebase task branch onto current target HEAD. Abort cleanly on conflict."""
+    target_sha = _run_git(
+        ["rev-parse", "--verify", target],
+        cwd=repo_root,
+        error_prefix=f"Cannot resolve merge target '{target}'",
+    ).strip()
+    branch_sha = _run_git(
+        ["rev-parse", "--verify", branch],
+        cwd=repo_root,
+        error_prefix=f"Cannot resolve task branch '{branch}'",
+    ).strip()
+    if branch_sha == target_sha:
+        raise StateError(
+            f"Cannot merge '{task_id}': branch '{branch}' has no commits beyond '{target}'."
+        )
+    if _is_ancestor(repo_root, target_sha, branch_sha):
+        return {
+            "rebased": False,
+            "reviewed_sha": branch_sha,
+            "tip_sha": branch_sha,
+            "target_sha": target_sha,
+            "rebase_cwd": str(worktree or repo_root),
+        }
+
+    rebase_cwd = worktree if worktree is not None else repo_root
+    status = _run_git(
+        ["status", "--porcelain", "--untracked-files=all"],
+        cwd=rebase_cwd,
+        error_prefix=f"Failed to inspect status before rebase in {rebase_cwd}",
+    )
+    if status.strip():
+        raise StateError(
+            f"Cannot merge '{task_id}': cannot rebase '{branch}' onto '{target}' because "
+            f"{rebase_cwd} has local changes. Commit, stash, or remove them, then retry."
+        )
+
+    original_branch: str | None = None
+    if worktree is None:
+        original_branch = _run_git(
+            ["rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=repo_root,
+            error_prefix="Failed to detect current branch before rebase",
+        ).strip()
+        rebase_proc = _probe_git(["rebase", target, branch], cwd=repo_root)
+    else:
+        current = _run_git(
+            ["rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=worktree,
+            error_prefix=f"Failed to detect branch in worktree {worktree}",
+        ).strip()
+        if current != branch:
+            _run_git(
+                ["switch", "--", branch],
+                cwd=worktree,
+                error_prefix=f"Failed to switch worktree to '{branch}' before rebase",
+            )
+        rebase_proc = _probe_git(["rebase", target], cwd=worktree)
+
+    if rebase_proc.returncode != 0:
+        _abort_rebase(rebase_cwd)
+        if worktree is None and original_branch:
+            current = _probe_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_root)
+            if (
+                current.returncode == 0
+                and current.stdout.strip() not in {original_branch, "HEAD"}
+                and not _rebase_in_progress(repo_root)
+            ):
+                _probe_git(["switch", "--", original_branch], cwd=repo_root)
+        detail = _truncate_output(
+            (rebase_proc.stderr or rebase_proc.stdout or f"exit code {rebase_proc.returncode}")
+        )
+        raise StateError(
+            f"Cannot merge '{task_id}': rebase of '{branch}' onto '{target}' hit conflicts and was "
+            f"aborted. Resolve conflicts in the task branch/worktree, re-test, get a fresh "
+            f"cross-vendor review of the new tip, then retry `factory merge`. Detail: {detail}"
+        )
+
+    tip_sha = _run_git(
+        ["rev-parse", "HEAD"],
+        cwd=rebase_cwd,
+        error_prefix=f"Failed to resolve rebased tip of '{branch}'",
+    ).strip()
+    if worktree is None and original_branch and original_branch != branch:
+        _run_git(
+            ["switch", "--", original_branch],
+            cwd=repo_root,
+            error_prefix=f"Failed to restore branch '{original_branch}' after rebase",
+        )
+    return {
+        "rebased": True,
+        "reviewed_sha": branch_sha,
+        "tip_sha": tip_sha,
+        "target_sha": target_sha,
+        "rebase_cwd": str(rebase_cwd),
+    }
+
+
 def merge_task(
     project_dir: Path,
     task_id: str,
@@ -423,7 +766,7 @@ def merge_task(
     target: str = "main",
     cleanup: bool = True,
 ) -> dict[str, Any]:
-    """Verify cross-vendor approval gate and merge task branch with --no-ff into target branch."""
+    """Verify cross-vendor approval, rebase onto target, run tests, then --no-ff merge."""
     state = load_state(project_dir)
     card = (state.get("cards") or {}).get(task_id)
     if card is None:
@@ -438,9 +781,9 @@ def merge_task(
         raise StateError(
             f"Cannot merge '{task_id}': review verdict is '{verdict}' (expected 'approve')."
         )
-    if not reviewer_vendor:
+    if author_vendor not in VALID_VENDORS or reviewer_vendor not in VALID_VENDORS:
         raise StateError(
-            f"Cannot merge '{task_id}': missing cross-vendor reviewer_vendor."
+            f"Cannot merge '{task_id}': missing or invalid author/reviewer vendor."
         )
     if reviewer_vendor == author_vendor:
         raise StateError(
@@ -451,19 +794,50 @@ def merge_task(
     repo_root = resolve_repo_root(project_dir)
     project_slug = state.get("project") or project_dir.name
     branch = card.get("branch") or f"task/{project_slug}-{task_id}"
-    raw_wt = card.get("worktree_path")
-    worktree_dir = (
-        Path(raw_wt)
-        if raw_wt
-        else (repo_root / ".factory" / "worktrees" / f"{project_slug}-{task_id}")
+    reviewed_sha = _run_git(
+        ["show-ref", "--verify", "--hash", f"refs/heads/{branch}"],
+        cwd=repo_root,
+        error_prefix=f"Cannot resolve task branch '{branch}'",
+    ).strip()
+    target_sha = _run_git(
+        ["show-ref", "--verify", "--hash", f"refs/heads/{target}"],
+        cwd=repo_root,
+        error_prefix=f"Cannot resolve merge target '{target}'",
+    ).strip()
+    if reviewed_sha == target_sha:
+        raise StateError(
+            f"Cannot merge '{task_id}': branch '{branch}' has no commits beyond '{target}'."
+        )
+
+    review_path = verify_review_approval(
+        project_dir, task_id, card, branch=branch, commit_sha=reviewed_sha
     )
 
-    branch_probe = _probe_git(
-        ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
-        cwd=repo_root,
+    worktree = _resolve_task_worktree(repo_root, project_slug, task_id, card, branch)
+    rebase_info = rebase_task_onto_target(
+        repo_root,
+        branch,
+        target,
+        task_id=task_id,
+        worktree=worktree,
     )
-    if branch_probe.returncode != 0:
-        raise StateError(f"Task branch '{branch}' does not exist in repository.")
+    tip_sha = rebase_info["tip_sha"]
+    target_sha = _run_git(
+        ["show-ref", "--verify", "--hash", f"refs/heads/{target}"],
+        cwd=repo_root,
+        error_prefix=f"Cannot resolve merge target '{target}' after rebase",
+    ).strip()
+    if not _is_ancestor(repo_root, target_sha, tip_sha):
+        raise StateError(
+            f"Cannot merge '{task_id}': after rebase, '{target}' is still not an ancestor of '{branch}'."
+        )
+
+    validate_task_owns(
+        project_dir, repo_root, task_id, card, _changed_paths(repo_root, target_sha, tip_sha)
+    )
+
+    test_cwd = _project_dir_in_worktree(project_dir, repo_root, worktree)
+    test_result = run_project_tests(test_cwd)
 
     current_branch = _run_git(
         ["rev-parse", "--abbrev-ref", "HEAD"],
@@ -472,10 +846,14 @@ def merge_task(
     ).strip()
     if current_branch != target:
         _run_git(
-            ["checkout", target],
+            ["switch", "--", target],
             cwd=repo_root,
             error_prefix=f"Failed to checkout target branch '{target}'",
         )
+    if _run_git(["rev-parse", "HEAD"], cwd=repo_root).strip() != target_sha:
+        raise StateError(f"Cannot merge '{task_id}': merge target changed during validation. Retry.")
+    if _probe_git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], cwd=repo_root).returncode == 0:
+        raise StateError(f"Cannot merge '{task_id}': finish the merge already in progress.")
 
     reqs = [str(r) for r in (card.get("reqs") or []) if str(r).strip()]
     primary_req = reqs[0] if reqs else task_id
@@ -486,6 +864,9 @@ def merge_task(
         f"Task: {task_id}\n"
         f"Author-Vendor: {author_vendor or 'unknown'}\n"
         f"Reviewer-Vendor: {reviewer_vendor}\n"
+        f"Reviewed-Commit: {reviewed_sha}\n"
+        f"Merged-Tip: {tip_sha}\n"
+        f"Review-Report: {review_path.relative_to(repo_root).as_posix()}\n"
     )
 
     env = os.environ.copy()
@@ -497,7 +878,7 @@ def merge_task(
     msg_file = _write_temp_message_file(merge_msg)
     try:
         merge_proc = subprocess.run(
-            ["git", "merge", "--no-ff", branch, "-F", str(msg_file)],
+            ["git", "merge", "--no-ff", tip_sha, "-F", str(msg_file)],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -507,7 +888,9 @@ def merge_task(
             check=False,
         )
         if merge_proc.returncode != 0:
-            _probe_git(["merge", "--abort"], cwd=repo_root)
+            merge_head = _probe_git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], cwd=repo_root)
+            if merge_head.returncode == 0 and merge_head.stdout.strip() == tip_sha:
+                _probe_git(["merge", "--abort"], cwd=repo_root)
             detail = (
                 merge_proc.stderr or merge_proc.stdout or f"exit code {merge_proc.returncode}"
             ).strip()
@@ -521,43 +904,34 @@ def merge_task(
         error_prefix="Failed to resolve merge commit SHA",
     ).strip()
 
-    if cleanup:
-        registered_paths = {
-            wt["path"]
-            for wt in _parse_worktree_porcelain(
-                _run_git(
-                    ["worktree", "list", "--porcelain"],
-                    cwd=repo_root,
-                    error_prefix="Failed to list worktrees for cleanup",
-                )
-            )
-        }
-        wt_posix = worktree_dir.resolve().as_posix()
-        if worktree_dir.exists() or wt_posix in registered_paths:
-            _run_git(
-                ["worktree", "remove", "--force", str(worktree_dir)],
-                cwd=repo_root,
-                error_prefix=f"Failed to remove worktree '{worktree_dir}'",
-            )
-        _run_git(
-            ["branch", "-d", branch],
-            cwd=repo_root,
-            error_prefix=f"Failed to delete branch '{branch}'",
-        )
-        card["worktree_path"] = None
-
     card["column"] = "done"
+    card["commit_sha"] = tip_sha
     card["merged_commit"] = merged_commit
     card["orca_status"] = "completed"
     card["updated_at"] = utc_now_iso()
     save_state(project_dir, state)
+
+    cleaned_up = False
+    cleanup_note = None
+    if cleanup:
+        try:
+            _clean_merged_worktree(repo_root, branch, tip_sha)
+        except StateError as exc:
+            cleanup_note = str(exc)
+        else:
+            cleaned_up = True
+            card["worktree_path"] = None
+            save_state(project_dir, state)
 
     append_event(
         project_dir,
         action="task_merged",
         message=(
             f"Merged '{branch}' into '{target}' ({merged_commit[:7]}; "
-            f"author={author_vendor}, reviewer={reviewer_vendor})"
+            f"author={author_vendor}, reviewer={reviewer_vendor}"
+            f"{'; rebased' if rebase_info['rebased'] else ''}"
+            f"{'; tests skipped' if test_result.get('skipped') else ''})"
+            + (f". {cleanup_note}" if cleanup_note else "")
         ),
         stage=state.get("current_stage"),
         card_id=task_id,
@@ -569,5 +943,33 @@ def merge_task(
         "branch": branch,
         "target": target,
         "merged_commit": merged_commit,
-        "cleaned_up": cleanup,
+        "reviewed_sha": reviewed_sha,
+        "tip_sha": tip_sha,
+        "rebased": rebase_info["rebased"],
+        "tests": test_result,
+        "cleaned_up": cleaned_up,
+        "cleanup_note": cleanup_note,
     }
+
+
+def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
+    proc = _probe_git(["merge-base", "--is-ancestor", ancestor, descendant], cwd=repo_root)
+    if proc.returncode not in (0, 1):
+        raise StateError(f"Failed to find Git ancestry: {proc.stderr.strip()}")
+    return proc.returncode == 0
+
+
+def _clean_merged_worktree(repo_root: Path, branch: str, merged_sha: str) -> None:
+    """Clean up only a still-reviewed branch and preserve local changes."""
+    latest = _run_git(["show-ref", "--verify", "--hash", f"refs/heads/{branch}"], cwd=repo_root).strip()
+    if latest != merged_sha:
+        raise StateError(f"Preserved branch '{branch}' because it changed after review.")
+    worktrees = _parse_worktree_porcelain(_run_git(["worktree", "list", "--porcelain"], cwd=repo_root))
+    for worktree in worktrees:
+        if worktree["branch"] != branch:
+            continue
+        path = Path(worktree["path"])
+        if _run_git(["status", "--porcelain", "--untracked-files=all", "--ignored"], cwd=path):
+            raise StateError(f"Preserved worktree '{path}' because it has local changes or files.")
+        _run_git(["worktree", "remove", str(path)], cwd=repo_root, error_prefix=f"Preserved worktree '{path}'")
+    _run_git(["branch", "-d", "--", branch], cwd=repo_root, error_prefix=f"Preserved branch '{branch}'")

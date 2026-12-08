@@ -14,6 +14,7 @@
 | **Coordinator** | Все | `claude` (чат Orca, долгоживущий) | Сильное планирование и следование процессу | `state.json`, Orca Run/Tasks |
 | **Analyst** | 1. Spec | `claude` | Аккуратные структурированные тексты | `01-spec.md` |
 | **Interrogator** (grill-me) | 2 | `codex` (GPT) | Другой вендор, критичный взгляд на спеку Claude | `02-questions.md` |
+| **[UI Designer](11-ui-approval.md)** (проект) | 2a, только UI | `codex` | Готовит варианты по одним и тем же AC, ревью проводит `antigravity`, выбирает человек | `ui/r<N>/` |
 | **Architect** | 3 | `claude` | Архитектурные решения, ADR | `03-design.md` |
 | **Design Reviewer** | 3a | `antigravity` (Gemini) | Третий взгляд, длинный контекст | `reviews/design-r<N>.md` |
 | **Planner** | 4 | `antigravity` (Gemini) | Длинный контекст: видит спеку и дизайн целиком | `04-tasks.yaml` |
@@ -29,9 +30,14 @@
 agents:
   analyst:     { agent: claude,      model: <claude-model-id>, effort: high }
   interrogator:{ agent: codex,       model: <gpt-model-id>,    effort: high }
+  ui_designer: { agent: codex,       model: <gpt-model-id>,    effort: high }
   planner:     { agent: antigravity, model: <gemini-model-id> }
   developer:
     rotation: [claude, codex, antigravity]
+ui_approval:
+  after_stage: grill_me
+  before_stage: design
+  gate: G-UI
 review_policy:
   reviewer_must_differ_by: vendor
 ```

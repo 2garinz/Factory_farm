@@ -6,7 +6,7 @@
 - **Config Reference:** `factory/pipeline.yaml -> agents.coordinator`
 
 ## Purpose
-Orchestrate the entire 11-stage Factory Farm SDD lifecycle (`intake` -> `report`) from client brief to human acceptance (`G3`) without writing product code manually. Manage state transitions, Orca Runs and Task DAGs, worker dispatch across vendors, cross-vendor reviews, loopbacks, budget monitoring, escalation gates, and branch merging.
+Orchestrate the entire 11-stage Factory Farm SDD lifecycle (`intake` -> `report`) from client brief to human acceptance (`G3`) without writing product code manually. Manage state transitions, Orca Runs and Task DAGs, worker dispatch across vendors, cross-vendor reviews, optional **UI Designer + Gate G-UI** after G1 (see `docs/plan/11-ui-approval.md`), loopbacks, budget monitoring, escalation gates, and branch merging.
 
 ## Inputs
 - Raw client brief (Stage `intake`).
@@ -69,12 +69,13 @@ Always include `--environment local --json` on every Orca command and pass multi
      ```
    - Cross-vendor Reviewer (`code_review`): pick vendor with `uv run factory pick-reviewer <T-id>` and launch with `--worktree current` (or review target worktree read-only).
    - Note: Pass `--model <id> --effort <level>` only when `model` in `factory/pipeline.yaml` is non-null (`--effort` requires `--model`).
-5. **Human Decision Gates (`G1`, `G2`, `G3`) & Escalations:**
+5. **Human Decision Gates (`G1`, `G-UI`, `G2`, `G3`) & Escalations:**
    - Check `autonomy.default` (`gated` vs `autonomous`) and `gates.<G>.behavior` in `factory/pipeline.yaml`.
    - When human approval is needed:
      ```powershell
      orca orchestration gate-create --environment local --json --task <orca_task_id> --question "<clear prompt>" --options '["approve","answers-provided","reject"]'
      ```
+   - **After G1 — UI branch (M11):** If REQ/AC imply new or changed visible UI, set pending via `uv run factory ui require --note "<screen groups>"`, dispatch `ui_designer` (`codex`, owns `.sdd/ui/r<N>/**` only), then cross-vendor UI review (`antigravity` by default). After review, create **G-UI** with a link to `.sdd/ui/r<N>/index.html` and options like `Approve A` / `Approve B` / `Request changes` / `Reject all`. On resolve, record `uv run factory ui approve --group <id> --decision ui/decisions/<gate-id>.json`. If no UI change, `uv run factory ui skip --reason "<why>"` before `design --start`. Never start Design while `ui_approval.status` is `pending`.
 6. **Send Follow-ups & Answer Worker Questions (`uv run factory orca ...`):**
    - Prefer `uv run factory orca send|ask|reply|worker-read` so every message is passed via `--body-file` and logged to `events.jsonl`.
    - Send review feedback back to the author worker:

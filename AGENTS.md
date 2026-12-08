@@ -84,5 +84,6 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
 ## 5. Factory Configuration & Playbooks
 
 - Pipeline state machine, gates, budgets, Kanban columns, and role->agent mappings: `factory/pipeline.yaml`
-- Role playbooks: `factory/roles/*.md` (`coordinator.md`, `analyst.md`, `interrogator.md`, `architect.md`, `design_reviewer.md`, `planner.md`, `developer.md`, `reviewer.md`, `qa.md`, `auditor.md`, `reporter.md`)
+- Role playbooks: `factory/roles/*.md` (`coordinator.md`, `analyst.md`, `interrogator.md`, `ui_designer.md`, `architect.md`, `design_reviewer.md`, `planner.md`, `developer.md`, `reviewer.md`, `qa.md`, `auditor.md`, `reporter.md`)
+- UI approval (M11): after G1, if visible UI changes — UI Designer + human gate G-UI before Design; see `docs/plan/11-ui-approval.md` and `uv run factory ui --help`
 - Artifact & worker templates: `factory/templates/*`

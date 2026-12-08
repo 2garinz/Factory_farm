@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -276,6 +278,7 @@ def _initial_state(project: str, title: str, autonomy: str) -> dict[str, Any]:
         "gates": gates,
         "cards": {},
         "orca_task_map": {},
+        "ui_approval": None,
         "metrics": {
             "estimated_cost_usd": 0.0,
             "workers_started": 0,
@@ -405,6 +408,204 @@ def _auto_advance_cards(
     return moved
 
 
+_STAGE_ARTIFACTS = {
+    "intake": "00-brief.md",
+    "spec": "01-spec.md",
+    "grill_me": "02-questions.md",
+    "design": "03-design.md",
+    "design_review": "reviews/design-r1.md",
+    "decompose": "04-tasks.yaml",
+    "qa": "reports/test-report.md",
+    "sdd_audit": "reports/sdd-audit.md",
+    "report": "reports/final-report.md",
+}
+_GATE_STAGES = {"G1": "grill_me", "G2": "design_review", "G3": "report"}
+_OPEN_BLOCKERS = re.compile(
+    r"(?im)^\s*-?\s*\**Open `?blocker`? (?:questions|count):\**\s*`?(\d+)\b"
+)
+_GRILL_ME_ROUND = re.compile(r"(?im)^#+\s+Grill-me\b")
+_ASSUMPTIONS_FROM_BLOCKERS = re.compile(
+    r"(?im)^(?:#+\s*Assumptions from unresolved blockers\b|"
+    r"\s*-?\s*\**Open blockers converted to assumptions:\**\s*`?\d+)"
+)
+
+
+def _read_stage_file(project_dir: Path, relative: str) -> Path:
+    root = sdd_dir(project_dir).resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size == 0:
+        raise StateError(f"Missing, empty, or invalid stage artifact under .sdd/: {relative}")
+    return path
+
+
+def _stage_artifact(
+    project_dir: Path,
+    state: dict[str, Any],
+    stage_id: str,
+    override: str | None = None,
+) -> Path | None:
+    relative = override or state["stages"][stage_id].get("artifact") or _STAGE_ARTIFACTS.get(stage_id)
+    return _read_stage_file(project_dir, relative) if relative else None
+
+
+def _expect_status(content: str, label: str, expected: str) -> None:
+    if not re.search(
+        rf"(?im)^\s*-?\s*\**{re.escape(label)}:\**\s*`?{expected}`?\s*$", content
+    ):
+        raise StateError(f"Stage artifact must record '{label}: {expected}'.")
+
+
+def _task_cards(project_dir: Path, state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    plan_path = _read_stage_file(project_dir, "04-tasks.yaml")
+    try:
+        plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+        planned_ids = {task["id"] for epic in plan["epics"] for task in epic["tasks"]}
+    except (yaml.YAMLError, KeyError, TypeError) as exc:
+        raise StateError("Invalid 04-tasks.yaml. Run factory lint tasks.") from exc
+    cards = state.get("cards") or {}
+    if not planned_ids or any(task_id not in cards for task_id in planned_ids):
+        raise StateError("All planned tasks need cards. Run factory plan-to-orca.")
+    return {
+        task_id: card
+        for task_id, card in cards.items()
+        if task_id in planned_ids or card.get("type") in {"bug", "gap"}
+    }
+
+
+def _verify_stage_exit(
+    project_dir: Path, state: dict[str, Any], stage_id: str, artifact: str | None = None
+) -> Path | None:
+    """Check durable stage evidence before marking a transition complete."""
+    from factory.cli.linters import lint_spec, lint_tasks, parse_spec_file
+
+    path = _stage_artifact(project_dir, state, stage_id, artifact)
+    content = path.read_text(encoding="utf-8") if path else ""
+    if stage_id == "intake":
+        if not any(card.get("type") == "epic" for card in state["cards"].values()):
+            raise StateError("Intake requires an epic card and saved brief.")
+    elif stage_id in {"spec", "decompose"}:
+        lint = lint_spec(project_dir) if stage_id == "spec" else lint_tasks(project_dir)
+        if not lint.ok:
+            raise StateError(f"Cannot complete {stage_id}: " + "; ".join(lint.errors))
+    elif stage_id == "grill_me":
+        # Exit: no_unresolved_blockers_or_round_limit_reached.
+        # 02-questions.md can retain earlier rounds for the audit trail.
+        latest_round = _GRILL_ME_ROUND.split(content)[-1]
+        counts = _OPEN_BLOCKERS.findall(latest_round)
+        if not counts:
+            raise StateError("The Grill-me artifact must record the current count of open blocker questions.")
+        if any(int(count) != 0 for count in counts):
+            max_rounds = ALLOWED_LOOPBACKS[("grill_me", "spec")]
+            used_loops = int(state.get("loop_counts", {}).get("grill_me->spec", 0))
+            artifact_rounds = len(_GRILL_ME_ROUND.findall(content))
+            round_limit_reached = used_loops >= max_rounds or artifact_rounds >= max_rounds
+            if not round_limit_reached:
+                raise StateError("Grill-me still has unresolved blocker questions.")
+            if not _ASSUMPTIONS_FROM_BLOCKERS.search(latest_round):
+                raise StateError(
+                    "Grill-me round limit reached but remaining blockers were not "
+                    "recorded as assumptions in 02-questions.md."
+                )
+    elif stage_id == "design":
+        from factory.cli.ui_approval import approved_ui_refs
+
+        spec = parse_spec_file(_read_stage_file(project_dir, "01-spec.md"))
+        missing = [
+            req_id for req_id, req in spec.reqs.items()
+            if req["priority"] == "MUST" and not re.search(rf"\b{re.escape(req_id)}\b", content)
+        ]
+        if missing or not re.search(r"(?m)^#+\s+ADR-\d+\b", content):
+            raise StateError("Design must map all MUST requirements and document ADRs. "
+                             f"Missing requirements: {', '.join(missing) or 'none'}.")
+        missing_ui = [
+            item["group"]
+            for item in approved_ui_refs(project_dir, state)
+            if item["decision"] not in content.replace("\\", "/")
+        ]
+        if missing_ui:
+            raise StateError("Design must reference the approved UI decisions for: " + ", ".join(missing_ui))
+    elif stage_id == "design_review":
+        _expect_status(content, "Verdict", "approve")
+        vendors = re.search(
+            r"(?im)^#+ .*?reviewer:\s*`?(\w+)`?,\s*author:\s*`?(\w+)", content
+        )
+        if not vendors or any(vendor not in VALID_VENDORS for vendor in vendors.groups()) or vendors[1] == vendors[2]:
+            raise StateError("Design review must record an author and reviewer from different vendors.")
+    elif stage_id in {"implement", "code_review"}:
+        for task_id, card in _task_cards(project_dir, state).items():
+            if not (card.get("commit_sha") or card.get("merged_commit")):
+                raise StateError(f"{task_id} has no implementation commit.")
+            if stage_id == "code_review" and (
+                card.get("verdict") != "approve" or not card.get("merged_commit")
+                or card.get("author_vendor") not in VALID_VENDORS
+                or card.get("reviewer_vendor") not in VALID_VENDORS
+                or card["author_vendor"] == card["reviewer_vendor"]
+            ):
+                raise StateError(f"{task_id} must have cross-vendor approval and be merged before QA.")
+    elif stage_id == "qa":
+        _expect_status(content, "Overall Status", "pass")
+    elif stage_id == "sdd_audit":
+        _expect_status(content, "Verdict", "compliant")
+        from factory.cli.traceability import build_traceability, strict_trace_failures
+
+        matrix = build_traceability(project_dir, strict=True, write_output=False)
+        failures = strict_trace_failures(matrix)
+        if failures:
+            raise StateError("Strict traceability failed: " + "; ".join(failures))
+    elif stage_id == "report":
+        _read_stage_file(project_dir, "reports/final-report.html")
+    return path
+
+
+def _gate_snapshot(project_dir: Path, state: dict[str, Any], gate_id: str) -> dict[str, Any]:
+    stage_ids = {
+        "G1": ("spec", "grill_me"),
+        "G2": ("design", "design_review"),
+        "G3": ("qa", "sdd_audit", "report"),
+    }
+    paths = [_stage_artifact(project_dir, state, stage_id) for stage_id in stage_ids[gate_id]]
+    if gate_id == "G2":
+        api = sdd_dir(project_dir) / "openapi.yaml"
+        if api.is_file():
+            paths.append(_read_stage_file(project_dir, "openapi.yaml"))
+    if gate_id == "G3":
+        paths.append(_read_stage_file(project_dir, "reports/final-report.html"))
+    root = sdd_dir(project_dir).resolve()
+    return {
+        "run_id": state.get("orca_run_id"),
+        "artifacts": {
+            path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in paths if path
+        },
+    }
+
+
+def _snapshots_match(old: dict[str, Any] | None, new: dict[str, Any]) -> bool:
+    # A local project can receive its first Orca run ID after spec and design.
+    return bool(
+        old and old.get("artifacts") == new["artifacts"]
+        and (old.get("run_id") is None or old["run_id"] == new["run_id"])
+    )
+
+
+def _require_gate_approved(project_dir: Path, state: dict[str, Any], gate_id: str) -> None:
+    gate = state["gates"][gate_id]
+    if gate.get("status") != "approved":
+        raise StateError(f"Gate {gate_id} must be approved before advancing.")
+    if not _snapshots_match(gate.get("snapshot"), _gate_snapshot(project_dir, state, gate_id)):
+        raise StateError(f"Gate {gate_id} approval is stale. Review and approve the current artifacts.")
+
+
+def _require_prior_gates(project_dir: Path, state: dict[str, Any], stage_id: str) -> None:
+    for gate_id, gate_stage in _GATE_STAGES.items():
+        if STAGE_INDEX[gate_stage] < STAGE_INDEX[stage_id]:
+            _require_gate_approved(project_dir, state, gate_id)
+    if STAGE_INDEX[stage_id] >= STAGE_INDEX["design"]:
+        from factory.cli.ui_approval import require_ui_approval
+
+        require_ui_approval(project_dir, state)
+
+
 def transition_stage(
     project_dir: Path,
     stage_id: str,
@@ -446,6 +647,7 @@ def transition_stage(
             prev_id = STAGE_IDS[idx - 1]
             # Allow re-entering current_stage cleanly if a loopback already positioned it as in_progress.
             if stage_id == current_stage and target_rec["status"] == "in_progress":
+                _require_prior_gates(project_dir, state, stage_id)
                 if artifact:
                     target_rec["artifact"] = artifact
                 moved_cards = _auto_advance_cards(state, stage_id, "start", now)
@@ -470,6 +672,7 @@ def transition_stage(
                 raise StateError(
                     f"Stage '{stage_id}' is already done; use an allowed loopback instead."
                 )
+            _require_prior_gates(project_dir, state, stage_id)
 
         state["current_stage"] = stage_id
         target_rec["status"] = "in_progress"
@@ -505,6 +708,8 @@ def transition_stage(
                 f"Cannot complete stage '{stage_id}': current_stage='{current_stage}', "
                 f"status='{target_rec['status']}' (expected 'in_progress')."
             )
+        _require_prior_gates(project_dir, state, stage_id)
+        checked_artifact = _verify_stage_exit(project_dir, state, stage_id, artifact)
         target_rec["status"] = "done"
         target_rec["completed_at"] = now
         started_dt = parse_iso_datetime(target_rec.get("started_at"))
@@ -513,8 +718,11 @@ def transition_stage(
             target_rec["duration_sec"] = round(
                 max(0.0, (completed_dt - started_dt).total_seconds()), 3
             )
-        if artifact:
-            target_rec["artifact"] = artifact
+        if checked_artifact:
+            target_rec["artifact"] = checked_artifact.relative_to(sdd_dir(project_dir).resolve()).as_posix()
+        completed_gate = next((gid for gid, stage in _GATE_STAGES.items() if stage == stage_id), None)
+        if completed_gate:
+            target_rec["completion_snapshot"] = _gate_snapshot(project_dir, state, completed_gate)
         moved_cards = _auto_advance_cards(state, stage_id, "done", now)
         save_state(project_dir, state)
         append_event(
@@ -561,7 +769,9 @@ def transition_stage(
     loop_counts = state.setdefault("loop_counts", {})
     edge_key = f"{stage_id}->{loop_to}"
     used_loops = int(loop_counts.get(edge_key, 0))
-    if used_loops >= max_loops:
+    if stage_id == "code_review":
+        _count_review_returns(project_dir, state, max_loops, now)
+    elif used_loops >= max_loops:
         raise StateError(
             f"Loopback limit exceeded for '{edge_key}': {used_loops}/{max_loops} already used. "
             "Escalate to human intervention."
@@ -570,19 +780,28 @@ def transition_stage(
     loop_counts[edge_key] = used_loops + 1
     target_rec["loops"] = int(target_rec.get("loops", 0)) + 1
 
-    # Reset intermediate stages between target (exclusive) and source (inclusive) back to pending.
     target_idx = STAGE_INDEX[loop_to]
-    source_idx = STAGE_INDEX[stage_id]
-    for reset_idx in range(target_idx + 1, source_idx + 1):
+    for reset_idx in range(target_idx + 1, len(STAGE_IDS)):
         reset_id = STAGE_IDS[reset_idx]
         stages[reset_id]["status"] = "pending"
         stages[reset_id]["completed_at"] = None
+        stages[reset_id]["started_at"] = None
+        stages[reset_id]["duration_sec"] = None
+        stages[reset_id]["artifact"] = None
+        stages[reset_id].pop("completion_snapshot", None)
+
+    invalidated = []
+    for gate_id, gate in state["gates"].items():
+        if STAGE_INDEX[gate["stage"]] >= target_idx and (gate.get("snapshot") or gate.get("resolved_at")):
+            invalidated.append(gate_id)
+            _reset_gate(gate)
 
     dest_rec = stages[loop_to]
     dest_rec["status"] = "in_progress"
     dest_rec["started_at"] = now
     dest_rec["completed_at"] = None
     dest_rec["duration_sec"] = None
+    dest_rec.pop("completion_snapshot", None)
     if artifact:
         target_rec["artifact"] = artifact
     state["current_stage"] = loop_to
@@ -591,12 +810,51 @@ def transition_stage(
     append_event(
         project_dir,
         action="stage_loopback",
-        message=note or f"Loopback {edge_key} ({used_loops + 1}/{max_loops})",
+        message=note or (
+            f"Loopback {edge_key} ({used_loops + 1} overall, cap {max_loops} per task)"
+            if stage_id == "code_review" else f"Loopback {edge_key} ({used_loops + 1}/{max_loops})"
+        ),
         stage=loop_to,
         role="coordinator",
         artifact=artifact,
     )
+    for gate_id in invalidated:
+        append_event(project_dir, "gate_invalidated", f"{gate_id} invalidated by {edge_key}",
+                     stage=loop_to, role="coordinator")
     return state
+
+
+def _count_review_returns(project_dir: Path, state: dict[str, Any], limit: int, now: str) -> None:
+    requested = {
+        task_id: card for task_id, card in state["cards"].items()
+        if card.get("verdict") == "changes_requested" and card.get("column") != "blocked"
+        and card.get("last_returned_review_round") != (card.get("review_round") or 0)
+    }
+    if not requested:
+        raise StateError("Code review loopback requires a task with a new changes_requested verdict.")
+    eligible = 0
+    for task_id, card in requested.items():
+        used = int(card.get("review_returns") or 0)
+        if used >= limit:
+            card["column"] = "blocked"
+            card["updated_at"] = now
+            append_event(project_dir, "review_limit_exceeded",
+                         f"{task_id} reached {limit} review returns. Escalate to human intervention.",
+                         card_id=task_id, role="coordinator")
+        else:
+            card["review_returns"] = used + 1
+            card["last_returned_review_round"] = card.get("review_round") or 0
+            eligible += 1
+    if not eligible:
+        save_state(project_dir, state)
+        raise StateError(f"Code review loopback limit exceeded for affected tasks ({limit} each).")
+
+
+def _reset_gate(gate: dict[str, Any]) -> None:
+    for key in ("task_id", "orca_gate_id", "note", "created_at", "resolved_at",
+                "snapshot", "decision_source", "orca_receipt", "orca_mode", "release_tag"):
+        gate.pop(key, None)
+    gate["status"] = "pending"
 
 
 def update_gate(
@@ -611,6 +869,7 @@ def update_gate(
     tag: str | None = None,
     force_tag: bool = False,
     live: bool = False,
+    local: bool = False,
     orca_client: Any | None = None,
 ) -> dict[str, Any]:
     """Create, approve, or reject a human decision gate (G1, G2, G3)."""
@@ -621,9 +880,50 @@ def update_gate(
     actions_selected = int(approve) + int(reject) + int(create)
     if actions_selected != 1:
         raise StateError("Specify exactly one of --create, --approve, or --reject.")
+    if live and local:
+        raise StateError("Specify at most one of --live or --local.")
 
     state = load_state(project_dir)
+    # Fail-closed: a real Orca run implies live gate ops unless --local escape hatch.
+    run_id = state.get("orca_run_id")
+    has_live_run = bool(run_id) and not str(run_id).startswith("run_dry_")
+    if has_live_run and not local:
+        live = True
+
     gate = state["gates"][norm_gate]
+    stage_id = _GATE_STAGES[norm_gate]
+    stage = state["stages"][stage_id]
+    if state["current_stage"] != stage_id or stage["status"] not in {"in_progress", "done"}:
+        raise StateError(f"Gate {norm_gate} is only active during {stage_id}.")
+    if norm_gate == "G3" and stage["status"] != "done":
+        raise StateError("Gate G3 requires a completed report before release acceptance.")
+    if tag is not None and (not approve or norm_gate != "G3" or not tag.strip()):
+        raise StateError("A nonempty release tag requires Gate G3 approval.")
+    if live and create and not task_id:
+        raise StateError("Live gate creation requires an Orca task ID.")
+    if live and task_id and (task_id.startswith("orca_t_") or task_id.startswith("run_dry_")):
+        raise StateError("A dry-run identifier cannot be used to open a live gate.")
+    remote_mode = "live" if live else "dry-run"
+    if gate.get("orca_gate_id") and (
+        gate.get("orca_mode", "dry-run" if gate["orca_gate_id"].startswith("gate_dry_") else "live")
+        != remote_mode
+    ):
+        raise StateError(f"Gate {norm_gate} belongs to a different Orca execution mode.")
+
+    snapshot = _gate_snapshot(project_dir, state, norm_gate)
+    if stage["status"] == "done" and not _snapshots_match(stage.get("completion_snapshot"), snapshot):
+        raise StateError(f"Gate {norm_gate} does not match the artifacts at {stage_id} completion.")
+    if approve:
+        _verify_stage_exit(project_dir, state, stage_id)
+        _require_prior_gates(project_dir, state, stage_id)
+        if gate.get("created_at") and not _snapshots_match(gate.get("snapshot"), snapshot):
+            raise StateError(f"Gate {norm_gate} was opened for older artifacts. Open a new decision.")
+    if live and not create and not gate.get("orca_gate_id"):
+        raise StateError(
+            f"Open Gate {norm_gate} in live Orca before resolving it "
+            f"(missing orca_gate_id while orca_run_id={run_id!r}). "
+            "Use --create --live first, or pass --local to approve without an Orca receipt."
+        )
     now = utc_now_iso()
 
     client = orca_client
@@ -633,24 +933,53 @@ def update_gate(
         client = OrcaClient() if live else DryRunOrcaClient(project_dir)
 
     if create:
+        if (
+            gate.get("status") == "pending" and gate.get("created_at")
+            and _snapshots_match(gate.get("snapshot"), snapshot)
+            and gate.get("task_id") == task_id
+            and (not live or gate.get("orca_gate_id"))
+        ):
+            return state
         resolved_orca_task = task_id
         if resolved_orca_task and resolved_orca_task in state.get("orca_task_map", {}):
             resolved_orca_task = state["orca_task_map"][resolved_orca_task]
+        if live and resolved_orca_task and resolved_orca_task.startswith("orca_t_"):
+            raise StateError("A dry-run task mapping cannot be used to open a live gate.")
 
-        gate["status"] = "pending"
+        _reset_gate(gate)
         gate["task_id"] = task_id
         gate["note"] = note
         gate["created_at"] = now
         gate["resolved_at"] = None
+        gate["snapshot"] = snapshot
 
-        if client is not None and resolved_orca_task:
+        if live:
+            if client is None or not resolved_orca_task:
+                raise StateError("Live gate creation requires an Orca task ID and client.")
             question = note or f"Decision gate {norm_gate} at stage {gate['stage']}"
+            options = load_pipeline_config().get("gates", {}).get(norm_gate, {}).get("options")
             receipt = client.gate_create(
                 task_id=resolved_orca_task,
                 question=question,
-                options=["approve", "reject"],
+                options=options or ["approve", "reject"],
             )
-            gate["orca_gate_id"] = receipt.get("id")
+            orca_id = receipt.get("id") or receipt.get("gateId")
+            if not orca_id:
+                raise StateError(f"Orca did not return an ID for {norm_gate}.")
+            gate["orca_gate_id"] = orca_id
+            gate["orca_mode"] = remote_mode
+        elif client is not None and resolved_orca_task:
+            question = note or f"Decision gate {norm_gate} at stage {gate['stage']}"
+            options = load_pipeline_config().get("gates", {}).get(norm_gate, {}).get("options")
+            receipt = client.gate_create(
+                task_id=resolved_orca_task,
+                question=question,
+                options=options or ["approve", "reject"],
+            )
+            if not (receipt.get("id") or receipt.get("gateId")):
+                raise StateError(f"Orca did not return an ID for {norm_gate}.")
+            gate["orca_gate_id"] = receipt.get("id") or receipt["gateId"]
+            gate["orca_mode"] = remote_mode
 
         save_state(project_dir, state)
         append_event(
@@ -663,16 +992,42 @@ def update_gate(
         )
         return state
 
-    resolution = "approve" if approve else "reject"
+    resolution = ("accept" if norm_gate == "G3" else "approve") if approve else "reject"
+    if live:
+        orca_task = gate.get("task_id")
+        mapped_task = (state.get("orca_task_map") or {}).get(orca_task, orca_task)
+        records = client.gate_list(task_id=mapped_task, run_id=state.get("orca_run_id"))
+        receipt = next(
+            (record for record in records if (record.get("id") or record.get("gateId")) == gate["orca_gate_id"]),
+            None,
+        )
+        if not receipt or receipt.get("status") != "resolved":
+            raise StateError(f"Gate {norm_gate} is awaiting resolution in Orca.")
+        actual = receipt.get("resolution")
+        non_approving_options = {
+            "G1": {"answers-provided", "reject"},
+            "G2": {"changes-requested", "reject"},
+            "G3": {"request-fixes", "reject"},
+        }
+        accepted = {resolution} if approve else non_approving_options[norm_gate]
+        if actual not in accepted:
+            raise StateError(
+                f"Gate {norm_gate} resolved as {actual!r} in Orca, expected one of {sorted(accepted)}."
+            )
+        gate["orca_receipt"] = receipt
     gate["status"] = "approved" if approve else "rejected"
     gate["resolved_at"] = now
+    gate["snapshot"] = snapshot
+    gate["decision_source"] = (
+        "orca" if live else "automatic" if approve and gate.get("mode") == "auto" else "local"
+    )
     if note is not None:
         gate["note"] = note
     if task_id is not None:
         gate["task_id"] = task_id
 
-    if client is not None and gate.get("orca_gate_id"):
-        client.gate_resolve(gate_id=gate["orca_gate_id"], resolution=resolution)
+    if not live and client is not None and gate.get("orca_gate_id"):
+        gate["orca_receipt"] = client.gate_resolve(gate_id=gate["orca_gate_id"], resolution=resolution)
 
     tagged_name: str | None = None
     if norm_gate == "G3" and approve and tag is not None:
@@ -727,7 +1082,7 @@ def update_gate(
         message=note or f"Gate {norm_gate} {gate['status']}",
         stage=gate["stage"],
         card_id=gate.get("task_id"),
-        role="human",
+        role={"orca": "orca", "automatic": "coordinator", "local": "human"}[gate["decision_source"]],
     )
     if tagged_name is not None:
         append_event(

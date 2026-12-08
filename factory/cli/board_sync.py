@@ -25,7 +25,6 @@ from factory.cli.state import (
     atomic_write_text,
     load_state,
     read_events,
-    save_state,
 )
 from factory.cli.traceability import build_traceability
 
@@ -187,61 +186,78 @@ def _compute_metrics(
 def _reconcile_live_orca(
     state: dict[str, Any],
     orca_client: OrcaClientProtocol,
-) -> tuple[list[dict[str, Any]], bool]:
-    """Pull tasks and workers from Orca and merge live execution status without losing SDD columns."""
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Overlay Orca data on this board's in-memory snapshot, never on disk state."""
     run_id = state.get("orca_run_id")
-    cards = state.get("cards") or {}
-    orca_id_to_card = {
-        card.get("orca_task_id"): cid
-        for cid, card in cards.items()
-        if isinstance(card, dict) and card.get("orca_task_id")
-    }
-    state_changed = False
+    sources = {"tasks": "ok", "workers": "ok"}
 
     try:
         orca_tasks = orca_client.task_list(run_id=run_id)
     except (OrcaError, OSError):
         orca_tasks = []
+        sources["tasks"] = "unavailable"
 
     try:
         orca_workers = orca_client.worker_list(run_id=run_id)
     except (OrcaError, OSError):
         orca_workers = []
+        sources["workers"] = "unavailable"
 
-    for ot in orca_tasks:
-        otid = ot.get("id")
-        cid = orca_id_to_card.get(otid)
-        if not cid:
+    statuses = {t["id"]: t["status"] for t in orca_tasks if t.get("id") and t.get("status")}
+    active_workers = [
+        w for w in orca_workers if str(w.get("terminalState")).lower() in {"active", "running"}
+    ]
+    by_task = {
+        w.get("taskId") or w.get("task_id"): w
+        for w in active_workers
+        if w.get("taskId") or w.get("task_id")
+    }
+    subtask_status = {"completed": "done", "dispatched": "in_progress", "running": "in_progress"}
+    for card in (state.get("cards") or {}).values():
+        if not isinstance(card, dict):
             continue
-        card = cards[cid]
-        new_status = ot.get("status")
-        if new_status and card.get("orca_status") != new_status:
+        subtasks = card.get("subtasks") or {}
+        for sub in subtasks.values() if isinstance(subtasks, dict) else subtasks:
+            if not isinstance(sub, dict):
+                continue
+            status = statuses.get(sub.get("orca_task_id"))
+            if status:
+                sub["status"] = subtask_status.get(status, status)
+
+        task_id = card.get("orca_task_id")
+        new_status = statuses.get(task_id)
+        if new_status:
             card["orca_status"] = new_status
-            state_changed = True
             if new_status == "ready" and card.get("column") == "backlog":
                 card["column"] = "ready"
             elif new_status == "blocked" and card.get("column") not in {"done", "blocked"}:
                 card["column"] = "blocked"
 
-    active_workers: list[dict[str, Any]] = []
-    for w in orca_workers:
-        active_workers.append(w)
-        wtid = w.get("taskId") or w.get("task_id")
-        cid = orca_id_to_card.get(wtid)
-        if cid and str(w.get("terminalState", "")).lower() == "active":
-            card = cards[cid]
-            agent_vendor = w.get("agent") or (card.get("agent") or {}).get("vendor")
-            role = (card.get("agent") or {}).get("role") or "developer"
-            card["agent"] = {
-                "role": role,
-                "vendor": agent_vendor,
-                "dispatch": w.get("dispatchId") or w.get("id"),
-            }
-            if card.get("column") in {"backlog", "ready"}:
-                card["column"] = "review" if role == "reviewer" else "in_progress"
-            state_changed = True
+        # A separate review task must not replace the implementation task's status.
+        review_id = (card.get("review_dispatch") or {}).get("task_id")
+        review_worker = by_task.get(review_id)
+        worker = review_worker or by_task.get(task_id)
+        if not worker:
+            continue
+        agent = card.get("agent") or {}
+        role = agent.get("role") or "developer"
+        vendor = agent.get("vendor")
+        if review_worker:
+            role = "reviewer"
+            vendor = card.get("reviewer_vendor")
+        elif review_id and role == "reviewer":
+            # The implementation resumed after a prior review.
+            role = "developer"
+            vendor = card.get("author_vendor")
+        card["agent"] = {
+            "role": role,
+            "vendor": worker.get("agent") or vendor,
+            "dispatch": worker.get("dispatchId") or worker.get("id"),
+        }
+        if card.get("column") in {"backlog", "ready", "in_progress", "changes_requested"}:
+            card["column"] = "review" if role == "reviewer" else "in_progress"
 
-    return active_workers, state_changed
+    return active_workers, sources
 
 
 def _serialize_board_stages(state_stages: dict[str, Any]) -> list[dict[str, Any]]:
@@ -325,13 +341,11 @@ def sync_board(
     cards: dict[str, dict[str, Any]] = state.get("cards") or {}
 
     workers: list[dict[str, Any]] = []
+    sources = {"tasks": "offline", "workers": "offline"}
     if live_orca or orca_client is not None:
         client = orca_client if orca_client is not None else OrcaClient()
-        workers, state_changed = _reconcile_live_orca(state, client)
-        if state_changed:
-            save_state(project_dir, state)
-
-    if not workers:
+        workers, sources = _reconcile_live_orca(state, client)
+    else:
         for cid, card in cards.items():
             if not isinstance(card, dict):
                 continue
@@ -344,12 +358,12 @@ def sync_board(
             }:
                 workers.append(
                     {
-                        "dispatchId": agent.get("dispatch") or f"disp_{cid}",
+                        "dispatchId": agent.get("dispatch"),
                         "taskId": cid,
                         "role": agent.get("role"),
                         "agent": agent.get("vendor"),
-                        "terminalState": "running",
-                        "worktree": f".orca/worktrees/task-{cid}",
+                        "terminalState": "unverified",
+                        "worktree": card.get("worktree_path"),
                     }
                 )
 
@@ -398,6 +412,7 @@ def sync_board(
         "cards": _serialize_board_cards(cards),
         "reqs": reqs_map,
         "workers": workers,
+        "orca_sync": sources,
         "events": events,
         "metrics": metrics,
     }

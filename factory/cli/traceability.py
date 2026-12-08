@@ -6,6 +6,9 @@ import json
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from collections import defaultdict, deque
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -73,8 +76,6 @@ def _extract_mentions(
             found_acs.add(matched_ac)
             if matched_ac in ac_to_req:
                 found_reqs.add(ac_to_req[matched_ac])
-            elif ac_num_prefix in num_to_req:
-                found_reqs.add(num_to_req[ac_num_prefix])
 
     return found_reqs, found_acs
 
@@ -176,97 +177,204 @@ def _scan_git_commits(
     return commits_by_req
 
 
+@dataclass
+class _Case:
+    file: str
+    name: str  # Fully qualified name as rendered by the corresponding JUnit reporter.
+    title: str  # Only the test's own title supplies requirement and criterion IDs.
+    status: str
+    source: str
+    project: str = ""
+
+
+def _test_file(name: str, project_dir: Path) -> str:
+    """Vitest JSON uses absolute paths, JUnit uses project-relative paths."""
+    name = name.replace("\\", "/").removeprefix("./")
+    if name.startswith("/") or re.match(r"^[A-Za-z]:/", name):
+        # The report may have been produced on another checkout or OS.
+        name = name.rsplit(f"/{project_dir.name}/", 1)[-1]
+    return name
+
+
+def _junit_cases(root: ET.Element, source: str, project_dir: Path) -> Iterator[_Case]:
+    for suite in root.iter():
+        if suite.tag == "testcase" and suite is root:
+            cases = [root]
+        elif suite.tag in {"testsuite", "testsuites"}:
+            cases = suite.findall("testcase")
+        else:
+            continue
+        for tc in cases:
+            name = tc.get("name", "")
+            # Playwright stores the project name in hostname. Vitest stores the host.
+            host = suite.get("hostname", "")
+            if host:
+                name = name.removeprefix(f"[{host}] ")
+            file = tc.get("classname") or tc.get("file") or suite.get("name", "")
+            if tc.find("failure") is not None or tc.find("error") is not None:
+                status = "failed"
+            elif tc.find("skipped") is not None:
+                status = "skipped"
+            else:
+                status = "passed"
+            # Vitest and Playwright flatten describe blocks into the testcase name.
+            # Do not mistake a numeric comparison like "size > 500" for a suite.
+            title = re.split(r" › | > (?!\d)|::", name)[-1]
+            yield _Case(_test_file(file, project_dir), name, title, status, source, host)
+
+
+def _vitest_cases(payload: dict, source: str, project_dir: Path) -> Iterator[_Case]:
+    for suite in payload["testResults"]:
+        if not isinstance(suite, dict):
+            continue
+        file = _test_file(suite.get("name") or "", project_dir)
+        for assertion in suite.get("assertionResults") or []:
+            if not isinstance(assertion, dict):
+                continue
+            ancestors = assertion.get("ancestorTitles") or []
+            title = assertion.get("title") or ""
+            if not title:
+                full = assertion.get("fullName") or ""
+                title = full.removeprefix(" ".join(ancestors)).strip().split(" > ")[-1]
+            name = " > ".join([*ancestors, title])
+            raw = str(assertion.get("status", "")).lower()
+            status = "failed" if raw in {"failed", "timedout", "interrupted"} else (
+                "passed" if raw == "passed" else "skipped"
+            )
+            yield _Case(file, name, title, status, source)
+
+
+def _playwright_cases(
+    suites: list, source: str, project_dir: Path, parents: tuple[str, ...] = ()
+) -> Iterator[_Case]:
+    for suite in suites:
+        if not isinstance(suite, dict):
+            continue
+        # The outer suite is the filename; JUnit only prints nested describe titles.
+        path = (*parents, suite.get("title") or "")
+        yield from _playwright_cases(suite.get("suites") or [], source, project_dir, path)
+        for spec in suite.get("specs") or []:
+            if not isinstance(spec, dict):
+                continue
+            title = spec.get("title") or ""
+            name = " › ".join([*path[1:], title])
+            file = _test_file(spec.get("file") or suite.get("file") or path[0], project_dir)
+            for test in spec.get("tests") or []:
+                if not isinstance(test, dict):
+                    continue
+                attempts = [r.get("status") for r in test.get("results") or [] if isinstance(r, dict)]
+                # A retry is one test. Flaky or unexpected outcomes are not clean passes.
+                if test.get("status") in {"unexpected", "flaky"} or any(
+                    s in {"failed", "timedOut", "interrupted"} for s in attempts
+                ):
+                    status = "failed"
+                elif attempts and attempts[-1] == "passed" and test.get("status") != "skipped":
+                    status = "passed"
+                else:
+                    status = "skipped"
+                yield _Case(file, name, title, status, source, test.get("projectName") or "")
+
+
+def _normalize_case_name(name: str) -> str:
+    """Collapse Vitest ` > ` and Playwright ` › ` separators for cross-format identity."""
+    return name.replace(" › ", " > ")
+
+
+def _case_identity_keys(case: _Case) -> list[tuple[str, str, str]]:
+    """Identity keys: classname/file + name, then file + leaf title (any project / none)."""
+    normalized = _normalize_case_name(case.name)
+    keys = [
+        (case.file, normalized, case.project),
+        (case.file, normalized, ""),
+        (case.file, case.title, case.project),
+        (case.file, case.title, ""),
+    ]
+    seen: set[tuple[str, str, str]] = set()
+    ordered: list[tuple[str, str, str]] = []
+    for key in keys:
+        if key not in seen:
+            seen.add(key)
+            ordered.append(key)
+    return ordered
+
+
+def _merge_exports(native: list[_Case], junit: list[_Case]) -> Iterator[_Case]:
+    """Pair native and XML exports one-to-one, preserving parametrizations and projects."""
+    pending: dict[tuple[str, str, str], deque[_Case]] = defaultdict(deque)
+    owned: dict[int, list[tuple[str, str, str]]] = {}
+    for case in native:
+        keys = _case_identity_keys(case)
+        owned[id(case)] = keys
+        for key in keys:
+            pending[key].append(case)
+    severity = {"passed": 0, "skipped": 1, "failed": 2}
+    for case in junit:
+        other: _Case | None = None
+        for key in _case_identity_keys(case):
+            matches = pending.get(key)
+            if matches:
+                other = matches.popleft()
+                break
+        if other is None:
+            yield case
+            continue
+        # Drop this native case from every alias queue so it cannot rematch.
+        for alias in owned.get(id(other), ()):
+            queue = pending.get(alias)
+            if not queue:
+                continue
+            pending[alias] = deque(c for c in queue if c is not other)
+        if severity[case.status] > severity[other.status]:
+            other.status, other.source = case.status, case.source
+    yield from native
+
+
 def _parse_test_reports(
     project_dir: Path,
     num_to_req: dict[str, str],
     ac_to_req: dict[str, str],
 ) -> tuple[bool, dict[str, list[dict[str, str]]], dict[str, list[dict[str, str]]]]:
-    """Parse Vitest JSON and JUnit XML reports under <project>/reports/ (and .sdd/reports/)."""
+    """Parse Vitest/Playwright JSON and JUnit XML from both report directories."""
     req_cases: dict[str, list[dict[str, str]]] = {}
     ac_cases: dict[str, list[dict[str, str]]] = {}
     has_reports = False
-
-    candidate_dirs = [project_dir / "reports", project_dir / ".sdd" / "reports"]
+    native: list[_Case] = []
+    junit: list[_Case] = []
     seen_files: set[Path] = set()
-
-    for rdir in candidate_dirs:
-        if not rdir.is_dir():
-            continue
-        for file_path in sorted(rdir.rglob("*")):
-            if not file_path.is_file():
+    for rdir in (project_dir / "reports", project_dir / ".sdd" / "reports"):
+        for path in sorted(rdir.rglob("*")):
+            if not path.is_file() or path.name == "traceability.json":
                 continue
-            resolved = file_path.resolve()
+            resolved = path.resolve()
             if resolved in seen_files:
                 continue
             seen_files.add(resolved)
-            suffix = file_path.suffix.lower()
+            try:
+                if path.suffix.lower() == ".xml":
+                    root = ET.parse(path).getroot()
+                    if root.tag in {"testsuite", "testsuites", "testcase"}:
+                        has_reports = True
+                        junit.extend(_junit_cases(root, path.name, project_dir))
+                elif path.suffix.lower() == ".json":
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                    if not isinstance(payload, dict):
+                        continue
+                    if isinstance(payload.get("testResults"), list):
+                        has_reports = True
+                        native.extend(_vitest_cases(payload, path.name, project_dir))
+                    elif isinstance(payload.get("suites"), list):
+                        has_reports = True
+                        native.extend(_playwright_cases(payload["suites"], path.name, project_dir))
+            except (json.JSONDecodeError, ET.ParseError, OSError, UnicodeError):
+                continue
 
-            if suffix == ".json" and file_path.name != "traceability.json":
-                try:
-                    payload = json.loads(file_path.read_text(encoding="utf-8"))
-                except (json.JSONDecodeError, OSError):
-                    continue
-                if isinstance(payload, dict) and isinstance(payload.get("testResults"), list):
-                    has_reports = True
-                    for suite in payload["testResults"]:
-                        if not isinstance(suite, dict):
-                            continue
-                        for assertion in suite.get("assertionResults") or []:
-                            if not isinstance(assertion, dict):
-                                continue
-                            ancestors = " ".join(assertion.get("ancestorTitles") or [])
-                            full_name = assertion.get("fullName") or ""
-                            title = assertion.get("title") or ""
-                            text = f"{ancestors} {full_name} {title}".strip()
-                            raw_status = str(assertion.get("status", "")).lower()
-                            if raw_status == "passed":
-                                status = "passed"
-                            elif raw_status in {"failed", "timedout"}:
-                                status = "failed"
-                            else:
-                                status = "skipped"
-                            reqs_found, acs_found = _extract_mentions(text, num_to_req, ac_to_req)
-                            case_rec = {
-                                "name": full_name or title or "unnamed",
-                                "status": status,
-                                "source": file_path.name,
-                            }
-                            for r in reqs_found:
-                                req_cases.setdefault(r, []).append(case_rec)
-                            for a in acs_found:
-                                ac_cases.setdefault(a, []).append(case_rec)
-
-            elif suffix == ".xml":
-                try:
-                    tree = ET.parse(str(file_path))
-                except (ET.ParseError, OSError):
-                    continue
-                root = tree.getroot()
-                if root.tag not in {"testsuite", "testsuites", "testcase"}:
-                    continue
-                testcases = [root] if root.tag == "testcase" else root.findall(".//testcase")
-                has_reports = True
-                for tc in testcases:
-                    name = tc.attrib.get("name", "")
-                    classname = tc.attrib.get("classname", "")
-                    text = f"{classname} {name}".strip()
-                    if tc.find("failure") is not None or tc.find("error") is not None:
-                        status = "failed"
-                    elif tc.find("skipped") is not None:
-                        status = "skipped"
-                    else:
-                        status = "passed"
-                    reqs_found, acs_found = _extract_mentions(text, num_to_req, ac_to_req)
-                    case_rec = {
-                        "name": name or classname or "unnamed",
-                        "status": status,
-                        "source": file_path.name,
-                    }
-                    for r in reqs_found:
-                        req_cases.setdefault(r, []).append(case_rec)
-                    for a in acs_found:
-                        ac_cases.setdefault(a, []).append(case_rec)
-
+    for case in _merge_exports(native, junit):
+        reqs, acs = _extract_mentions(case.title, num_to_req, ac_to_req)
+        record = {"name": case.name, "status": case.status, "source": case.source}
+        for req_id in reqs:
+            req_cases.setdefault(req_id, []).append(record)
+        for ac_id in acs:
+            ac_cases.setdefault(ac_id, []).append(record)
     return has_reports, req_cases, ac_cases
 
 

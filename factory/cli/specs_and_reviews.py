@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -40,14 +41,95 @@ DEFAULT_ROLE_HINTS: dict[str, str] = {
 }
 
 
+def verify_review_approval(
+    project_dir: Path,
+    task_id: str,
+    card: dict[str, Any],
+    *,
+    branch: str,
+    commit_sha: str,
+) -> Path:
+    """Require the latest review artifact to approve the exact task branch tip."""
+    directory = project_dir / ".sdd" / "reviews"
+    pattern = re.compile(rf"{re.escape(task_id)}-r([1-9]\d*)\.md")
+    reviews: dict[int, Path] = {}
+    if directory.is_dir():
+        for path in directory.iterdir():
+            match = pattern.fullmatch(path.name)
+            if match and path.is_file():
+                reviews[int(match[1])] = path
+    if not reviews:
+        raise StateError(f"Cannot merge '{task_id}': missing a code review report in {directory}.")
+    round_no = max(reviews)
+    report = reviews[round_no]
+    author = card.get("author_vendor")
+    reviewer = card.get("reviewer_vendor")
+    if card.get("review_round") not in (None, 0, round_no):
+        raise StateError(f"Cannot merge '{task_id}': missing a report for the current review round.")
+
+    text = report.read_text(encoding="utf-8-sig")
+    current_header = f"# Review {task_id} round {round_no} - reviewer: {reviewer}, author: {author}"
+    pilot_header = rf"# Code Review {re.escape(task_id)}\s*[—-]\s*round {round_no} \(reviewer: {re.escape(str(reviewer))}, author: {re.escape(str(author))}\)"
+    first_line = text.strip().split("\n", 1)[0].strip()
+    if first_line != current_header and not re.fullmatch(pilot_header, first_line):
+        raise StateError(f"Cannot merge '{task_id}': task, round, or vendors do not match {report.name}.")
+
+    verdicts = re.findall(r"^Verdict:\s*([^\r\n]+)$", text, re.MULTILINE)
+    branches = re.findall(r"^- \*\*Branch:\*\*\s*([^\r\n]+)$", text, re.MULTILINE)
+    commits = re.findall(r"^- \*\*Commit:\*\*\s*([^\r\n]+)$", text, re.MULTILINE)
+    expected_commit = rf"`?{commit_sha}`?(?:\s+\(`?{commit_sha[:7]}`?\))?"
+    if len(verdicts) != 1 or verdicts[0].strip() != "approve":
+        raise StateError(f"Cannot merge '{task_id}': latest report {report.name} does not approve.")
+    if len(branches) != 1 or branches[0].strip().strip('`') != branch:
+        raise StateError(f"Cannot merge '{task_id}': review in {report.name} is for another branch.")
+    if len(commits) != 1 or not re.fullmatch(expected_commit, commits[0].strip()):
+        raise StateError(f"Cannot merge '{task_id}': review in {report.name} is for another commit SHA.")
+
+    dispatch = card.get("review_dispatch")
+    if dispatch is not None and (
+        not isinstance(dispatch, dict)
+        or dispatch.get("round") != round_no
+        or dispatch.get("sha") != commit_sha
+        or dispatch.get("author_vendor") != author
+        or dispatch.get("reviewer_vendor") != reviewer
+        or not dispatch.get("task_id")
+        or not dispatch.get("dispatch_id")
+    ):
+        raise StateError(f"Cannot merge '{task_id}': report does not match the recorded review dispatch.")
+    return report
+
+
+def get_cross_review_map() -> dict[str, str]:
+    """Load cross_review_map from pipeline.yaml (SSOT), else CIRCULAR_REVIEW_MAP."""
+    cfg = load_pipeline_config()
+    raw = cfg.get("cross_review_map")
+    if not isinstance(raw, dict):
+        policy = cfg.get("review_policy")
+        raw = policy.get("cross_review_map") if isinstance(policy, dict) else None
+    if not isinstance(raw, dict) or not raw:
+        return dict(CIRCULAR_REVIEW_MAP)
+
+    normalized: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            return dict(CIRCULAR_REVIEW_MAP)
+        author = key.strip().lower()
+        reviewer = value.strip().lower()
+        if author not in VALID_VENDORS or reviewer not in VALID_VENDORS or author == reviewer:
+            return dict(CIRCULAR_REVIEW_MAP)
+        normalized[author] = reviewer
+    return normalized if normalized else dict(CIRCULAR_REVIEW_MAP)
+
+
 def pick_reviewer(author_vendor: str) -> str:
-    """Return a circularly distinct reviewer vendor for a given author vendor."""
+    """Return a distinct reviewer vendor for a given author via cross_review_map."""
     normalized = author_vendor.strip().lower()
-    if normalized not in CIRCULAR_REVIEW_MAP:
+    review_map = get_cross_review_map()
+    if normalized not in review_map:
         raise ValidationError(
             f"Unknown vendor '{author_vendor}'. Expected one of: {', '.join(VALID_VENDORS)}"
         )
-    reviewer = CIRCULAR_REVIEW_MAP[normalized]
+    reviewer = review_map[normalized]
     assert reviewer != normalized
     return reviewer
 
@@ -99,6 +181,14 @@ def pick_reviewer_for_task(
     cards = state.setdefault("cards", {})
     card = cards.get(task_id)
 
+    if (
+        author_vendor
+        and isinstance(card, dict)
+        and card.get("commit_sha")
+        and author_vendor.strip().lower() != card.get("author_vendor")
+    ):
+        raise StateError(f"Author vendor cannot change after task '{task_id}' has a recorded commit.")
+
     resolved_author = author_vendor
     if not resolved_author and isinstance(card, dict):
         resolved_author = card.get("author_vendor")
@@ -113,7 +203,15 @@ def pick_reviewer_for_task(
             "Pass --author <vendor> or run `plan-to-orca` first."
         )
 
+    review_dispatch = card.get("review_dispatch") if isinstance(card, dict) else None
     reviewer = pick_reviewer(resolved_author)
+    if (
+        isinstance(review_dispatch, dict)
+        and review_dispatch.get("author_vendor") == resolved_author
+        and review_dispatch.get("reviewer_vendor") in VALID_VENDORS
+        and review_dispatch["reviewer_vendor"] != resolved_author
+    ):
+        reviewer = review_dispatch["reviewer_vendor"]
     if card is not None:
         card["author_vendor"] = resolved_author.strip().lower()
         card["reviewer_vendor"] = reviewer

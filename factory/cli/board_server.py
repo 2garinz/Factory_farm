@@ -14,6 +14,9 @@ from urllib.parse import parse_qs, urlparse
 from factory.cli.board_sync import sync_board
 from factory.cli.models import PACKAGE_ROOT
 
+# Minimum seconds between live Orca syncs when multiple SSE/HTTP clients share a server.
+DEFAULT_LIVE_SYNC_MIN_INTERVAL = 1.0
+
 
 class FactoryBoardHTTPServer(ThreadingHTTPServer):
     """Threaded HTTP server carrying project and UI directory context."""
@@ -27,12 +30,35 @@ class FactoryBoardHTTPServer(ThreadingHTTPServer):
         project_dir: Path,
         board_ui_dir: Path,
         stop_event: threading.Event,
+        *,
+        live_orca: bool = False,
+        live_sync_min_interval: float = DEFAULT_LIVE_SYNC_MIN_INTERVAL,
     ) -> None:
         self.project_dir = project_dir
         self.sdd_dir = project_dir / ".sdd"
         self.board_ui_dir = board_ui_dir
         self.stop_event = stop_event
+        self.live_orca = live_orca
+        self.live_sync_min_interval = live_sync_min_interval
+        self._sync_lock = threading.Lock()
+        self._last_sync_mono = 0.0
         super().__init__(server_address, BoardRequestHandler)
+
+    def sync_board_safe(self) -> dict[str, Any]:
+        """Serialize board sync; debounce live Orca pulls so concurrent SSE clients do not thrash."""
+        with self._sync_lock:
+            now = time.monotonic()
+            if (
+                self.live_orca
+                and self._last_sync_mono > 0.0
+                and (now - self._last_sync_mono) < self.live_sync_min_interval
+            ):
+                board_path = self.sdd_dir / "board.json"
+                if board_path.is_file():
+                    return json.loads(board_path.read_text(encoding="utf-8"))
+            board = sync_board(self.project_dir, live_orca=self.live_orca)
+            self._last_sync_mono = time.monotonic()
+            return board
 
 
 _FALLBACK_INDEX = """<!DOCTYPE html>
@@ -71,12 +97,14 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
         self._send_bytes(status, "application/json; charset=utf-8", raw)
 
     def _read_board_payload(self) -> dict[str, Any]:
+        if self.server.live_orca:
+            return self.server.sync_board_safe()
         board_path = self.server.sdd_dir / "board.json"
         if not board_path.is_file():
-            return sync_board(self.server.project_dir)
+            return self.server.sync_board_safe()
         state_path = self.server.sdd_dir / "state.json"
         if state_path.is_file() and state_path.stat().st_mtime > board_path.stat().st_mtime:
-            return sync_board(self.server.project_dir)
+            return self.server.sync_board_safe()
         return json.loads(board_path.read_text(encoding="utf-8"))
 
     def do_GET(self) -> None:  # noqa: N802
@@ -187,6 +215,7 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             emit_board(initial_board)
             last_board_mtime = board_path.stat().st_mtime if board_path.is_file() else 0.0
             last_state_mtime = state_path.stat().st_mtime if state_path.is_file() else 0.0
+            last_emitted_at = initial_board.get("updated_at")
 
             while not self.server.stop_event.is_set():
                 time.sleep(0.5)
@@ -194,15 +223,28 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
                     break
                 cur_state_mtime = state_path.stat().st_mtime if state_path.is_file() else 0.0
                 cur_board_mtime = board_path.stat().st_mtime if board_path.is_file() else 0.0
-                if cur_state_mtime > last_state_mtime:
-                    updated = sync_board(self.server.project_dir)
+                if self.server.live_orca:
+                    updated = self.server.sync_board_safe()
+                    updated_at = updated.get("updated_at")
+                    new_board_mtime = (
+                        board_path.stat().st_mtime if board_path.is_file() else 0.0
+                    )
+                    if updated_at != last_emitted_at or new_board_mtime > last_board_mtime:
+                        emit_board(updated)
+                        last_emitted_at = updated_at
+                        last_board_mtime = new_board_mtime
+                        last_state_mtime = cur_state_mtime
+                elif cur_state_mtime > last_state_mtime:
+                    updated = self.server.sync_board_safe()
                     emit_board(updated)
                     last_state_mtime = cur_state_mtime
                     last_board_mtime = board_path.stat().st_mtime if board_path.is_file() else 0.0
+                    last_emitted_at = updated.get("updated_at")
                 elif cur_board_mtime > last_board_mtime:
                     updated = json.loads(board_path.read_text(encoding="utf-8"))
                     emit_board(updated)
                     last_board_mtime = cur_board_mtime
+                    last_emitted_at = updated.get("updated_at")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             return
 
@@ -213,11 +255,20 @@ def create_board_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     board_ui_dir: Path | None = None,
+    live_orca: bool = False,
+    live_sync_min_interval: float = DEFAULT_LIVE_SYNC_MIN_INTERVAL,
 ) -> tuple[FactoryBoardHTTPServer, threading.Event]:
     """Create a configured FactoryBoardHTTPServer and stop event without blocking."""
     ui_dir = board_ui_dir if board_ui_dir is not None else (PACKAGE_ROOT / "board")
     stop_event = threading.Event()
-    server = FactoryBoardHTTPServer((host, port), project_dir, ui_dir, stop_event)
+    server = FactoryBoardHTTPServer(
+        (host, port),
+        project_dir,
+        ui_dir,
+        stop_event,
+        live_orca=live_orca,
+        live_sync_min_interval=live_sync_min_interval,
+    )
     return server, stop_event
 
 
@@ -227,10 +278,17 @@ def serve_board(
     host: str = "127.0.0.1",
     port: int = 8765,
     board_ui_dir: Path | None = None,
+    live_orca: bool = False,
+    live_sync_min_interval: float = DEFAULT_LIVE_SYNC_MIN_INTERVAL,
 ) -> None:
     """Run local HTTP + SSE Kanban server until interrupted."""
     server, stop_event = create_board_server(
-        project_dir, host=host, port=port, board_ui_dir=board_ui_dir
+        project_dir,
+        host=host,
+        port=port,
+        board_ui_dir=board_ui_dir,
+        live_orca=live_orca,
+        live_sync_min_interval=live_sync_min_interval,
     )
     try:
         server.serve_forever(poll_interval=0.5)

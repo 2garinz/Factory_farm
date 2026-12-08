@@ -1,0 +1,30 @@
+{
+  "revision": "r1",
+  "screen_group": "<group-id>",
+  "spec_version": "<from 01-spec.md changelog or hash>",
+  "spec_hash": "<sha256 of approved 01-spec.md>",
+  "variants": [
+    {
+      "id": "A",
+      "title": "<short label>",
+      "path": "variants/A/index.html",
+      "checksum": "<sha256>",
+      "reqs": ["REQ-xxx"],
+      "acs": ["AC-xxx.y"],
+      "tradeoffs": "<one sentence>"
+    },
+    {
+      "id": "B",
+      "title": "<short label>",
+      "path": "variants/B/index.html",
+      "checksum": "<sha256>",
+      "reqs": ["REQ-xxx"],
+      "acs": ["AC-xxx.y"],
+      "tradeoffs": "<one sentence>"
+    }
+  ],
+  "recommended": "A",
+  "states_shown": ["default", "empty", "error", "success"],
+  "breakpoints": ["mobile", "tablet"],
+  "gallery": "index.html"
+}

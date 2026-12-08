@@ -1196,8 +1196,7 @@ function buildBoardAtReplayStep(liveBoard, stepIndex) {
   const reqValues = Object.values(reqs);
   const mustReqs = reqValues.filter((r) => r.priority === 'MUST');
   const liveMetrics = liveBoard.metrics || {};
-  const liveCost = Number(liveMetrics.estimated_cost_usd || 0);
-  const estCost = allEvents.length > 0 ? Number(((liveCost * step) / allEvents.length).toFixed(2)) : 0;
+  const estCost = step >= allEvents.length ? liveMetrics.estimated_cost_usd ?? null : null;
   const totalDur = Math.round(stages.reduce((acc, s) => acc + Number(s.duration_sec || 0), 0));
   const changesRequestedCards = cardsList.filter(
     (c) => c.column === 'changes_requested' || c.verdict === 'changes_requested',
@@ -2048,7 +2047,9 @@ function renderMetricsView() {
   const changesReq = Number(m.changes_requested_count || 0);
   const bugsFound = Number(m.bugs_found || 0);
   const gapsFound = Number(m.gaps_found || 0);
-  const estCost = Number(m.estimated_cost_usd || 0);
+  const estCost = typeof m.estimated_cost_usd === 'number'
+    ? `$${m.estimated_cost_usd.toFixed(2)}`
+    : 'Unknown';
   const totalDur = Number(m.total_duration_sec || 0);
 
   // Vendor activity bars
@@ -2103,7 +2104,9 @@ function renderMetricsView() {
         <td class="mono">${escapeHtml(w.worktree || '—')}</td>
       </tr>
     `).join('')
-    : `<tr><td colspan="5">No active Orca workers reported.</td></tr>`;
+    : `<tr><td colspan="5">${b.orca_sync?.workers === 'unavailable'
+      ? 'Orca worker feed is unavailable.'
+      : 'No active Orca workers reported.'}</td></tr>`;
 
   // Requirements traceability matrix preview
   const reqEntries = Object.values(b.reqs || {});
@@ -2155,7 +2158,7 @@ function renderMetricsView() {
 
       <div class="kpi-card">
         <span class="kpi-label">Est. Cost &amp; Duration</span>
-        <span class="kpi-value">$${estCost.toFixed(2)}</span>
+        <span class="kpi-value">${escapeHtml(estCost)}</span>
         <span class="kpi-sub">Total pipeline time: ${escapeHtml(formatDuration(totalDur))}</span>
       </div>
     </div>

@@ -12,7 +12,9 @@ Factory_farm/
 │   │   ├── coordinator.md
 │   │   ├── analyst.md
 │   │   ├── interrogator.md        # grill-me
+│   │   ├── ui_designer.md         # M11: варианты UI + G-UI
 │   │   ├── architect.md
+│   │   ├── design_reviewer.md
 │   │   ├── planner.md
 │   │   ├── developer.md
 │   │   ├── reviewer.md
@@ -29,6 +31,7 @@ Factory_farm/
         │   ├── 00-brief.md
         │   ├── 01-spec.md
         │   ├── 02-questions.md
+        │   ├── ui/                    # M11: r<N>/ галерея + decisions/
         │   ├── 03-design.md
         │   ├── 04-tasks.yaml
         │   ├── reviews/
@@ -38,6 +41,8 @@ Factory_farm/
         ├── src/
         └── tests/
 ```
+
+После G1 при изменениях UI Coordinator запускает [UI Designer](11-ui-approval.md). Артефакты ревизии — `.sdd/ui/r<N>/` (`index.html`, варианты, `manifest.json` по шаблону `factory/templates/ui-manifest.json`). Решение человека — `.sdd/ui/decisions/<gate-id>.json` и поле `ui_approval` в `state.json`.
 
 ## Шаблон `01-spec.md`
 

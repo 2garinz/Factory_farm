@@ -65,14 +65,14 @@ Out of `8` implementation tasks, `5` passed Round 1 cleanly while **`3` tasks (`
 | **Product Tests & Coverage** | `73/73` Vitest (`15` files, `94.54%` stmts / `94.46%` lines, `tsc --noEmit`: `0` errors) + `3/3` real headless Chromium Playwright specs (`npm run test:playwright`) |
 | **OpenAPI & Release (`M8`)** | Canonical OpenAPI `3.1.0` ([`openapi.yaml`](../projects/coffee-memory/.sdd/openapi.yaml)) verified by contract tests; released on annotated git tag **`v0.1.0`** |
 | **Database Latency (`NFR-001`)** | `0.663 ms` p95 search (max `0.981 ms`), `0.061 ms` p95 repeat on `5,000` customers + `25,000` recipes/orders |
-| **Pipeline Throughput & Cost** | `12/12` cards & `23/23` subtasks done; `1,398.0 s` (`23m 18s`) active Stages 0–7 (`15,434.0 s` total including external Stage 8 quota reset); **`$0.00`** incremental spend |
-| **Factory Core (`S0`–`S6`)** | **`71/71` Python `pytest` tests** (`89%` coverage), `factory worktree/merge` non-human Git attribution (`S2`), `max_parallel_workers: 4` & `--retry-of`, `factory orca` logged wrappers, `board sync --watch`, interactive **▶ Replay Run** mode + [`DEMO_VIDEO_SCRIPT.md`](DEMO_VIDEO_SCRIPT.md) (`S6`) |
+| **Pipeline Throughput & Cost** | `12/12` cards & `23/23` subtasks done, `1,398.0 s` (`23m 18s`) in Stages 0–7. Workers ran under subscriptions and the pilot did not record per-run billing data |
+| **Factory Core** | The pilot report records `71/71` factory tests. Git attribution for this pilot leaves S2 unverified. The repository includes board snapshots, interactive replay and a [recording script](DEMO_VIDEO_SCRIPT.md) for S6. See the [implementation review](factory-review.md) |
 
 ---
 
 ## 5. Second Live Product Validation (`Todo Focus MVP`, Criterion `S7`)
 
-To prove **Factory Farm** is general-purpose and reusable without modifying its orchestrator, **Product #2 (`Todo Focus MVP`)** ran end-to-end across **Stages 0–9** under live Orca Run **`run_fa5f8152412f`** (`14/14` tasks `completed`) — on a completely different stack (**Python 3.11+ stdlib only** + `sqlite3` WAL/`BEGIN IMMEDIATE` + Vanilla HTML/CSS/ESM UI) with **`0` edits to `factory/`** (`git diff 17b076a..HEAD -- factory/` empty):
+The **Todo Focus** pilot ran across **Stages 0–9** under live Orca Run **`run_fa5f8152412f`** (`14/14` tasks `completed`). It used **Python 3.11+ stdlib**, SQLite WAL, and vanilla HTML/CSS/ESM. The factory stayed unchanged during the pilot (`git diff 17b076a..6ad94bf -- factory/`):
 
 | Dimension | Measured Evidence (`projects/todo-focus/`) |
 |---|---|

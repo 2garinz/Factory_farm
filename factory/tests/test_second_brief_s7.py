@@ -8,7 +8,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from factory.cli.main import app
-from factory.cli.state import load_state
+from factory.cli.state import load_state, save_state
 
 
 runner = CliRunner()
@@ -35,6 +35,7 @@ def test_second_brief_smart_bookmark_vault_e2e(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     run_cli("stage", slug, "intake", "--start")
+    run_cli("card", "add", slug, "E-01", "--type", "epic")
     run_cli("stage", slug, "intake", "--done", "--artifact", "00-brief.md")
 
     # Stage 1: Spec + lint spec
@@ -86,7 +87,7 @@ Vault — local bookmark store.
     # Stage 2: Grill-me + Gate G1
     run_cli("stage", slug, "grill_me", "--start")
     (sdd_dir / "02-questions.md").write_text(
-        "# Grill-me: Smart Bookmark Vault\n\nNo open blockers.\n",
+        "# Grill-me: Smart Bookmark Vault\n\n- **Open `blocker` questions:** 0\n",
         encoding="utf-8",
     )
     run_cli("gate", slug, "G1", "--approve", "--note", "Spec approved for MVP")
@@ -95,13 +96,15 @@ Vault — local bookmark store.
     # Stage 3 & 3a: Design + Design Review + Gate G2
     run_cli("stage", slug, "design", "--start")
     (sdd_dir / "03-design.md").write_text(
-        "# Design: Smart Bookmark Vault\n\n- `src/vault/store.py` (REQ-001)\n- `src/vault/search.py` (REQ-002)\n",
+        "# Design: Smart Bookmark Vault\n\n- `src/vault/store.py` (REQ-001)\n"
+        "- `src/vault/search.py` (REQ-002)\n\n## ADR-001 Local filesystem\n",
         encoding="utf-8",
     )
     run_cli("stage", slug, "design", "--done", "--artifact", "03-design.md")
     run_cli("stage", slug, "design_review", "--start")
     (sdd_dir / "reviews" / "design-r1.md").write_text(
-        "# Design Review R1\nVerdict: approve\n", encoding="utf-8"
+        "# Design Review R1 — reviewer: antigravity, author: claude\nVerdict: approve\n",
+        encoding="utf-8",
     )
     run_cli("gate", slug, "G2", "--approve", "--note", "Design approved")
     run_cli("stage", slug, "design_review", "--done", "--artifact", "reviews/design-r1.md")
@@ -188,6 +191,11 @@ Vault — local bookmark store.
         "--subtask",
         "T-001.2=done",
     )
+    # Stand in for commits produced by the simulated dry-run implementation agents.
+    state = load_state(proj_dir)
+    for tid in ("T-001", "T-002", "T-003"):
+        state["cards"][tid]["commit_sha"] = "a" * 40
+    save_state(proj_dir, state)
     run_cli("stage", slug, "implement", "--done")
 
     # Stage 6: Cross-vendor Code Review
@@ -215,6 +223,11 @@ Vault — local bookmark store.
             "--artifact",
             rev_rel,
         )
+    # The dry-run walkthrough does not merge git branches.
+    state = load_state(proj_dir)
+    for tid in ("T-001", "T-002", "T-003"):
+        state["cards"][tid]["merged_commit"] = "b" * 40
+    save_state(proj_dir, state)
     run_cli("stage", slug, "code_review", "--done")
 
     # Stage 7: QA + test reports
@@ -233,7 +246,7 @@ Vault — local bookmark store.
         encoding="utf-8",
     )
     (sdd_dir / "reports" / "test-report.md").write_text(
-        "# QA Report\n4 passed, 0 failed.\n", encoding="utf-8"
+        "# QA Report\nOverall Status: pass\n4 passed, 0 failed.\n", encoding="utf-8"
     )
     run_cli("stage", slug, "qa", "--done", "--artifact", "reports/test-report.md")
 

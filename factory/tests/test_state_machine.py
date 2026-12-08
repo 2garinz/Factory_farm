@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from typer.testing import CliRunner
@@ -15,12 +16,99 @@ from factory.cli.state import (
     init_project,
     load_state,
     read_events,
+    save_state,
     transition_stage,
+    update_gate,
     upsert_card,
 )
 
 
 runner = CliRunner()
+
+
+_FIXTURE_ARTIFACTS = {
+    "spec": ("01-spec.md", """# Spec: Stage gate example
+
+## 1. Context and Goals
+Keep an item.
+## 2. Personas
+Owner.
+## 3. Functional Requirements
+### REQ-001 Keep an item [MUST]
+- AC-001.1 Given an item When it is saved Then it persists
+## 4. Non-Functional Requirements
+### NFR-001 Storage — save data within 100 ms
+## 5. Out of Scope
+Cloud.
+## 6. Assumptions
+Local.
+## 7. Glossary
+Item — a stored record.
+## 8. Changelog
+Version 1.
+"""),
+    "grill_me": ("02-questions.md", "# Round Summary\n- **Open `blocker` questions:** 0\n"),
+    "design": ("03-design.md", "# Design\n- Store -> REQ-001\n## ADR-001 Local filesystem\n"),
+    "design_review": ("reviews/design-r1.md", "# Review — reviewer: antigravity, author: claude\nVerdict: approve\n"),
+    "decompose": ("04-tasks.yaml", """epics:
+  - id: E-01
+    title: Item storage
+    reqs: [REQ-001]
+    tasks:
+      - id: T-001
+        title: Save item
+        reqs: [REQ-001]
+        acs: [AC-001.1]
+        deps: []
+        size: S
+        dod: [Test passes]
+        owns: [src/store.py]
+        subtasks: []
+"""),
+    "qa": ("reports/test-report.md", "# Test Report\nOverall Status: pass\n"),
+    "sdd_audit": ("reports/sdd-audit.md", "# Audit\nVerdict: compliant\n"),
+    "report": ("reports/final-report.md", "# Final report\n"),
+}
+_STAGE_GATES = {"grill_me": "G1", "design_review": "G2"}
+
+
+def _write_stage_evidence(project: Path, stage: str) -> None:
+    if stage in _FIXTURE_ARTIFACTS:
+        relative, content = _FIXTURE_ARTIFACTS[stage]
+        (project / ".sdd" / relative).write_text(content, encoding="utf-8")
+    if stage == "intake" and not any(c["type"] == "epic" for c in load_state(project)["cards"].values()):
+        upsert_card(project, "E-01", card_type="epic")
+    elif stage in {"implement", "code_review"}:
+        upsert_card(project, "T-001", card_type="task", author_vendor="claude", reviewer_vendor="codex")
+        state = load_state(project)
+        task = state["cards"]["T-001"]
+        task["commit_sha"] = "a" * 40
+        if stage == "code_review":
+            task.update(verdict="approve", merged_commit="b" * 40)
+        save_state(project, state)
+    elif stage == "sdd_audit":
+        reports = project / "reports"
+        reports.mkdir(exist_ok=True)
+        (reports / "junit.xml").write_text(
+            '<testsuite><testcase name="test_REQ-001_AC-001.1"/></testsuite>', encoding="utf-8"
+        )
+    elif stage == "report":
+        (project / ".sdd/reports/final-report.html").write_text("<html>Final report</html>", encoding="utf-8")
+
+
+def _finish_stage(project: Path, stage: str) -> None:
+    _write_stage_evidence(project, stage)
+    transition_stage(project, stage, done=True)
+    if stage in _STAGE_GATES:
+        update_gate(project, _STAGE_GATES[stage], approve=True)
+
+
+def _advance_until(project: Path, target: str) -> None:
+    for stage in STAGE_IDS:
+        transition_stage(project, stage, start=True)
+        if stage == target:
+            break
+        _finish_stage(project, stage)
 
 
 def test_version_command() -> None:
@@ -113,6 +201,7 @@ def test_full_linear_stage_progression(tmp_path: Path) -> None:
         )
         assert r_start.exit_code == 0, f"start {sid} failed: {r_start.stderr}"
 
+        _write_stage_evidence(proj_dir, sid)
         r_done = runner.invoke(
             app,
             [
@@ -120,13 +209,13 @@ def test_full_linear_stage_progression(tmp_path: Path) -> None:
                 "linear-proj",
                 sid,
                 "--done",
-                "--artifact",
-                f"{sid}.md",
                 "--projects-dir",
                 str(tmp_path),
             ],
         )
         assert r_done.exit_code == 0, f"done {sid} failed: {r_done.stderr}"
+        if sid in _STAGE_GATES:
+            update_gate(proj_dir, _STAGE_GATES[sid], approve=True)
 
     state = load_state(proj_dir)
     assert state["current_stage"] == "report"
@@ -137,7 +226,8 @@ def test_full_linear_stage_progression(tmp_path: Path) -> None:
         assert rec["completed_at"] is not None
         assert rec["duration_sec"] is not None
         assert rec["duration_sec"] >= 0.0
-        assert rec["artifact"] == f"{sid}.md"
+        if sid in _FIXTURE_ARTIFACTS:
+            assert rec["artifact"] == _FIXTURE_ARTIFACTS[sid][0]
 
 
 def test_illegal_stage_transitions_rejected(tmp_path: Path) -> None:
@@ -156,9 +246,8 @@ def test_illegal_stage_transitions_rejected(tmp_path: Path) -> None:
     assert res_done.exit_code != 0
 
     # Advance through design
-    for sid in ("intake", "spec", "grill_me", "design"):
-        transition_stage(proj_dir, sid, start=True)
-        transition_stage(proj_dir, sid, done=True)
+    _advance_until(proj_dir, "design")
+    _finish_stage(proj_dir, "design")
 
     # Cannot skip design_review directly to decompose
     with pytest.raises(StateError):
@@ -191,13 +280,11 @@ def test_allowed_loopbacks_and_max_limits(
     from_idx = STAGE_IDS.index(from_stage)
     to_idx = STAGE_IDS.index(to_stage)
 
-    # Advance linearly up to from_stage (in_progress)
-    for sid in STAGE_IDS[:from_idx]:
-        transition_stage(proj_dir, sid, start=True)
-        transition_stage(proj_dir, sid, done=True)
-    transition_stage(proj_dir, from_stage, start=True)
+    _advance_until(proj_dir, from_stage)
 
     for attempt in range(max_loops):
+        if from_stage == "code_review":
+            upsert_card(proj_dir, "T-001", verdict="changes_requested", review_round=attempt + 1)
         res = runner.invoke(
             app,
             [
@@ -212,13 +299,15 @@ def test_allowed_loopbacks_and_max_limits(
         )
         assert res.exit_code == 0, f"loop {attempt + 1} failed: {res.stderr}"
         # Walk back up to from_stage
-        transition_stage(proj_dir, to_stage, done=True)
+        _finish_stage(proj_dir, to_stage)
         for sid in STAGE_IDS[to_idx + 1 : from_idx]:
             transition_stage(proj_dir, sid, start=True)
-            transition_stage(proj_dir, sid, done=True)
+            _finish_stage(proj_dir, sid)
         transition_stage(proj_dir, from_stage, start=True)
 
     # Next loopback must exceed max_loops and fail with exit code != 0
+    if from_stage == "code_review":
+        upsert_card(proj_dir, "T-001", verdict="changes_requested", review_round=max_loops + 1)
     res_exceeded = runner.invoke(
         app,
         [
@@ -237,10 +326,7 @@ def test_allowed_loopbacks_and_max_limits(
 
 def test_illegal_loopback_rejected(tmp_path: Path) -> None:
     proj_dir = init_project("bad-loop", projects_dir=tmp_path)
-    for sid in ("intake", "spec", "grill_me", "design", "design_review", "decompose", "implement"):
-        transition_stage(proj_dir, sid, start=True)
-        if sid != "implement":
-            transition_stage(proj_dir, sid, done=True)
+    _advance_until(proj_dir, "implement")
 
     res = runner.invoke(
         app,
@@ -259,6 +345,8 @@ def test_illegal_loopback_rejected(tmp_path: Path) -> None:
 
 def test_gates_create_approve_reject(tmp_path: Path) -> None:
     proj_dir = init_project("gate-proj", projects_dir=tmp_path)
+    _advance_until(proj_dir, "grill_me")
+    _write_stage_evidence(proj_dir, "grill_me")
 
     r_create = runner.invoke(
         app,
@@ -289,6 +377,11 @@ def test_gates_create_approve_reject(tmp_path: Path) -> None:
         ],
     )
     assert r_approve.exit_code == 0
+    transition_stage(proj_dir, "grill_me", done=True)
+    transition_stage(proj_dir, "design", start=True)
+    _finish_stage(proj_dir, "design")
+    transition_stage(proj_dir, "design_review", start=True)
+    _write_stage_evidence(proj_dir, "design_review")
 
     r_reject = runner.invoke(
         app,
@@ -313,6 +406,205 @@ def test_gates_create_approve_reject(tmp_path: Path) -> None:
         app, ["gate", "gate-proj", "G9", "--approve", "--projects-dir", str(tmp_path)]
     )
     assert r_bad.exit_code != 0
+
+
+def test_stages_reject_missing_evidence_and_unapproved_gate(tmp_path: Path) -> None:
+    """Spec lint and human Gate G1 are prerequisites to design."""
+    project = init_project("guarded", projects_dir=tmp_path)
+    _advance_until(project, "spec")
+    with pytest.raises(StateError, match="01-spec"):
+        transition_stage(project, "spec", done=True)
+    _finish_stage(project, "spec")
+    transition_stage(project, "grill_me", start=True)
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    with pytest.raises(StateError, match="G1 must be approved"):
+        transition_stage(project, "design", start=True)
+    update_gate(project, "G1", reject=True)
+    with pytest.raises(StateError, match="G1 must be approved"):
+        transition_stage(project, "design", start=True)
+    update_gate(project, "G1", approve=True)
+    transition_stage(project, "design", start=True)
+
+
+def test_changed_spec_stales_gates_and_spec_loopback_clears_them(tmp_path: Path) -> None:
+    project = init_project("stale", projects_dir=tmp_path, autonomy="autonomous")
+    _advance_until(project, "sdd_audit")
+    spec = project / ".sdd/01-spec.md"
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n- Changed assumptions", encoding="utf-8")
+    _write_stage_evidence(project, "sdd_audit")
+    with pytest.raises(StateError, match="G1 approval is stale"):
+        transition_stage(project, "sdd_audit", done=True)
+    transition_stage(project, "sdd_audit", loop_to="spec")
+    state = load_state(project)
+    assert state["gates"]["G1"]["status"] == state["gates"]["G2"]["status"] == "pending"
+    assert read_events(project)[-1]["action"] == "gate_invalidated"
+    approved = [event for event in read_events(project) if event["action"] == "gate_approved"]
+    assert {event["role"] for event in approved} == {"coordinator"}
+
+
+def test_autonomous_gate_checks_current_round_blockers(tmp_path: Path) -> None:
+    project = init_project("current-blockers", projects_dir=tmp_path, autonomy="autonomous")
+    _advance_until(project, "grill_me")
+    questions = project / ".sdd/02-questions.md"
+    text = "# Grill-me R1\n- **Open `blocker` questions:** 3\n"
+    questions.write_text(text, encoding="utf-8")
+    with pytest.raises(StateError, match="unresolved blocker"):
+        update_gate(project, "G1", approve=True)
+    questions.write_text(
+        text + "# Grill-me R2\n- Q-001 was a blocker and is now closed.\n- Open blocker count: 0\n",
+        encoding="utf-8",
+    )
+    transition_stage(project, "grill_me", done=True)
+    update_gate(project, "G1", approve=True)
+    transition_stage(project, "design", start=True)
+
+
+def test_grill_me_done_rejects_open_blockers_before_round_limit(tmp_path: Path) -> None:
+    project = init_project("grill-blockers-early", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    questions = project / ".sdd/02-questions.md"
+    questions.write_text(
+        "# Grill-me R1\n- **Open `blocker` questions:** 2\n"
+        "## Assumptions from unresolved blockers\n- Premature assumption\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(StateError, match="unresolved blocker"):
+        transition_stage(project, "grill_me", done=True)
+
+
+def test_grill_me_done_allows_assumptions_after_round_limit(tmp_path: Path) -> None:
+    project = init_project("grill-assumptions-exit", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    questions = project / ".sdd/02-questions.md"
+    questions.write_text(
+        "# Grill-me R1\n- Open blocker count: 1\n"
+        "# Grill-me R2\n- Open blocker count: 1\n"
+        "# Grill-me R3\n- Open blocker count: 1\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(StateError, match="not recorded as assumptions"):
+        transition_stage(project, "grill_me", done=True)
+    questions.write_text(
+        "# Grill-me R1\n- **Open `blocker` questions:** 2\n"
+        "# Grill-me R2\n- **Open `blocker` questions:** 1\n"
+        "# Grill-me R3\n- **Open `blocker` questions:** 1\n"
+        "## Assumptions from unresolved blockers\n"
+        "- Q-009 treated as assumption after max rounds\n"
+        "- Open blockers converted to assumptions: 1\n",
+        encoding="utf-8",
+    )
+    state = transition_stage(project, "grill_me", done=True)
+    assert state["stages"]["grill_me"]["status"] == "done"
+
+
+def test_grill_me_done_allows_assumptions_when_loop_count_at_max(tmp_path: Path) -> None:
+    project = init_project("grill-loop-cap-exit", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    state = load_state(project)
+    state["loop_counts"] = {"grill_me->spec": 3}
+    save_state(project, state)
+    questions = project / ".sdd/02-questions.md"
+    questions.write_text(
+        "# Grill-me R4\n- **Open `blocker` questions:** 2\n"
+        "- Open blockers converted to assumptions: 2\n",
+        encoding="utf-8",
+    )
+    state = transition_stage(project, "grill_me", done=True)
+    assert state["stages"]["grill_me"]["status"] == "done"
+
+
+def test_live_approval_requires_decision_from_orca(tmp_path: Path) -> None:
+    project = init_project("live-receipt", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    client = Mock()
+    client.gate_create.return_value = {"id": "gate_real"}
+    client.gate_list.return_value = [{"id": "gate_real", "status": "pending"}]
+    update_gate(project, "G1", create=True, live=True, task_id="task_real", orca_client=client)
+    with pytest.raises(StateError, match="awaiting resolution"):
+        update_gate(project, "G1", approve=True, live=True, orca_client=client)
+    with pytest.raises(StateError, match="different Orca execution mode"):
+        update_gate(project, "G1", approve=True, local=True)
+    client.gate_list.return_value = [{"id": "gate_real", "status": "resolved", "resolution": "approve"}]
+    state = update_gate(project, "G1", approve=True, live=True, orca_client=client)
+    client.gate_resolve.assert_not_called()
+    assert state["gates"]["G1"]["orca_receipt"]["resolution"] == "approve"
+    assert read_events(project)[-1]["role"] == "orca"
+
+
+def test_live_run_approve_without_orca_gate_id_fails(tmp_path: Path) -> None:
+    """orca_run_id present + approve without receipt is fail-closed (even without --live)."""
+    project = init_project("live-no-receipt", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    state = load_state(project)
+    state["orca_run_id"] = "run_live_abc123"
+    save_state(project, state)
+
+    with pytest.raises(StateError, match="missing orca_gate_id"):
+        update_gate(project, "G1", approve=True)
+
+    # --local escape hatch still allows pilot-style local approve
+    approved = update_gate(project, "G1", approve=True, local=True)
+    assert approved["gates"]["G1"]["status"] == "approved"
+    assert approved["gates"]["G1"].get("orca_gate_id") is None
+    assert approved["gates"]["G1"]["decision_source"] == "local"
+
+
+def test_live_create_stores_orca_gate_id(tmp_path: Path) -> None:
+    """Live create (inferred from orca_run_id) must call gate-create and persist the ID."""
+    project = init_project("live-create-id", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    state = load_state(project)
+    state["orca_run_id"] = "run_live_create"
+    save_state(project, state)
+
+    client = Mock()
+    client.gate_create.return_value = {"id": "gate_from_orca"}
+    # No explicit live=True — inferred from orca_run_id
+    out = update_gate(
+        project, "G1", create=True, task_id="task_real", orca_client=client
+    )
+    client.gate_create.assert_called_once()
+    gate = out["gates"]["G1"]
+    assert gate["orca_gate_id"] == "gate_from_orca"
+    assert gate["orca_mode"] == "live"
+    assert gate["created_at"] is not None
+    assert gate["status"] == "pending"
+
+
+def test_dry_run_run_id_still_allows_local_approve(tmp_path: Path) -> None:
+    """Simulated run_dry_* IDs must not force live gate receipts."""
+    project = init_project("dry-local-gate", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    state = load_state(project)
+    state["orca_run_id"] = "run_dry_001"
+    save_state(project, state)
+
+    out = update_gate(project, "G1", approve=True)
+    assert out["gates"]["G1"]["status"] == "approved"
+    assert out["gates"]["G1"].get("orca_gate_id") is None
+    assert out["gates"]["G1"]["decision_source"] == "local"
+
+
+def test_review_loop_limits_are_independent(tmp_path: Path) -> None:
+    project = init_project("independent-loops", projects_dir=tmp_path)
+    _advance_until(project, "code_review")
+    for tid, round_no in (("T-001", 1), ("T-001", 2), ("T-001", 3), ("T-002", 1)):
+        upsert_card(project, tid, verdict="changes_requested", review_round=round_no)
+        transition_stage(project, "code_review", loop_to="implement")
+        _finish_stage(project, "implement")
+        transition_stage(project, "code_review", start=True)
+    cards = load_state(project)["cards"]
+    assert cards["T-001"]["review_returns"] == 3
+    assert cards["T-002"]["review_returns"] == 1
 
 
 def test_card_add_update_subtasks_and_events(tmp_path: Path) -> None:
@@ -470,14 +762,14 @@ def test_auto_card_column_progression(tmp_path: Path) -> None:
 
     # Also verify grill_me --start moves an epic in backlog -> spec
     upsert_card(proj_dir, "E-02", card_type="epic", column="backlog", title="Second Epic")
-    transition_stage(proj_dir, "spec", done=True)
+    _finish_stage(proj_dir, "spec")
     transition_stage(proj_dir, "grill_me", start=True)
     assert load_state(proj_dir)["cards"]["E-02"]["column"] == "spec"
-    transition_stage(proj_dir, "grill_me", done=True)
+    _finish_stage(proj_dir, "grill_me")
 
     for sid in ("design", "design_review", "decompose", "implement", "code_review"):
         transition_stage(proj_dir, sid, start=True)
-        transition_stage(proj_dir, sid, done=True)
+        _finish_stage(proj_dir, sid)
 
     upsert_card(proj_dir, "T-001", card_type="task", column="done", verdict="approve")
     upsert_card(proj_dir, "T-002", card_type="task", column="review", verdict="approve")
@@ -491,7 +783,7 @@ def test_auto_card_column_progression(tmp_path: Path) -> None:
     assert st_qa["cards"]["T-002"]["column"] == "testing"
     assert st_qa["cards"]["T-003"]["column"] == "in_progress"
     assert st_qa["cards"]["E-BLK"]["column"] == "blocked"
-    transition_stage(proj_dir, "qa", done=True)
+    _finish_stage(proj_dir, "qa")
 
     transition_stage(proj_dir, "sdd_audit", start=True)
     st_audit = load_state(proj_dir)
@@ -499,7 +791,7 @@ def test_auto_card_column_progression(tmp_path: Path) -> None:
         assert st_audit["cards"][cid]["column"] == "sdd_check"
     assert st_audit["cards"]["E-BLK"]["column"] == "blocked"
 
-    transition_stage(proj_dir, "sdd_audit", done=True)
+    _finish_stage(proj_dir, "sdd_audit")
     st_audit_done = load_state(proj_dir)
     for cid in ("E-01", "E-02", "T-001", "T-002"):
         assert st_audit_done["cards"][cid]["column"] == "done"
@@ -518,7 +810,11 @@ def test_auto_card_column_progression(tmp_path: Path) -> None:
 def test_gate_g3_release_git_tagging(tmp_path: Path) -> None:
     # 1. Non-git directory fails cleanly when --tag is supplied
     non_git_dir = tmp_path / "no-git-projects"
-    init_project("no-git", projects_dir=non_git_dir)
+    no_git = init_project("no-git", projects_dir=non_git_dir)
+    with pytest.raises(StateError, match="only active during report"):
+        update_gate(no_git, "G3", approve=True, tag="v0.1.0")
+    _advance_until(no_git, "report")
+    _finish_stage(no_git, "report")
     r_fail = runner.invoke(
         app,
         [
@@ -563,6 +859,8 @@ def test_gate_g3_release_git_tagging(tmp_path: Path) -> None:
     )
     projects_dir = repo_dir / "projects"
     proj_dir = init_project("rel-proj", projects_dir=projects_dir)
+    _advance_until(proj_dir, "report")
+    _finish_stage(proj_dir, "report")
     subprocess.run(
         ["git", "add", "."],
         cwd=str(repo_dir),

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from collections import deque
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -15,16 +17,19 @@ import yaml
 
 from factory.cli.models import (
     DEFAULT_VENDOR_ROTATION,
+    VALID_VENDORS,
     OrcaError,
     StateError,
     ValidationError,
     utc_now_iso,
 )
-from factory.cli.specs_and_reviews import render_worker_spec
+from factory.cli.git_ops import ensure_task_worktree, task_worktree_identity
+from factory.cli.specs_and_reviews import pick_reviewer, render_worker_spec
 from factory.cli.state import (
     _default_card,
     append_event,
     atomic_write_json,
+    atomic_write_text,
     load_pipeline_config,
     load_state,
     save_state,
@@ -84,6 +89,9 @@ class OrcaClientProtocol(Protocol):
         options: list[str] | None = None,
     ) -> dict[str, Any]: ...
     def gate_resolve(self, gate_id: str, resolution: str) -> dict[str, Any]: ...
+    def gate_list(
+        self, task_id: str | None = None, run_id: str | None = None,
+    ) -> list[dict[str, Any]]: ...
     def send_message(
         self,
         to: str | None = None,
@@ -354,6 +362,16 @@ class OrcaClient:
         args = ["--id", gate_id, "--resolution", resolution]
         payload = self._run("gate-resolve", args)
         return _extract_record(payload, ("gate", "data"))
+
+    def gate_list(
+        self, task_id: str | None = None, run_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        args = ["--full"]
+        if task_id:
+            args.extend(["--task", task_id])
+        if run_id:
+            args.extend(["--run", run_id])
+        return _extract_list(self._run("gate-list", args), ("gates", "items", "data"))
 
     def send_message(
         self,
@@ -682,6 +700,16 @@ class DryRunOrcaClient:
         self._save(data)
         return gate
 
+    def gate_list(
+        self, task_id: str | None = None, run_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        data = self._load()
+        return [
+            gate for gate in data["gates"].values()
+            if (task_id is None or gate.get("taskId") == task_id)
+            and (run_id is None or data["tasks"].get(gate.get("taskId"), {}).get("runId") == run_id)
+        ]
+
     def _resolve_body_text(
         self, body: str | None, body_file: Path | str | None, *, label: str
     ) -> str:
@@ -856,6 +884,92 @@ def _topological_task_order(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]
     return sorted_tasks
 
 
+def _is_dry_run_id(run_id: str | None) -> bool:
+    return bool(run_id and run_id.startswith("run_dry_"))
+
+
+def _orca_run_for_mode(state: dict[str, Any], live: bool) -> str | None:
+    run_id = state.get("orca_run_id")
+    if not run_id or live != _is_dry_run_id(run_id):
+        return run_id
+    return None if live else (state.get("orca_dry_run") or {}).get("orca_run_id")
+
+
+def _orca_working_state(
+    state: dict[str, Any], *, live: bool
+) -> tuple[dict[str, Any], bool]:
+    """Keep live identities canonical and retain a separate simulation after promotion."""
+    run_id = state.get("orca_run_id")
+    if not run_id or live != _is_dry_run_id(run_id):
+        return state, False
+    if not live:
+        shadow = state.setdefault("orca_dry_run", {})
+        return shadow, True
+
+    state["orca_dry_run"] = {
+        "orca_run_id": run_id,
+        "orca_task_map": state.get("orca_task_map", {}),
+        "cards": state.get("cards", {}),
+        "metrics": state.get("metrics", {}),
+    }
+    if "orca_pending_task" in state:
+        state["orca_dry_run"]["orca_pending_task"] = state.pop("orca_pending_task")
+    state["orca_run_id"] = None
+    state["orca_task_map"] = {}
+    state["cards"] = deepcopy(state.get("cards", {}))
+    dry_task_ids = set(state["orca_dry_run"]["orca_task_map"].values())
+    for card in state["cards"].values():
+        if card.get("orca_task_id") in dry_task_ids:
+            card["orca_task_id"] = None
+            card["orca_status"] = None
+            for subtask in (card.get("subtasks") or {}).values():
+                subtask["orca_task_id"] = None
+        active = card.get("agent") or {}
+        dispatch = active.get("dispatch") or ""
+        if dispatch.startswith("disp_dry_"):
+            card.update(
+                agent=None, started_at=None, orca_status=None, retry_count=0,
+                column="backlog" if card.get("deps") else "ready",
+            )
+            card["author_vendor"] = card.get("planned_author_vendor") or card.get("author_vendor")
+        review = card.get("review_dispatch") or {}
+        review_task_id = review.get("task_id") or ""
+        if review_task_id.startswith("orca_t_"):
+            card.update(review_dispatch=None, reviewer_vendor=None, review_round=0, verdict=None)
+    state["metrics"] = {**state.get("metrics", {}), "workers_started": 0}
+    for gate in (state.get("gates") or {}).values():
+        gate_id = gate.get("orca_gate_id")
+        if isinstance(gate_id, str) and gate_id.startswith("gate_dry_"):
+            gate.update(
+                status="pending", task_id=None, orca_gate_id=None,
+                created_at=None, resolved_at=None,
+            )
+    return state, False
+
+
+def _safe_task_name(task_id: str) -> str:
+    return task_id.replace("/", "_").replace("\\", "_")
+
+
+def _recover_created_task(
+    client: OrcaClientProtocol, *, run_id: str | None, display_name: str, title: str,
+) -> str | None:
+    if run_id is None:
+        return None
+    matches = [
+        task for task in client.task_list(run_id=run_id)
+        if task.get("displayName") == display_name or task.get("title") == title
+    ]
+    if len(matches) > 1:
+        raise StateError(f"Several Orca tasks match '{display_name}' in run '{run_id}'.")
+    if matches:
+        task_id = matches[0].get("id") or matches[0].get("taskId")
+        if not task_id:
+            raise OrcaError(f"Orca task-list did not return an ID for '{display_name}'.")
+        return task_id
+    return None
+
+
 def plan_to_orca(
     project_dir: Path,
     *,
@@ -876,20 +990,6 @@ def plan_to_orca(
         client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
     )
 
-    if not state.get("orca_run_id"):
-        run_obj = orca_client.run_create(
-            objective=f"{state.get('title') or state['project']} SDD Run"
-        )
-        run_id = run_obj.get("id") or run_obj.get("runId")
-        if not run_id:
-            raise OrcaError(f"Orca run-create did not return a run id: {run_obj}")
-        state["orca_run_id"] = run_id
-
-    run_id = state["orca_run_id"]
-    task_map: dict[str, str] = state.setdefault("orca_task_map", {})
-    cards: dict[str, dict[str, Any]] = state.setdefault("cards", {})
-    now = utc_now_iso()
-
     all_tasks: list[dict[str, Any]] = []
     task_to_epic: dict[str, str] = {}
     epics_list: list[dict[str, Any]] = []
@@ -904,25 +1004,60 @@ def plan_to_orca(
 
     topo_tasks = _topological_task_order(all_tasks)
     created_ids: list[str] = []
+    execution, shadow = _orca_working_state(state, live=live)
+
+    if not execution.get("orca_run_id"):
+        run_obj = orca_client.run_create(
+            objective=f"{state.get('title') or state['project']} SDD Run"
+        )
+        run_id = run_obj.get("id") or run_obj.get("runId")
+        if not run_id:
+            raise OrcaError(f"Orca run-create did not return a run id: {run_obj}")
+        execution["orca_run_id"] = run_id
+        save_state(project_dir, state)
+
+    run_id = execution["orca_run_id"]
+    task_map: dict[str, str] = execution.setdefault("orca_task_map", {})
+    cards: dict[str, dict[str, Any]] = execution.setdefault("cards", {})
+    now = utc_now_iso()
+
+    def render(role: str, item_id: str, vendor: str | None = None) -> Path:
+        output_path = (
+            project_dir / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(item_id)}-{role}.md"
+            if shadow else None
+        )
+        return render_worker_spec(
+            project_dir, role=role, task_id=item_id, vendor=vendor, output_path=output_path
+        )
+
+    def create(
+        item_id: str, title: str, spec_path: Path, parent: str | None, deps: list[str] | None,
+    ) -> None:
+        orca_id = None
+        if execution.get("orca_pending_task") == item_id:
+            orca_id = _recover_created_task(
+                orca_client, run_id=run_id, display_name=item_id, title=title,
+            )
+        if not orca_id:
+            execution["orca_pending_task"] = item_id
+            save_state(project_dir, state)
+            res = orca_client.task_create(
+                title=title, spec_file=spec_path, parent=parent, deps=deps,
+                run_id=run_id, display_name=item_id,
+            )
+            orca_id = res.get("id") or res.get("taskId")
+            if not orca_id:
+                raise OrcaError(f"Orca task-create did not return an id for {item_id}: {res}")
+            created_ids.append(item_id)
+        task_map[item_id] = orca_id
+        execution.pop("orca_pending_task", None)
+        save_state(project_dir, state)
 
     # 1. Create Epics and initialize Epic cards.
     for epic in epics_list:
         eid = epic["id"]
         if eid not in task_map:
-            spec_path = render_worker_spec(project_dir, role="planner", task_id=eid)
-            res = orca_client.task_create(
-                title=f"{eid}: {epic.get('title', eid)}",
-                spec_file=spec_path,
-                parent=None,
-                deps=None,
-                run_id=run_id,
-                display_name=eid,
-            )
-            orca_id = res.get("id") or res.get("taskId")
-            if not orca_id:
-                raise OrcaError(f"Orca task-create did not return an id for {eid}: {res}")
-            task_map[eid] = orca_id
-            created_ids.append(eid)
+            create(eid, f"{eid}: {epic.get('title', eid)}", render("planner", eid), None, None)
 
         if eid not in cards:
             card = _default_card(eid, card_type="epic", title=epic.get("title", eid))
@@ -931,10 +1066,12 @@ def plan_to_orca(
             card["children"] = [
                 t["id"] for t in (epic.get("tasks") or []) if isinstance(t, dict) and t.get("id")
             ]
-            card["orca_task_id"] = task_map[eid]
             card["orca_status"] = "ready"
             card["updated_at"] = now
             cards[eid] = card
+        cards[eid]["orca_task_id"] = task_map[eid]
+        if not cards[eid].get("orca_status"):
+            cards[eid]["orca_status"] = "ready"
 
     # Assign round-robin vendors in YAML task order, then create Tasks in topological order.
     yaml_vendor_by_task: dict[str, str] = {}
@@ -943,6 +1080,7 @@ def plan_to_orca(
         existing_card = cards.get(tid) or {}
         yaml_vendor_by_task[tid] = (
             task.get("author_vendor")
+            or existing_card.get("planned_author_vendor")
             or existing_card.get("author_vendor")
             or DEFAULT_VENDOR_ROTATION[idx % len(DEFAULT_VENDOR_ROTATION)]
         )
@@ -956,22 +1094,10 @@ def plan_to_orca(
         assigned_vendor = yaml_vendor_by_task[tid]
 
         if tid not in task_map:
-            spec_path = render_worker_spec(
-                project_dir, role="developer", task_id=tid, vendor=assigned_vendor
+            create(
+                tid, f"{tid}: {task.get('title', tid)}", render("developer", tid, assigned_vendor),
+                parent_orca_id, dep_orca_ids or None,
             )
-            res = orca_client.task_create(
-                title=f"{tid}: {task.get('title', tid)}",
-                spec_file=spec_path,
-                parent=parent_orca_id,
-                deps=dep_orca_ids or None,
-                run_id=run_id,
-                display_name=tid,
-            )
-            orca_id = res.get("id") or res.get("taskId")
-            if not orca_id:
-                raise OrcaError(f"Orca task-create did not return an id for {tid}: {res}")
-            task_map[tid] = orca_id
-            created_ids.append(tid)
 
         subtasks_list = [
             s for s in (task.get("subtasks") or []) if isinstance(s, dict) and s.get("id")
@@ -987,7 +1113,6 @@ def plan_to_orca(
             card["deps"] = dep_ids
             card["owns"] = list(task.get("owns") or [])
             card["dod"] = list(task.get("dod") or [])
-            card["orca_task_id"] = task_map[tid]
             card["orca_status"] = "pending" if dep_ids else "ready"
             card["children"] = [s["id"] for s in subtasks_list]
             card["subtasks"] = {
@@ -1001,6 +1126,10 @@ def plan_to_orca(
             }
             card["updated_at"] = now
             cards[tid] = card
+        cards[tid]["orca_task_id"] = task_map[tid]
+        cards[tid]["planned_author_vendor"] = assigned_vendor
+        if not cards[tid].get("orca_status"):
+            cards[tid]["orca_status"] = "pending" if dep_ids else "ready"
 
     # 3. Create Subtasks under their parent Task.
     for task in topo_tasks:
@@ -1012,24 +1141,15 @@ def plan_to_orca(
                 continue
             sid = sub["id"]
             if sid not in task_map:
-                spec_path = render_worker_spec(
-                    project_dir, role="developer", task_id=sid, vendor=assigned_vendor
+                create(
+                    sid, f"{sid}: {sub.get('title', sid)}", render("developer", sid, assigned_vendor),
+                    parent_task_orca_id, None,
                 )
-                res = orca_client.task_create(
-                    title=f"{sid}: {sub.get('title', sid)}",
-                    spec_file=spec_path,
-                    parent=parent_task_orca_id,
-                    deps=None,
-                    run_id=run_id,
-                    display_name=sid,
-                )
-                orca_id = res.get("id") or res.get("taskId")
-                if not orca_id:
-                    raise OrcaError(f"Orca task-create did not return an id for {sid}: {res}")
-                task_map[sid] = orca_id
-                created_ids.append(sid)
-            if sid in cards[tid]["subtasks"]:
-                cards[tid]["subtasks"][sid]["orca_task_id"] = task_map[sid]
+            card_subtasks = cards[tid].setdefault("subtasks", {})
+            subcard = card_subtasks.setdefault(
+                sid, {"id": sid, "title": sub.get("title", sid), "status": "pending"}
+            )
+            subcard["orca_task_id"] = task_map[sid]
 
     save_state(project_dir, state)
     append_event(
@@ -1068,70 +1188,357 @@ def _resolve_max_parallel_workers(max_parallel: int | None = None) -> int:
     return max(1, val)
 
 
+# Fallback USD charged per successful worker_start when Orca does not report cost.
+# Override via pipeline.yaml: budget.default_worker_cost_usd or top-level default_worker_cost_usd.
+DEFAULT_WORKER_COST_USD = 0.50
+
+
+def _resolve_budget_thresholds() -> tuple[float, float]:
+    """Return (budget_warn_usd, budget_limit_usd) from factory/pipeline.yaml."""
+    cfg = load_pipeline_config()
+    budget = cfg.get("budget") if isinstance(cfg.get("budget"), dict) else {}
+    warn_raw = budget.get("budget_warn_usd", cfg.get("budget_warn_usd", 15.0))
+    limit_raw = budget.get("budget_limit_usd", cfg.get("budget_limit_usd", 30.0))
+    try:
+        warn = float(warn_raw)
+    except (TypeError, ValueError):
+        warn = 15.0
+    try:
+        limit = float(limit_raw)
+    except (TypeError, ValueError):
+        limit = 30.0
+    return warn, limit
+
+
+def _resolve_default_worker_cost_usd() -> float:
+    """Per-dispatch estimate when Orca receipt has no cost field (fail-closed accounting)."""
+    cfg = load_pipeline_config()
+    budget = cfg.get("budget") if isinstance(cfg.get("budget"), dict) else {}
+    raw = budget.get("default_worker_cost_usd", cfg.get("default_worker_cost_usd"))
+    if raw is None:
+        return DEFAULT_WORKER_COST_USD
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_WORKER_COST_USD
+    return max(0.0, val)
+
+
+def _extract_dispatch_cost_usd(receipt: dict[str, Any]) -> float | None:
+    """Prefer measured cost from an Orca worker-start receipt; None if absent/unparseable."""
+    for key in (
+        "costUsd",
+        "estimatedCostUsd",
+        "cost_usd",
+        "estimated_cost_usd",
+        "cost",
+    ):
+        if key not in receipt or receipt[key] is None:
+            continue
+        try:
+            return float(receipt[key])
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _known_estimated_cost_usd(metrics: dict[str, Any]) -> float | None:
+    """
+    Return tracked cost when known.
+
+    Distinguishes unknown vs zero: if cost_unknown is true and estimated_cost_usd
+    was never set to a number, treat as unknown (None) and skip limit enforcement.
+    A numeric estimated_cost_usd (including 0.0) is always treated as known.
+    """
+    if "estimated_cost_usd" not in metrics:
+        if metrics.get("cost_unknown"):
+            return None
+        return 0.0
+    raw = metrics.get("estimated_cost_usd")
+    if raw is None:
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _enforce_budget_before_dispatch(metrics: dict[str, Any]) -> None:
+    """Refuse new dispatch when known estimated cost already meets/exceeds budget_limit_usd."""
+    known = _known_estimated_cost_usd(metrics)
+    if known is None:
+        return
+    _warn, limit = _resolve_budget_thresholds()
+    if known >= limit:
+        raise StateError(
+            f"budget_limit_usd (${limit:.2f}) reached "
+            f"(estimated_cost_usd=${known:.2f}). "
+            "Refuse new dispatch until budget is raised or costs are reconciled."
+        )
+
+
+def _review_target_sha(project_dir: Path, card: dict[str, Any], task_id: str) -> str:
+    branch = card.get("branch")
+    sha = card.get("commit_sha")
+    if branch:
+        try:
+            tip = subprocess.run(
+                ["git", "rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}"],
+                cwd=project_dir, check=False, capture_output=True, encoding="utf-8",
+            )
+        except OSError as exc:
+            raise StateError(f"Cannot read review branch '{branch}': {exc}") from exc
+        if tip.returncode == 0 and tip.stdout.strip():
+            sha = tip.stdout.strip()
+        # Naming-only branches (dry-run without git) fall back to recorded commit_sha.
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", sha):
+        if branch:
+            raise StateError(
+                f"Cannot find review branch '{branch}' for '{task_id}' "
+                f"and no full commit SHA is recorded."
+            )
+        raise StateError(f"Record a full commit SHA for '{task_id}' before starting review.")
+    return sha.lower()
+
+
+def _review_dispatch_target(
+    project_dir: Path,
+    task_id: str,
+    card: dict[str, Any],
+    *,
+    agent: str | None,
+    retry_of: str | None,
+    run_id: str | None,
+    parent: str | None,
+    client: OrcaClientProtocol,
+    state: dict[str, Any],
+    shadow: bool,
+) -> tuple[dict[str, Any], Path]:
+    """Create or reuse an Orca task whose immutable spec identifies the revision under review."""
+    author = card.get("author_vendor")
+    if not author:
+        raise StateError(f"No author vendor is recorded for '{task_id}'.")
+    suggested = pick_reviewer(author)
+    reviewer = agent.strip().lower() if agent else suggested
+    if reviewer not in VALID_VENDORS or reviewer == author.strip().lower():
+        raise StateError(f"Reviewer for '{task_id}' must be a supported vendor different from {author}.")
+    sha = _review_target_sha(project_dir, card, task_id)
+    previous = card.get("review_dispatch") or {}
+    requested_round = int(card.get("review_round") or 0)
+    if retry_of:
+        if (
+            previous.get("dispatch_id") != retry_of
+            or previous.get("sha") != sha
+            or previous.get("author_vendor") != author
+            or previous.get("reviewer_vendor") != reviewer
+        ):
+            raise StateError(f"Review retry for '{task_id}' must match the previous dispatch and revision.")
+        round_no = previous["round"]
+    elif previous:
+        prior_round = previous["round"]
+        if (
+            not previous.get("dispatch_id") and previous.get("sha") == sha
+            and previous.get("author_vendor") == author
+            and previous.get("reviewer_vendor") == reviewer
+            and requested_round <= prior_round
+        ):
+            round_no = prior_round
+        else:
+            if (
+                card.get("orca_status") == "dispatched" and card.get("column") == "review"
+                and not card.get("verdict") and (card.get("agent") or {}).get("role") == "reviewer"
+            ):
+                raise StateError(f"A reviewer for '{task_id}' is already dispatched.")
+            round_no = max(requested_round, prior_round + 1)
+    else:
+        round_no = max(1, requested_round + bool(card.get("verdict")))
+
+    specs_dir = project_dir / ".sdd" / "specs"
+    if shadow:
+        specs_dir /= "dry-run"
+    title = f"{task_id}: Code review round {round_no}"
+    display_id = f"{task_id}-review-r{round_no}"
+    spec_path = specs_dir / f"{_safe_task_name(display_id)}.md"
+    same_assignment = (
+        previous.get("round") == round_no
+        and previous.get("sha") == sha
+        and previous.get("author_vendor") == author
+        and previous.get("reviewer_vendor") == reviewer
+    )
+    if same_assignment and previous.get("task_id"):
+        return previous, spec_path
+
+    render_worker_spec(
+        project_dir, role="reviewer", task_id=task_id, vendor=reviewer, output_path=spec_path,
+    )
+    body = spec_path.read_text(encoding="utf-8").replace("**OWN FILES:**", "**DIFF SCOPE:**")
+    branch_line = f"- **Branch:** {card['branch']}\n" if card.get("branch") else ""
+    atomic_write_text(
+        spec_path,
+        body + (
+            f"\n## Assigned review\n\n"
+            f"- **Round:** {round_no}\n"
+            f"- **Author vendor:** {author}\n"
+            f"- **Reviewer vendor:** {reviewer}\n"
+            f"{branch_line}"
+            f"- **Commit:** {sha}\n"
+            f"- **OWN FILES:** .sdd/reviews/{task_id}-r{round_no}.md\n"
+            f"- Review this commit and record its full SHA in the report's **Commit** field.\n"
+        ),
+    )
+    review = {
+        "sha": sha, "round": round_no, "author_vendor": author, "reviewer_vendor": reviewer,
+        "task_id": None, "dispatch_id": None,
+    }
+    if same_assignment:
+        review["task_id"] = _recover_created_task(
+            client, run_id=run_id, display_name=display_id, title=title,
+        )
+    card["review_dispatch"] = review
+    card["commit_sha"] = sha
+    card["verdict"] = None
+    save_state(project_dir, state)
+    if not review["task_id"]:
+        receipt = client.task_create(
+            title=title, spec_file=spec_path, parent=parent, run_id=run_id, display_name=display_id,
+        )
+        review["task_id"] = receipt.get("id") or receipt.get("taskId")
+        if not review["task_id"]:
+            raise OrcaError(f"Orca task-create did not return an ID for review '{display_id}'.")
+    save_state(project_dir, state)
+    return review, spec_path
+
+
 def dispatch_task(
     project_dir: Path,
     task_id: str,
     *,
     agent: str | None = None,
     role: str = "developer",
-    worktree: str | None = "new-child",
+    worktree: str | None = None,
     live: bool = False,
     max_parallel: int | None = None,
     retry_of: str | None = None,
     client: OrcaClientProtocol | None = None,
 ) -> dict[str, Any]:
-    """Render worker spec, enforce concurrency limit, dispatch worker via Orca, and update state."""
+    """Render worker spec, enforce concurrency limit, dispatch worker via Orca, and update state.
+
+    Worktree defaults match coordinator playbook: developers use ``new-child`` (factory worktree
+    ensured first); reviewers use ``current``.
+    """
     state = load_state(project_dir)
-    cards = state.setdefault("cards", {})
+    if live and _is_dry_run_id(state.get("orca_run_id")):
+        raise StateError("Run 'plan-to-orca --live' before dispatching a simulated plan to live Orca.")
+    execution, shadow = _orca_working_state(state, live=live)
+    run_id = execution.get("orca_run_id")
+    cards = execution.setdefault("cards", {})
     card = cards.get(task_id)
     if card is None:
         raise StateError(
             f"Task card '{task_id}' not found in state.json. Run `plan-to-orca` or `card add` first."
         )
 
-    limit = _resolve_max_parallel_workers(max_parallel)
-    active_count = sum(
-        1
-        for cid, c in cards.items()
-        if isinstance(c, dict)
-        and not (retry_of and cid == task_id)
-        and c.get("column") in {"in_progress", "review"}
-        and c.get("orca_status") == "dispatched"
+    orca_client: OrcaClientProtocol = (
+        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
     )
+    limit = _resolve_max_parallel_workers(max_parallel)
+    if live and run_id:
+        active_dispatches = {
+            worker.get("dispatchId") or worker.get("id")
+            for worker in orca_client.worker_list(run_id=run_id)
+            if str(worker.get("terminalState", "")).lower() in {"active", "running"}
+        }
+        active_count = len(active_dispatches - {retry_of, None})
+        prior_dispatch_id = (card.get("agent") or {}).get("dispatch")
+        if prior_dispatch_id and prior_dispatch_id not in active_dispatches:
+            card["orca_status"] = None
+    else:
+        active_count = sum(
+            1
+            for cid, c in cards.items()
+            if isinstance(c, dict)
+            and not (retry_of and cid == task_id)
+            and c.get("column") in {"in_progress", "review"}
+            and c.get("orca_status") == "dispatched"
+        )
     if active_count >= limit:
         raise StateError(
             f"max_parallel_workers limit ({limit}) reached ({active_count} active). "
             f"Settle an active worker before dispatching '{task_id}'."
         )
 
-    vendor = agent or card.get("author_vendor") or "claude"
-    if role == "reviewer" and not agent and card.get("reviewer_vendor"):
-        vendor = card["reviewer_vendor"]
-
-    spec_path = render_worker_spec(project_dir, role=role, task_id=task_id, vendor=vendor)
-    orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+    metrics = execution.setdefault(
+        "metrics",
+        {"workers_started": 0, "estimated_cost_usd": 0.0, "cost_unknown": False},
     )
-    orca_task_id = card.get("orca_task_id") or state.get("orca_task_map", {}).get(task_id)
+    _enforce_budget_before_dispatch(metrics)
+
+    task_map = execution.get("orca_task_map", {})
+    role = role.strip().lower()
+    if worktree is None:
+        worktree = "current" if role == "reviewer" else "new-child"
+    title = f"{task_id}: {card.get('title', task_id)}"
+    project_slug = state.get("project") or project_dir.name
+    _, wt_basename = task_worktree_identity(project_slug, task_id)
+    # Developer isolation: Orca --name matches factory worktree directory basename.
+    name = wt_basename if role == "developer" else f"task-{_safe_task_name(task_id)}"
+    review = None
+    if role == "reviewer":
+        review, spec_path = _review_dispatch_target(
+            project_dir, task_id, card, agent=agent, retry_of=retry_of, run_id=run_id,
+            parent=task_map.get(card.get("parent")), client=orca_client, state=state, shadow=shadow,
+        )
+        vendor = review["reviewer_vendor"]
+        orca_task_id = review["task_id"]
+        title = f"{task_id}: Code review round {review['round']}"
+        name += f"-review-r{review['round']}"
+    else:
+        vendor = (agent or card.get("author_vendor") or "claude").strip().lower()
+        if vendor not in VALID_VENDORS:
+            raise StateError(f"Unknown worker vendor '{vendor}'.")
+        # Mapped DAG tasks contain the developer spec. An unrelated role must start with its own.
+        orca_task_id = (card.get("orca_task_id") or task_map.get(task_id)) if role == "developer" else None
+        output_path = (
+            project_dir / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(task_id)}-{role}.md"
+            if shadow else None
+        )
+        spec_path = render_worker_spec(
+            project_dir, role=role, task_id=task_id, vendor=vendor, output_path=output_path,
+        )
+        if role == "developer" and worktree == "new-child":
+            wt_info = ensure_task_worktree(project_dir, task_id)
+            # ensure_task_worktree saves its own state copy; mirror onto the in-memory card.
+            if wt_info.get("branch"):
+                card["branch"] = wt_info["branch"]
+            if wt_info.get("worktree_path"):
+                card["worktree_path"] = wt_info["worktree_path"]
+            name = wt_info.get("name") or wt_basename
 
     receipt = orca_client.worker_start(
         task_id=orca_task_id,
         spec_file=spec_path if not orca_task_id else None,
         agent=vendor,
         worktree=worktree,
-        name=f"task-{task_id}",
-        task_title=f"{task_id}: {card.get('title', task_id)}",
-        run_id=state.get("orca_run_id"),
+        name=name,
+        task_title=title,
+        run_id=run_id,
         retry_of=retry_of,
     )
 
     dispatch_id = receipt.get("dispatchId") or receipt.get("id")
+    if not dispatch_id:
+        raise OrcaError(f"Orca worker-start did not return a dispatch ID for '{task_id}'.")
     now = utc_now_iso()
     card["column"] = "review" if role == "reviewer" else "in_progress"
-    if role == "developer" and not card.get("author_vendor"):
+    if role == "developer":
+        if card.get("author_vendor") != vendor:
+            card.update(reviewer_vendor=None, verdict=None)
         card["author_vendor"] = vendor
-    if role == "reviewer":
+    if review is not None:
+        review["dispatch_id"] = dispatch_id
         card["reviewer_vendor"] = vendor
+        card["review_round"] = review["round"]
+        card["verdict"] = None
     card["agent"] = {"role": role, "vendor": vendor, "dispatch": dispatch_id}
     if not card.get("started_at"):
         card["started_at"] = now
@@ -1140,8 +1547,28 @@ def dispatch_task(
     if retry_of:
         card["retry_count"] = int(card.get("retry_count") or 0) + 1
 
-    metrics = state.setdefault("metrics", {"estimated_cost_usd": 0.0, "workers_started": 0})
     metrics["workers_started"] = int(metrics.get("workers_started", 0)) + 1
+    prior_cost = _known_estimated_cost_usd(metrics)
+    measured = _extract_dispatch_cost_usd(receipt)
+    if measured is not None:
+        add_cost = measured
+        metrics["cost_unknown"] = False
+    else:
+        # Fail-closed: charge a small default so missing Orca cost still accumulates.
+        add_cost = _resolve_default_worker_cost_usd()
+        # Sticky: stay unknown until at least one measured Orca cost is observed.
+        if metrics.get("cost_unknown") is not False:
+            metrics["cost_unknown"] = True
+    new_cost = (0.0 if prior_cost is None else prior_cost) + add_cost
+    metrics["estimated_cost_usd"] = new_cost
+
+    warn_usd, limit_usd = _resolve_budget_thresholds()
+    budget_warning: str | None = None
+    if new_cost >= warn_usd:
+        budget_warning = (
+            f"budget_warn_usd (${warn_usd:.2f}) reached "
+            f"(estimated_cost_usd=${new_cost:.2f}, limit=${limit_usd:.2f})"
+        )
 
     save_state(project_dir, state)
     action = "worker_retried" if retry_of else "worker_dispatched"
@@ -1150,6 +1577,8 @@ def dispatch_task(
         if retry_of
         else f"Dispatched {role} ({vendor}) for {task_id} (dispatch={dispatch_id})"
     )
+    if budget_warning:
+        event_msg = f"{event_msg}; WARNING: {budget_warning}"
     append_event(
         project_dir,
         action=action,
@@ -1160,14 +1589,20 @@ def dispatch_task(
         vendor=vendor,
         artifact=str(spec_path.relative_to(project_dir / ".sdd")).replace("\\", "/"),
     )
-    return {
+    result: dict[str, Any] = {
         "task_id": task_id,
+        "orca_task_id": orca_task_id,
         "dispatch_id": dispatch_id,
         "vendor": vendor,
         "spec_file": str(spec_path),
         "retry_of": retry_of,
         "retry_count": int(card.get("retry_count") or 0),
+        "estimated_cost_usd": new_cost,
+        "dispatch_cost_usd": add_cost,
     }
+    if budget_warning:
+        result["budget_warning"] = budget_warning
+    return result
 
 
 def orca_send(
@@ -1197,7 +1632,7 @@ def orca_send(
         msg_type=msg_type,
         task_id=task_id,
         dispatch_id=dispatch_id,
-        run_id=state.get("orca_run_id"),
+        run_id=_orca_run_for_mode(state, live),
     )
     append_event(
         project_dir,
@@ -1228,7 +1663,7 @@ def orca_ask(
     receipt = orca_client.ask_question(
         question,
         to=to,
-        run_id=state.get("orca_run_id"),
+        run_id=_orca_run_for_mode(state, live),
         options=options,
     )
     append_event(
@@ -1261,7 +1696,7 @@ def orca_reply(
         message_id,
         body=body,
         body_file=body_file,
-        run_id=state.get("orca_run_id"),
+        run_id=_orca_run_for_mode(state, live),
     )
     append_event(
         project_dir,

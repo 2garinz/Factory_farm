@@ -21,20 +21,23 @@ Orca уже даёт почти всё, что нужно для оркестр�
 
 ```mermaid
 flowchart TB
-    Human(["Человек"]) <-->|"бриф, ответы, гейты"| Coord
+    Human(["Человек"]) <-->|"бриф, ответы, гейты G1/G-UI/G2/G3"| Coord
     subgraph Orca
         Coord["Coordinator: Claude-чат + playbook"]
         Coord -->|"worker-start"| W1["Analyst: claude"]
         Coord -->|"worker-start"| W2["Interrogator: codex"]
+        Coord -->|"worker-start"| WU["UI Designer: codex · только если UI"]
         Coord -->|"worker-start"| W3["Dev x N: claude / codex / antigravity"]
         Coord -->|"worker-start"| W4["Reviewer / QA / Auditor"]
-        W1 & W2 & W3 & W4 -->|"worker_done, ask"| Coord
+        W1 & W2 & WU & W3 & W4 -->|"worker_done, ask"| Coord
     end
-    Coord <-->|"вызовы"| CLI["factory CLI: state, lint, checks, sync"]
-    CLI --> State[("state.json + .sdd/*")]
+    Coord <-->|"вызовы"| CLI["factory CLI: state, lint, ui, checks, sync"]
+    CLI --> State[("state.json + .sdd/* + ui/")]
     CLI -->|"task-list --json"| Orca
     State --> Board["Kanban UI"]
 ```
+
+После G1 Coordinator либо помечает UI как `skipped` (`uv run factory ui skip --reason ...`), либо запускает UI Designer и после кросс-ревью создаёт гейт **G-UI** (`gate-create`) со ссылкой на `.sdd/ui/r<N>/index.html`. Выбор человека обязателен и в `autonomous`. Контракт — [11-ui-approval.md](11-ui-approval.md).
 
 ### Компоненты
 

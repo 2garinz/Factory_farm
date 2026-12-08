@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock, call
 
 import pytest
 from typer.testing import CliRunner
@@ -18,8 +19,8 @@ from factory.cli.orca_client import (
     plan_to_orca,
     resolve_orca_binary,
 )
-from factory.cli.specs_and_reviews import pick_reviewer, render_worker_spec
-from factory.cli.state import init_project, load_state, read_events, upsert_card
+from factory.cli.specs_and_reviews import get_cross_review_map, pick_reviewer, render_worker_spec
+from factory.cli.state import init_project, load_state, read_events, save_state, upsert_card
 
 
 runner = CliRunner()
@@ -31,6 +32,7 @@ def test_pick_reviewer_circular_and_validation(tmp_path: Path) -> None:
         "codex": "antigravity",
         "antigravity": "claude",
     }
+    assert get_cross_review_map() == CIRCULAR_REVIEW_MAP
     for author, expected_rev in CIRCULAR_REVIEW_MAP.items():
         rev = pick_reviewer(author)
         assert rev == expected_rev
@@ -69,6 +71,26 @@ def test_pick_reviewer_circular_and_validation(tmp_path: Path) -> None:
 
     res_bad = runner.invoke(app, ["pick-reviewer", "--author", "bad-vendor"])
     assert res_bad.exit_code != 0
+
+
+def test_pick_reviewer_follows_pipeline_yaml_map(monkeypatch: pytest.MonkeyPatch) -> None:
+    custom_map = {
+        "claude": "antigravity",
+        "codex": "claude",
+        "antigravity": "codex",
+    }
+
+    def fake_load_pipeline_config(pipeline_path=None):  # type: ignore[no-untyped-def]
+        return {"cross_review_map": custom_map}
+
+    monkeypatch.setattr(
+        "factory.cli.specs_and_reviews.load_pipeline_config",
+        fake_load_pipeline_config,
+    )
+    assert get_cross_review_map() == custom_map
+    assert pick_reviewer("claude") == "antigravity"
+    assert pick_reviewer("codex") == "claude"
+    assert pick_reviewer("antigravity") == "codex"
 
 
 def test_dry_run_orca_client_lifecycle(tmp_path: Path) -> None:
@@ -242,7 +264,183 @@ def test_dispatch_cli_dry_run_and_spec_file(tmp_path: Path) -> None:
     state = load_state(proj_dir)
     assert state["cards"]["T-001"]["column"] == "in_progress"
     assert state["cards"]["T-001"]["agent"]["vendor"] == "codex"
+    assert state["cards"]["T-001"]["author_vendor"] == "codex"
+    # Dry-run sandboxes have no git repo: branch naming is still recorded for Orca glue.
+    assert state["cards"]["T-001"]["branch"] == "task/disp-proj-T-001"
     assert state["metrics"]["workers_started"] == 1
+    mock = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
+    worker = mock["workers"][state["cards"]["T-001"]["agent"]["dispatch"]]
+    assert worker["worktree"] == "new-child"
+    assert worker["name"] == "disp-proj-T-001"
+
+
+@pytest.fixture
+def orca_review_project(tmp_path: Path) -> Path:
+    project_dir = init_project("orca-review", projects_dir=tmp_path)
+    (project_dir / ".sdd" / "04-tasks.yaml").write_text(
+        """epics:
+  - id: E-01
+    title: API
+    tasks:
+      - id: T-001
+        title: Storage
+        reqs: [REQ-001]
+        acs: [AC-001.1]
+        owns: ["src/**"]
+        deps: []
+        subtasks:
+          - id: T-001.1
+            title: Tables
+""",
+        encoding="utf-8",
+    )
+    return project_dir
+
+
+@pytest.mark.parametrize("remote_create_succeeded", [True, False])
+def test_REQ_001_AC_001_1_live_export_recovers_partial_failure_after_dry_run(
+    orca_review_project: Path, remote_create_succeeded: bool,
+) -> None:
+    dry = plan_to_orca(orca_review_project)
+    dispatch_task(orca_review_project, "T-001", agent="codex")
+    client = Mock()
+    client.run_create.return_value = {"id": "run_real"}
+    client.task_create.side_effect = [
+        {"id": "task_epic"},
+        {"id": "task_storage"},
+        OrcaError("temporary error creating subtask"),
+        {"id": "task_tables"},
+    ]
+    client.task_list.return_value = (
+        [{"id": "task_tables", "title": "T-001.1: Tables"}] if remote_create_succeeded else []
+    )
+
+    with pytest.raises(OrcaError, match="temporary error"):
+        plan_to_orca(orca_review_project, live=True, client=client)
+    live = plan_to_orca(orca_review_project, live=True, client=client)
+
+    client.run_create.assert_called_once()
+    assert live["run_id"] == "run_real"
+    expected_creates = ["E-01", "T-001", "T-001.1"]
+    if not remote_create_succeeded:
+        expected_creates.append("T-001.1")
+    assert live["created_ids"] == ([] if remote_create_succeeded else ["T-001.1"])
+    assert [c.kwargs["run_id"] for c in client.task_create.call_args_list] == (
+        ["run_real"] * len(expected_creates)
+    )
+    assert [c.kwargs["display_name"] for c in client.task_create.call_args_list] == [
+        *expected_creates,
+    ]
+    assert client.task_create.call_args.kwargs["parent"] == "task_storage"
+    state = load_state(orca_review_project)
+    assert state["cards"]["T-001"]["orca_task_id"] == "task_storage"
+    assert state["cards"]["T-001"]["agent"] is None
+    assert state["cards"]["T-001"]["author_vendor"] == "claude"
+    assert state["cards"]["T-001"]["subtasks"]["T-001.1"]["orca_task_id"] == "task_tables"
+    assert state["metrics"]["workers_started"] == 0
+    assert plan_to_orca(orca_review_project)["orca_task_map"] == dry["orca_task_map"]
+    assert load_state(orca_review_project)["orca_task_map"] == live["orca_task_map"]
+
+
+def test_REQ_001_AC_001_1_review_uses_separate_pinned_task_and_actual_author(
+    orca_review_project: Path,
+) -> None:
+    dry = plan_to_orca(orca_review_project)
+    dispatch_task(orca_review_project, "T-001", agent="codex")
+    state = load_state(orca_review_project)
+    card = state["cards"]["T-001"]
+    sha = "a" * 64
+    # Dry-run sandboxes may record a canonical branch without creating it; pin SHA only.
+    card.update(commit_sha=sha, orca_status="completed", branch=None)
+    save_state(orca_review_project, state)
+
+    with pytest.raises(StateError, match="different from codex"):
+        dispatch_task(orca_review_project, "T-001", role="reviewer", agent="codex")
+
+    dispatched = dispatch_task(orca_review_project, "T-001", role="reviewer")
+    mock = json.loads((orca_review_project / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
+    assert dispatched["vendor"] == "antigravity"
+    review_id = dispatched["orca_task_id"]
+    assert review_id != dry["orca_task_map"]["T-001"]
+    assert mock["tasks"][review_id]["parent"] == dry["orca_task_map"]["E-01"]
+    assert mock["workers"][dispatched["dispatch_id"]]["taskId"] == review_id
+    assert mock["workers"][dispatched["dispatch_id"]]["worktree"] == "current"
+    assert mock["workers"][dispatched["dispatch_id"]]["name"] == "task-T-001-review-r1"
+    spec_text = Path(dispatched["spec_file"]).read_text(encoding="utf-8")
+    assert "**ROLE:** reviewer" in spec_text
+    assert f"**Commit:** {sha}" in spec_text
+    assert "**Round:** 1" in spec_text
+    assert "**OWN FILES:** .sdd/reviews/T-001-r1.md" in spec_text
+    card = load_state(orca_review_project)["cards"]["T-001"]
+    assert card["orca_task_id"] == dry["orca_task_map"]["T-001"]
+    assert card["review_dispatch"] == {
+        "sha": sha, "round": 1, "task_id": review_id, "dispatch_id": dispatched["dispatch_id"],
+        "author_vendor": "codex", "reviewer_vendor": "antigravity",
+    }
+
+    retry = dispatch_task(
+        orca_review_project, "T-001", role="reviewer", retry_of=dispatched["dispatch_id"],
+    )
+    assert retry["orca_task_id"] == review_id
+    assert load_state(orca_review_project)["cards"]["T-001"]["review_round"] == 1
+    retry_mock = json.loads(
+        (orca_review_project / ".sdd" / "orca-mock.json").read_text(encoding="utf-8")
+    )
+    assert retry_mock["workers"][retry["dispatch_id"]]["worktree"] == "current"
+
+
+def test_REQ_001_AC_001_1_live_review_uses_branch_tip_after_rebase(
+    orca_review_project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock()
+    client.run_create.return_value = {"id": "run_real"}
+    client.task_create.side_effect = [
+        {"id": "task_epic"}, {"id": "task_dev"}, {"id": "task_sub"}, {"id": "task_review"},
+    ]
+    client.worker_list.return_value = []
+    client.worker_start.return_value = {"id": "dispatch_review"}
+    plan_to_orca(orca_review_project, live=True, client=client)
+    state = load_state(orca_review_project)
+    state["cards"]["T-001"].update(
+        branch="task/rebased", commit_sha="a" * 40, review_round=1, verdict="changes_requested",
+    )
+    save_state(orca_review_project, state)
+    actual_sha = "b" * 40
+
+    def fake_git(command, **kwargs):  # type: ignore[no-untyped-def]
+        assert command == ["git", "rev-parse", "--verify", "refs/heads/task/rebased^{commit}"]
+        assert kwargs["encoding"] == "utf-8"
+        return subprocess.CompletedProcess(command, 0, stdout=actual_sha + "\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_git)
+    result = dispatch_task(orca_review_project, "T-001", role="reviewer", live=True, client=client)
+    assert result["orca_task_id"] == "task_review"
+    assert client.worker_start.call_args.kwargs["worktree"] == "current"
+    assert client.worker_start.call_args.kwargs["name"] == "task-T-001-review-r2"
+    card = load_state(orca_review_project)["cards"]["T-001"]
+    assert card["commit_sha"] == actual_sha
+    assert card["review_dispatch"]["sha"] == actual_sha
+    assert card["review_dispatch"]["round"] == 2
+    assert card["verdict"] is None
+
+
+def test_REQ_001_AC_001_1_gate_list_filters_dry_run_and_passes_live_flags(
+    orca_review_project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dry = DryRunOrcaClient(orca_review_project)
+    run = dry.run_create("One run")["id"]
+    spec_file = orca_review_project / ".sdd" / "00-brief.md"
+    task = dry.task_create("UI", spec_file, run_id=run)["id"]
+    gate = dry.gate_create(task, "Pick an option", ["A", "B"])
+    assert dry.gate_list(task_id=task, run_id=run) == [gate]
+    assert dry.gate_list(task_id=task, run_id="different") == []
+
+    monkeypatch.setenv("ORCA_CLI_COMMAND", "/mock/bin/orca")
+    live = OrcaClient()
+    invoke = Mock(return_value={"gates": [gate]})
+    monkeypatch.setattr(live, "_run", invoke)
+    assert live.gate_list(task_id="task_ui", run_id="run_live") == [gate]
+    assert invoke.call_args == call("gate-list", ["--full", "--task", "task_ui", "--run", "run_live"])
 
 
 def test_render_worker_spec_custom_out(tmp_path: Path) -> None:
@@ -458,6 +656,70 @@ def test_dispatch_max_parallel_workers_and_retry_of(
     )
     assert "--retry-of" in captured_cmds[0]
     assert "disp_live_prev" in captured_cmds[0]
+
+
+def test_dispatch_refuses_when_budget_limit_reached(orca_review_project: Path) -> None:
+    plan_to_orca(orca_review_project)
+    state = load_state(orca_review_project)
+    # Known cost already at pipeline budget_limit_usd (30.0) must block new dispatch.
+    state["metrics"]["estimated_cost_usd"] = 30.0
+    state["metrics"]["cost_unknown"] = False
+    save_state(orca_review_project, state)
+
+    with pytest.raises(StateError, match=r"budget_limit_usd \(\$30\.00\) reached"):
+        dispatch_task(orca_review_project, "T-001", agent="codex")
+
+    st = load_state(orca_review_project)
+    assert st["metrics"]["workers_started"] == 0
+    assert st["cards"]["T-001"].get("orca_status") != "dispatched"
+
+
+def test_dispatch_tracks_cost_and_warns_at_budget_warn(
+    orca_review_project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from factory.cli import orca_client as orca_mod
+
+    plan_to_orca(orca_review_project)
+    monkeypatch.setattr(orca_mod, "_resolve_budget_thresholds", lambda: (1.0, 30.0))
+    monkeypatch.setattr(orca_mod, "_resolve_default_worker_cost_usd", lambda: 1.25)
+
+    result = dispatch_task(orca_review_project, "T-001", agent="codex")
+    assert result["dispatch_cost_usd"] == 1.25
+    assert result["estimated_cost_usd"] == 1.25
+    assert "budget_warning" in result
+    assert "budget_warn_usd ($1.00)" in result["budget_warning"]
+
+    state = load_state(orca_review_project)
+    assert state["metrics"]["workers_started"] == 1
+    assert state["metrics"]["estimated_cost_usd"] == 1.25
+    assert state["metrics"]["cost_unknown"] is True
+    events = read_events(orca_review_project)
+    assert any(
+        e["action"] == "worker_dispatched" and "WARNING: budget_warn_usd" in e["message"]
+        for e in events
+    )
+
+
+def test_dispatch_uses_orca_receipt_cost_when_present(
+    orca_review_project: Path,
+) -> None:
+    plan_to_orca(orca_review_project)
+    client = Mock()
+    client.worker_list.return_value = []
+    client.worker_start.return_value = {
+        "dispatchId": "disp_costed",
+        "costUsd": 2.5,
+    }
+    # Live path needs a non-dry run id; reuse dry-run dispatch path with injected client.
+    result = dispatch_task(
+        orca_review_project, "T-001", agent="claude", client=client,
+    )
+    assert result["dispatch_id"] == "disp_costed"
+    assert result["dispatch_cost_usd"] == 2.5
+    assert result["estimated_cost_usd"] == 2.5
+    state = load_state(orca_review_project)
+    assert state["metrics"]["estimated_cost_usd"] == 2.5
+    assert state["metrics"]["cost_unknown"] is False
 
 
 def test_orca_messaging_and_transcript_cli_dry_run_and_live(

@@ -216,6 +216,41 @@ def test_lint_tasks_valid_dag_and_subtasks(tmp_path: Path) -> None:
     assert cli_res.exit_code == 0
 
 
+@pytest.mark.parametrize(
+    ("acs", "expected_error"),
+    [
+        ("[]", "Task T-001 must reference at least one acceptance criterion"),
+        ("[AC-002.1]", "Task T-001 acceptance criterion 'AC-002.1' belongs to REQ-002"),
+        ("[[AC-001.1]]", "Task T-001 acceptance criterion IDs must be non-empty strings"),
+    ],
+)
+def test_lint_tasks_requires_criteria_for_declared_reqs(
+    tmp_path: Path, acs: str, expected_error: str
+) -> None:
+    proj_dir = init_project("tasks-acs", projects_dir=tmp_path)
+    _write_spec(proj_dir, VALID_SPEC_RU)
+    _write_tasks(
+        proj_dir,
+        f"""epics:
+  - id: E-01
+    title: Notes
+    reqs: [REQ-001, REQ-002]
+    tasks:
+      - id: T-001
+        title: Create a note
+        reqs: [REQ-001]
+        acs: {acs}
+        size: S
+        deps: []
+        owns: ["src/notes/**"]
+        dod: ["AC tests green"]
+""",
+    )
+    result = lint_tasks(proj_dir)
+    assert not result.ok
+    assert any(expected_error in error for error in result.errors)
+
+
 def test_lint_tasks_uncovered_must_and_bad_l_size(tmp_path: Path) -> None:
     proj_dir = init_project("tasks-cov", projects_dir=tmp_path)
     _write_spec(proj_dir, VALID_SPEC_RU)

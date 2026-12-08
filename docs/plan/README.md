@@ -28,17 +28,26 @@
 | 08 | [08-pilot-coffee-memory.md](08-pilot-coffee-memory.md) | Бриф пилотного продукта (вход для фабрики) |
 | 09 | [09-roadmap.md](09-roadmap.md) | Этапы реализации фабрики с оценками и Definition of Done |
 | 10 | [10-risks-and-open-questions.md](10-risks-and-open-questions.md) | Риски и открытые вопросы, которые нужно решить мне |
+| 11 | [11-ui-approval.md](11-ui-approval.md) | Предложение по UI Designer, вариантам интерфейса и выбору человека на G-UI |
+
+[Ревью реализации по плану](../factory-review.md) — сверка M0–M10 и статус M11. Флоу G-UI описан ниже и в [11-ui-approval.md](11-ui-approval.md); полный runtime галереи ещё не закрыт.
 
 ## Кратко про флоу
 
 ```mermaid
-flowchart LR
+flowchart TD
     B[Бриф] --> S[Spec]
     S --> G[Grill-me]
     G -->|ответы человека| S
     G --> H1{{"Гейт G1: спека утверждена"}}
-    H1 --> D[Design]
-    D --> P[Декомпозиция]
+    H1 --> U{"Меняется UI?"}
+    U -->|Да| VU["UI Designer готовит варианты"]
+    VU --> GU{{"G-UI · выбор человека"}}
+    GU -->|Доработать| VU
+    GU -->|Утверждено| D[Design]
+    U -->|Нет| D
+    D --> DR["Design review и G2"]
+    DR --> P[Декомпозиция]
     P --> I[Разработка]
     I --> R[Код-ревью]
     R -->|changes requested| I
@@ -46,6 +55,7 @@ flowchart LR
     T -->|баги| I
     T --> V[Проверка SDD]
     V -->|расхождения| I
-    V --> F[Отчёт + релиз]
+    V --> F[Отчёт]
     F --> H2{{"Гейт G3: приёмка"}}
+    H2 -->|Принято| L[Релиз]
 ```

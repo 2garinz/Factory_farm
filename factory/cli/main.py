@@ -45,6 +45,7 @@ from factory.cli.state import (
     upsert_card,
 )
 from factory.cli.traceability import build_traceability, strict_trace_failures
+from factory.cli.ui_commands import ui_app
 
 
 app = typer.Typer(help="Factory Farm SDD CLI", no_args_is_help=True)
@@ -59,6 +60,7 @@ app.add_typer(lint_app, name="lint")
 app.add_typer(board_app, name="board")
 app.add_typer(orca_app, name="orca")
 app.add_typer(worktree_app, name="worktree")
+app.add_typer(ui_app, name="ui")
 
 ProjectsDirOpt = Annotated[
     Optional[Path],
@@ -193,10 +195,18 @@ def gate(
         False, "--force-tag", help="Force-update an existing git release tag on G3 approval."
     ),
     live: bool = typer.Option(False, "--live", help="Sync gate with live Orca CLI."),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Force local gate resolution even when orca_run_id is set (escape hatch).",
+    ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
     """Create, approve, or reject a human decision gate (G1, G2, G3)."""
     try:
+        if live and local:
+            typer.echo("Error: Specify at most one of --live or --local.", err=True)
+            raise typer.Exit(code=1)
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         state = update_gate(
             proj_dir,
@@ -209,6 +219,7 @@ def gate(
             tag=tag,
             force_tag=force_tag,
             live=live,
+            local=local,
         )
         g = state["gates"][gate_id.strip().upper()]
         extra = f", release_tag={g['release_tag']}" if g.get("release_tag") else ""
@@ -512,7 +523,11 @@ def dispatch(
     task: str = typer.Option(..., "--task", help="Task ID to dispatch."),
     agent: Optional[str] = typer.Option(None, "--agent", help="Agent vendor override."),
     role: str = typer.Option("developer", "--role", help="Worker role."),
-    worktree: Optional[str] = typer.Option("new-child", "--worktree", help="Orca worktree mode."),
+    worktree: Optional[str] = typer.Option(
+        None,
+        "--worktree",
+        help="Orca worktree mode (default: new-child for developers, current for reviewers).",
+    ),
     max_parallel: Optional[int] = typer.Option(
         None, "--max-parallel", help="Override max_parallel_workers concurrency limit."
     ),
@@ -925,6 +940,8 @@ def merge_cmd(
         typer.echo(
             f"Merged {res['task_id']} ({res['branch']} -> {res['target']}, {res['merged_commit'][:7]})"
         )
+        if res.get("cleanup_note"):
+            typer.echo(f"Worktree retained: {res['cleanup_note']}", err=True)
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -955,6 +972,11 @@ def board_serve_cmd(
     project: str = typer.Argument(..., help="Project slug or path."),
     host: str = typer.Option("127.0.0.1", "--host", help="Bind address."),
     port: int = typer.Option(8765, "--port", help="TCP port."),
+    live: bool = typer.Option(
+        False,
+        "--live",
+        help="Pull task/worker updates from live Orca inside serve (no separate sync --watch).",
+    ),
     board_ui_dir: Optional[Path] = typer.Option(
         None, "--board-ui-dir", help="Custom factory/board UI assets directory."
     ),
@@ -963,8 +985,17 @@ def board_serve_cmd(
     """Serve Kanban UI, /api/board, /api/artifact, and /api/stream SSE locally."""
     try:
         proj_dir = _resolve_proj(ctx, project, projects_dir)
-        typer.echo(f"Serving Factory Board for '{proj_dir.name}' at http://{host}:{port}/")
-        serve_board(proj_dir, host=host, port=port, board_ui_dir=board_ui_dir)
+        live_note = " (live Orca)" if live else ""
+        typer.echo(
+            f"Serving Factory Board for '{proj_dir.name}' at http://{host}:{port}/{live_note}"
+        )
+        serve_board(
+            proj_dir,
+            host=host,
+            port=port,
+            board_ui_dir=board_ui_dir,
+            live_orca=live,
+        )
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc

@@ -598,8 +598,14 @@ def lint_tasks(project_dir: Path) -> LintResult:
         )
 
     parsed_spec: ParsedSpec | None = None
+    owners_by_ac: dict[str, str] = {}
     if spec_path.is_file():
         parsed_spec = parse_spec_file(spec_path)
+        owners_by_ac = {
+            ac_id: req_id
+            for req_id, req in parsed_spec.reqs.items()
+            for ac_id in req["acs"]
+        }
     else:
         errors.append(f"Missing spec file for cross-checking: {spec_path}")
 
@@ -660,18 +666,36 @@ def lint_tasks(project_dir: Path) -> LintResult:
                 if not isinstance(val, list):
                     errors.append(f"Task {tid} must define '{req_key}' as a list")
 
+            task_req_ids: set[str] = set()
             if isinstance(task.get("reqs"), list):
                 if not task["reqs"]:
                     errors.append(f"Task {tid} must reference at least one REQ")
                 for req_id in task["reqs"]:
+                    if not isinstance(req_id, str) or not req_id.strip():
+                        errors.append(f"Task {tid} requirement IDs must be non-empty strings")
+                        continue
+                    task_req_ids.add(req_id)
                     covered_reqs.add(req_id)
                     if parsed_spec is not None and req_id not in parsed_spec.reqs:
                         errors.append(f"Task {tid} references unknown requirement '{req_id}'")
 
-            if isinstance(task.get("acs"), list) and parsed_spec is not None:
+            if isinstance(task.get("acs"), list):
+                if not task["acs"]:
+                    errors.append(f"Task {tid} must reference at least one acceptance criterion")
                 for ac_id in task["acs"]:
-                    if ac_id not in parsed_spec.acs:
+                    if not isinstance(ac_id, str) or not ac_id.strip():
+                        errors.append(f"Task {tid} acceptance criterion IDs must be non-empty strings")
+                        continue
+                    if parsed_spec is None:
+                        continue
+                    owner = owners_by_ac.get(ac_id)
+                    if ac_id not in parsed_spec.acs or owner is None:
                         errors.append(f"Task {tid} references unknown acceptance criterion '{ac_id}'")
+                    elif owner not in task_req_ids:
+                        errors.append(
+                            f"Task {tid} acceptance criterion '{ac_id}' belongs to {owner}, "
+                            "which is absent from the task's 'reqs'"
+                        )
 
             size = task.get("size")
             if size not in {"S", "M", "L"}:
