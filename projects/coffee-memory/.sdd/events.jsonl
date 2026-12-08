@@ -81,3 +81,5 @@
 {"ts": "2026-12-08T00:00:46Z", "stage": "report", "card_id": null, "role": "coordinator", "vendor": null, "action": "stage_completed", "message": "Completed stage 9. report", "artifact": "reports/final-report.md"}
 {"ts": "2026-12-08T00:00:46Z", "stage": "report", "card_id": null, "role": "human", "vendor": null, "action": "gate_approved", "message": "All 10 REQs, 36 ACs, 4 NFRs verified compliant", "artifact": null}
 {"ts": "2026-12-08T00:00:47Z", "stage": "report", "card_id": null, "role": "reporter", "vendor": "claude", "action": "report_published", "message": "Final report, Kanban snapshot, and Gate G3 acceptance completed", "artifact": "reports/final-report.md"}
+{"ts": "2026-12-08T11:38:31Z", "stage": "report", "card_id": null, "role": "human", "vendor": null, "action": "gate_approved", "message": "Release v0.1.0 accepted with OpenAPI 3.1 and real Playwright browser E2E", "artifact": null}
+{"ts": "2026-12-08T11:38:31Z", "stage": "report", "card_id": null, "role": "coordinator", "vendor": null, "action": "release_tagged", "message": "Created release git tag 'v0.1.0' on Gate G3 approval", "artifact": null}

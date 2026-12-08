@@ -1,0 +1,1811 @@
+openapi: 3.1.0
+info:
+  title: Coffee Memory API
+  version: 1.0.0
+  summary: Unified multi-cafe guest profile, coffee recipe memory, 1-click repeat order, and read-only QR share API.
+  description: |
+    Canonical OpenAPI 3.1.0 specification for Coffee Memory MVP (`REQ-001`..`REQ-010`, `NFR-001`..`NFR-004`).
+    Protected endpoints authenticate via HMAC-SHA256 signed `HttpOnly` cookie `cm_session` (`<= 12h`).
+servers:
+  - url: http://localhost:3000
+    description: Local development / Docker Compose server
+tags:
+  - name: Health
+    description: Service & SQLite health probe (NFR-004)
+  - name: Auth
+    description: PIN login, session inspection, and logout (REQ-009, NFR-003)
+  - name: Admin
+    description: Admin-only PIN rotation, cafe metadata edits, PD erasure, and audit/consent logs (REQ-008, REQ-009)
+  - name: Cafes
+    description: Pre-seeded 3-cafe directory and metadata management (REQ-001, REQ-009)
+  - name: Modifiers
+    description: Curated coffee modifier dictionary (REQ-004)
+  - name: Customers
+    description: Fast search, PD consent registration, profiles, and QR/share token management (REQ-002, REQ-003, REQ-007, REQ-008)
+  - name: Recipes
+    description: Guest coffee recipe CRUD and atomic is_usual toggle (REQ-004, REQ-005)
+  - name: Orders
+    description: 1-click repeat orders, 10s soft undo, and cross-cafe history (REQ-006, REQ-010)
+  - name: PublicShare
+    description: Public read-only guest share JSON & SSR endpoints (REQ-007, NFR-002, NFR-003)
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check service and SQLite connectivity (NFR-004)
+      security: []
+      responses:
+        "200":
+          description: Database connected and seeded cafes counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginStaff
+      summary: Authenticate staff member with role PIN and issue HttpOnly cookie (REQ-009, NFR-003)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated successfully; sets cm_session HttpOnly cookie
+          headers:
+            Set-Cookie:
+              description: Signed HttpOnly SameSite=Lax cm_session cookie (Max-Age <= 43200)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutStaff
+      summary: Clear staff session cookie (REQ-009)
+      security: []
+      responses:
+        "200":
+          description: Session cookie cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentStaff
+      summary: Validate active cm_session cookie and return authenticated staff role (REQ-009, NFR-003)
+      security:
+        - cm_session: []
+      responses:
+        "200":
+          description: Active authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/admin/barista-pin:
+    post:
+      tags: [Admin]
+      operationId: rotateBaristaPin
+      summary: Rotate Barista PIN (Admin only, REQ-009, AC-009.4)
+      security:
+        - cm_session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotatePinRequest"
+      responses:
+        "200":
+          description: Barista PIN updated with new scrypt hash
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/consent-logs:
+    get:
+      tags: [Admin]
+      operationId: listConsentLogs
+      summary: List PD consent logs (Admin only, REQ-003, REQ-009)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/LimitQueryParam"
+      responses:
+        "200":
+          description: Recent consent log entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentLogListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/audit-logs:
+    get:
+      tags: [Admin]
+      operationId: listAuditLogs
+      summary: List anonymized PD erasure audit logs (Admin only, REQ-008, REQ-009)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/LimitQueryParam"
+      responses:
+        "200":
+          description: Recent audit log entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/cafes:
+    get:
+      tags: [Cafes]
+      operationId: listCafes
+      summary: List the 3 pre-seeded network cafes (REQ-001, AC-001.1)
+      security:
+        - cm_session: []
+      responses:
+        "200":
+          description: Ordered list of the 3 cafes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CafeListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Cafes]
+      operationId: createCafeDisallowed
+      summary: Adding cafes is disabled in MVP
+      security:
+        - cm_session: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /api/cafes/{id}:
+    patch:
+      tags: [Cafes]
+      operationId: updateCafeMetadata
+      summary: Update cafe name and/or address (Admin only, REQ-009, AC-009.3)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CafePatchRequest"
+      responses:
+        "200":
+          description: Updated cafe record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CafeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Cafes]
+      operationId: deleteCafeDisallowed
+      summary: Deleting cafes is disabled in MVP
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /api/modifiers:
+    get:
+      tags: [Modifiers]
+      operationId: getModifierDictionary
+      summary: Retrieve curated coffee modifier dictionary (REQ-004, AC-004.1)
+      security:
+        - cm_session: []
+      responses:
+        "200":
+          description: Fixed curated modifier dictionary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifiersResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/customers:
+    get:
+      tags: [Customers]
+      operationId: searchCustomers
+      summary: Fast case-folded Cyrillic/Latin name or phone digits search across all 3 cafes (REQ-002, NFR-001)
+      security:
+        - cm_session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Name (>= 2 chars) or phone digits (>= 4 digits) query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching customer summaries with usual_recipe and active_order_count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerSearchResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Register guest with E.164 phone normalization and mandatory 152-FZ consent log (REQ-001, REQ-003)
+      security:
+        - cm_session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerRequest"
+      responses:
+        "201":
+          description: Customer created and consent logged atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCustomerResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/customers/{id}:
+    get:
+      tags: [Customers]
+      operationId: getCustomerProfile
+      summary: Load unified guest profile, sorted recipes, and last 20 active cross-cafe orders (REQ-001, REQ-005, REQ-010)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: Guest profile with recipes and recent active orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Customers]
+      operationId: updateCustomer
+      summary: Update guest name, phone, or internal barista notes (REQ-003)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerRequest"
+      responses:
+        "200":
+          description: Updated customer record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Admin, Customers]
+      operationId: eraseCustomerHybrid
+      summary: Execute 152-FZ hybrid PD erasure (Admin only, REQ-008)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+        - name: cafe_id
+          in: query
+          required: false
+          description: Optional active cafe ID recorded in audit log
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EraseCustomerRequest"
+      responses:
+        "200":
+          description: Guest PII erased, orders anonymized, and CLIENT_ERASURE audit log written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EraseCustomerResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/customers/{id}/rotate-share-token:
+    post:
+      tags: [Customers]
+      operationId: rotateCustomerShareToken
+      summary: Issue a new 192-bit CSPRNG share_token and invalidate the prior link (REQ-007, AC-007.4)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: New share token and relative URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotateShareTokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/customers/{id}/qr.svg:
+    get:
+      tags: [Customers]
+      operationId: getCustomerQrSvg
+      summary: Generate QR code SVG pointing to the guest's /my/{token} URL (REQ-007)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: SVG QR image encoding the guest share URL
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/customers/{id}/recipes:
+    post:
+      tags: [Recipes]
+      operationId: createCustomerRecipe
+      summary: Create a curated guest coffee recipe with optional atomic is_usual swap (REQ-004, REQ-005)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecipeRequest"
+      responses:
+        "201":
+          description: Created recipe and full deterministically sorted recipe list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/recipes/{id}:
+    patch:
+      tags: [Recipes]
+      operationId: updateRecipe
+      summary: Update recipe parameters or atomically toggle is_usual / is_favorite (REQ-004, REQ-005)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRecipeRequest"
+      responses:
+        "200":
+          description: Updated recipe and full deterministically sorted recipe list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Recipes]
+      operationId: deleteRecipe
+      summary: Delete a recipe without deleting historical order snapshots (REQ-004, REQ-010)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: Recipe deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteRecipeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/customers/{id}/usual-order:
+    post:
+      tags: [Orders]
+      operationId: createUsualOrder
+      summary: Place a 1-click order from the guest's is_usual recipe (REQ-001, REQ-006)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsualOrderRequest"
+      responses:
+        "201":
+          description: Order created with immutable snapshot and updated active count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Place an order from a specific recipe_id or repeat a historical source_order_id (REQ-006, REQ-010)
+      security:
+        - cm_session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: Order created with immutable snapshot and updated active count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/orders/{id}/undo:
+    post:
+      tags: [Orders]
+      operationId: undoOrder
+      summary: Soft-cancel an order within the 10-second server undo window (REQ-006, AC-006.3, AC-006.4)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: Order marked cancelled and active counter decremented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/customers/{id}/orders:
+    get:
+      tags: [Orders]
+      operationId: listCustomerRecentOrders
+      summary: List up to 20 recent active orders for a guest across all 3 cafes (REQ-010)
+      security:
+        - cm_session: []
+      parameters:
+        - $ref: "#/components/parameters/PositiveIdParam"
+      responses:
+        "200":
+          description: Recent active orders with cafe_name and snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/share/{token}:
+    get:
+      tags: [PublicShare]
+      operationId: getPublicShareJson
+      summary: Read-only allowlisted public share JSON (zero phone, notes, orders, or IDs; REQ-007, NFR-003)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "200":
+          description: Allowlisted guest name and sorted public recipe views
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicShareView"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [PublicShare]
+      operationId: postPublicShareDisallowed
+      summary: Public share endpoint rejects POST mutations
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    put:
+      tags: [PublicShare]
+      operationId: putPublicShareDisallowed
+      summary: Public share endpoint rejects PUT mutations
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    patch:
+      tags: [PublicShare]
+      operationId: patchPublicShareDisallowed
+      summary: Public share endpoint rejects PATCH mutations
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    delete:
+      tags: [PublicShare]
+      operationId: deletePublicShareDisallowed
+      summary: Public share endpoint rejects DELETE mutations
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /my:
+    get:
+      tags: [PublicShare]
+      operationId: getMyLandingPage
+      summary: Serve public /my landing HTML page (REQ-007)
+      security: []
+      responses:
+        "200":
+          description: Public /my HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      tags: [PublicShare]
+      operationId: postMyLandingDisallowed
+      summary: Public /my page rejects POST
+      security: []
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    put:
+      tags: [PublicShare]
+      operationId: putMyLandingDisallowed
+      summary: Public /my page rejects PUT
+      security: []
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    patch:
+      tags: [PublicShare]
+      operationId: patchMyLandingDisallowed
+      summary: Public /my page rejects PATCH
+      security: []
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    delete:
+      tags: [PublicShare]
+      operationId: deleteMyLandingDisallowed
+      summary: Public /my page rejects DELETE
+      security: []
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /my/{token}:
+    get:
+      tags: [PublicShare]
+      operationId: getPublicShareHtml
+      summary: Server-rendered read-only guest recipes view (REQ-007, NFR-002, NFR-003)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "200":
+          description: Escaped SSR HTML containing only guest name and sorted recipes
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          description: Neutral HTML page when token is unknown, rotated, or erased
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      tags: [PublicShare]
+      operationId: postMyTokenDisallowed
+      summary: Public share HTML page rejects POST
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    put:
+      tags: [PublicShare]
+      operationId: putMyTokenDisallowed
+      summary: Public share HTML page rejects PUT
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    patch:
+      tags: [PublicShare]
+      operationId: patchMyTokenDisallowed
+      summary: Public share HTML page rejects PATCH
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    delete:
+      tags: [PublicShare]
+      operationId: deleteMyTokenDisallowed
+      summary: Public share HTML page rejects DELETE
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareTokenParam"
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+components:
+  securitySchemes:
+    cm_session:
+      type: apiKey
+      in: cookie
+      name: cm_session
+      description: HMAC-SHA256 signed HttpOnly SameSite=Lax staff session cookie (TTL <= 43200s).
+
+  parameters:
+    PositiveIdParam:
+      name: id
+      in: path
+      required: true
+      description: Positive integer resource ID
+      schema:
+        type: integer
+        minimum: 1
+    ShareTokenParam:
+      name: token
+      in: path
+      required: true
+      description: Customer CSPRNG URL-safe share token
+      schema:
+        type: string
+        minLength: 1
+    LimitQueryParam:
+      name: limit
+      in: query
+      required: false
+      description: Optional maximum number of rows to return
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: Validation or malformed request error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unauthorized:
+      description: Missing, invalid, or expired session cookie or credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: Insufficient staff role permissions (Admin required)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: Target resource or share token not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    MethodNotAllowed:
+      description: HTTP method not allowed on resource
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: Domain conflict (DUPLICATE_PHONE, USUAL_RECIPE_NOT_SET, UNDO_WINDOW_EXPIRED, ORDER_ALREADY_CANCELLED)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    StaffRole:
+      type: string
+      enum: [barista, admin]
+
+    CoffeeBase:
+      type: string
+      enum: [espresso, americano, cappuccino, latte, flat_white, raf, filter]
+
+    CoffeeVolume:
+      type: string
+      enum: ["200 ml", "300 ml", "400 ml"]
+
+    CoffeeMilk:
+      type: string
+      enum: [regular, oat, almond, coconut, soy, lactose_free, none]
+
+    CoffeeSyrup:
+      type: string
+      enum: [none, vanilla, caramel, hazelnut, salted_caramel, lavender]
+
+    CoffeeSugar:
+      type: string
+      enum: [none, 1_spoon, 2_spoons, 3_spoons, sweetener]
+
+    CoffeeTemperature:
+      type: string
+      enum: [standard, extra_hot, warm, iced]
+
+    CoffeeTopping:
+      type: string
+      enum: [none, cinnamon, cocoa, chocolate, nutmeg]
+
+    OrderStatus:
+      type: string
+      enum: [active, cancelled]
+
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: string
+            details:
+              type: object
+              additionalProperties: true
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, db, cafes]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        db:
+          type: string
+          const: connected
+        cafes:
+          type: integer
+          minimum: 0
+
+    OkResponse:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          minLength: 1
+        role:
+          $ref: "#/components/schemas/StaffRole"
+
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [role, expiresAt]
+      properties:
+        role:
+          $ref: "#/components/schemas/StaffRole"
+        expiresAt:
+          type: string
+          format: date-time
+
+    AuthMeResponse:
+      type: object
+      additionalProperties: false
+      required: [authenticated, role]
+      properties:
+        authenticated:
+          type: boolean
+          const: true
+        role:
+          $ref: "#/components/schemas/StaffRole"
+
+    RotatePinRequest:
+      type: object
+      additionalProperties: false
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          pattern: "^\\d{4,16}$"
+
+    Cafe:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, address, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        slug:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CafeListResponse:
+      type: object
+      additionalProperties: false
+      required: [cafes]
+      properties:
+        cafes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Cafe"
+
+    CafePatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: string
+          minLength: 1
+          maxLength: 240
+
+    CafeResponse:
+      type: object
+      additionalProperties: false
+      required: [cafe]
+      properties:
+        cafe:
+          $ref: "#/components/schemas/Cafe"
+
+    ModifierDictionary:
+      type: object
+      additionalProperties: false
+      required:
+        - base
+        - volume
+        - milk
+        - shots
+        - syrup
+        - sugar
+        - temperature
+        - toppings
+        - custom_notes_max_length
+        - name_max_length
+      properties:
+        base:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: object
+          additionalProperties: false
+          required: [min, max]
+          properties:
+            min:
+              type: integer
+              const: 1
+            max:
+              type: integer
+              const: 6
+        syrup:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes_max_length:
+          type: integer
+          const: 500
+        name_max_length:
+          type: integer
+          const: 120
+
+    ModifiersResponse:
+      type: object
+      additionalProperties: false
+      required: [modifiers]
+      properties:
+        modifiers:
+          $ref: "#/components/schemas/ModifierDictionary"
+
+    Customer:
+      type: object
+      additionalProperties: false
+      required: [id, name, name_folded, phone_normalized, notes, share_token, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        name_folded:
+          type: string
+        phone_normalized:
+          type: string
+        notes:
+          type: string
+        share_token:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CustomerWithStats:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - name_folded
+        - phone_normalized
+        - notes
+        - share_token
+        - created_at
+        - updated_at
+        - order_count
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        name_folded:
+          type: string
+        phone_normalized:
+          type: string
+        notes:
+          type: string
+        share_token:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        order_count:
+          type: integer
+          minimum: 0
+
+    Recipe:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - customer_id
+        - name
+        - base
+        - volume
+        - milk
+        - shots
+        - syrup
+        - sugar
+        - temperature
+        - toppings
+        - custom_notes
+        - is_favorite
+        - is_usual
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        customer_id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes:
+          type: string
+          maxLength: 500
+        is_favorite:
+          type: boolean
+        is_usual:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CustomerSearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, name, phone_normalized, usual_recipe, active_order_count]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        phone_normalized:
+          type: string
+        usual_recipe:
+          oneOf:
+            - $ref: "#/components/schemas/Recipe"
+            - type: "null"
+        active_order_count:
+          type: integer
+          minimum: 0
+
+    CustomerSearchResponse:
+      type: object
+      additionalProperties: false
+      required: [items, query, elapsedMs]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerSearchResult"
+        query:
+          type: string
+        elapsedMs:
+          type: number
+          minimum: 0
+
+    CreateCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [name, phone, consent_accepted, cafe_id]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: string
+          minLength: 1
+        notes:
+          type: string
+          maxLength: 500
+        consent_accepted:
+          type: boolean
+        consent_version:
+          type: string
+        cafe_id:
+          type: integer
+          minimum: 1
+
+    ConsentLog:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, consent_version, accepted, actor_role, cafe_id, created_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        customer_id:
+          type: ["integer", "null"]
+        consent_version:
+          type: string
+        accepted:
+          type: boolean
+        actor_role:
+          $ref: "#/components/schemas/StaffRole"
+        cafe_id:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+
+    ConsentLogWithCafe:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, consent_version, accepted, actor_role, cafe_id, cafe_name, created_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        customer_id:
+          type: ["integer", "null"]
+        consent_version:
+          type: string
+        accepted:
+          type: boolean
+        actor_role:
+          $ref: "#/components/schemas/StaffRole"
+        cafe_id:
+          type: integer
+          minimum: 1
+        cafe_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ConsentLogListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentLogWithCafe"
+
+    AuditLog:
+      type: object
+      additionalProperties: false
+      required: [id, event, actor_role, cafe_id, subject_hash, created_at, erased_at_utc]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        event:
+          type: string
+        actor_role:
+          $ref: "#/components/schemas/StaffRole"
+        cafe_id:
+          type: ["integer", "null"]
+        subject_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        erased_at_utc:
+          type: string
+          format: date-time
+
+    AuditLogWithCafe:
+      type: object
+      additionalProperties: false
+      required: [id, event, actor_role, cafe_id, cafe_name, subject_hash, created_at, erased_at_utc]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        event:
+          type: string
+        actor_role:
+          $ref: "#/components/schemas/StaffRole"
+        cafe_id:
+          type: ["integer", "null"]
+        cafe_name:
+          type: ["string", "null"]
+        subject_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        erased_at_utc:
+          type: string
+          format: date-time
+
+    AuditLogListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogWithCafe"
+
+    CreateCustomerResponse:
+      type: object
+      additionalProperties: false
+      required: [customer, consentLog]
+      properties:
+        customer:
+          $ref: "#/components/schemas/Customer"
+        consentLog:
+          $ref: "#/components/schemas/ConsentLog"
+
+    UpdateCustomerRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: string
+          minLength: 1
+        notes:
+          type: string
+          maxLength: 500
+
+    CustomerResponse:
+      type: object
+      additionalProperties: false
+      required: [customer]
+      properties:
+        customer:
+          $ref: "#/components/schemas/Customer"
+
+    EraseCustomerRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        cafe_id:
+          type: ["integer", "null"]
+
+    EraseCustomerResponse:
+      type: object
+      additionalProperties: false
+      required: [auditLog]
+      properties:
+        auditLog:
+          $ref: "#/components/schemas/AuditLog"
+
+    RotateShareTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [customer_id, share_token, share_url, updated_at]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        share_token:
+          type: string
+        share_url:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+
+    RecipeSnapshot:
+      type: object
+      additionalProperties: false
+      required: [name, base, volume, milk, shots, syrup, sugar, temperature, toppings, custom_notes]
+      properties:
+        name:
+          type: string
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes:
+          type: string
+
+    SanitizedRecipeSnapshot:
+      type: object
+      additionalProperties: false
+      required: [base, volume, milk, shots, syrup, sugar, temperature, toppings]
+      properties:
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+
+    OrderWithCafe:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - customer_id
+        - recipe_id
+        - cafe_id
+        - cafe_name
+        - recipe_snapshot_json
+        - recipe_snapshot
+        - status
+        - is_usual_order
+        - created_at
+        - cancelled_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        customer_id:
+          type: ["integer", "null"]
+        recipe_id:
+          type: ["integer", "null"]
+        cafe_id:
+          type: integer
+          minimum: 1
+        cafe_name:
+          type: string
+        recipe_snapshot_json:
+          type: string
+        recipe_snapshot:
+          oneOf:
+            - $ref: "#/components/schemas/RecipeSnapshot"
+            - $ref: "#/components/schemas/SanitizedRecipeSnapshot"
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        is_usual_order:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        cancelled_at:
+          type: ["string", "null"]
+          format: date-time
+
+    CustomerProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [customer, recipes, recentOrders]
+      properties:
+        customer:
+          $ref: "#/components/schemas/CustomerWithStats"
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recipe"
+        recentOrders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderWithCafe"
+
+    CreateRecipeRequest:
+      type: object
+      additionalProperties: false
+      required: [name, base, volume, milk, shots, sugar, temperature]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes:
+          type: string
+          maxLength: 500
+        is_favorite:
+          type: boolean
+        is_usual:
+          type: boolean
+
+    UpdateRecipeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes:
+          type: string
+          maxLength: 500
+        is_favorite:
+          type: boolean
+        is_usual:
+          type: boolean
+
+    RecipeMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [recipe, recipes]
+      properties:
+        recipe:
+          $ref: "#/components/schemas/Recipe"
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recipe"
+
+    DeleteRecipeResponse:
+      type: object
+      additionalProperties: false
+      required: [deleted]
+      properties:
+        deleted:
+          type: boolean
+          const: true
+
+    UsualOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [cafe_id]
+      properties:
+        cafe_id:
+          type: integer
+          minimum: 1
+
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [customer_id, cafe_id]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        cafe_id:
+          type: integer
+          minimum: 1
+        recipe_id:
+          type: integer
+          minimum: 1
+        source_order_id:
+          type: integer
+          minimum: 1
+
+    OrderMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [order, customerOrderCount]
+      properties:
+        order:
+          $ref: "#/components/schemas/OrderWithCafe"
+        customerOrderCount:
+          type: integer
+          minimum: 0
+
+    OrderListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderWithCafe"
+
+    PublicRecipeView:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - base
+        - volume
+        - milk
+        - shots
+        - syrup
+        - sugar
+        - temperature
+        - toppings
+        - custom_notes
+        - is_favorite
+        - is_usual
+      properties:
+        name:
+          type: string
+        base:
+          $ref: "#/components/schemas/CoffeeBase"
+        volume:
+          $ref: "#/components/schemas/CoffeeVolume"
+        milk:
+          $ref: "#/components/schemas/CoffeeMilk"
+        shots:
+          type: integer
+          minimum: 1
+          maximum: 6
+        syrup:
+          $ref: "#/components/schemas/CoffeeSyrup"
+        sugar:
+          $ref: "#/components/schemas/CoffeeSugar"
+        temperature:
+          $ref: "#/components/schemas/CoffeeTemperature"
+        toppings:
+          $ref: "#/components/schemas/CoffeeTopping"
+        custom_notes:
+          type: string
+        is_favorite:
+          type: boolean
+        is_usual:
+          type: boolean
+
+    PublicShareView:
+      type: object
+      additionalProperties: false
+      required: [customer_name, recipes]
+      properties:
+        customer_name:
+          type: string
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicRecipeView"

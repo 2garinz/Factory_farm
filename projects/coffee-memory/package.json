@@ -9,7 +9,9 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
-    "test:ci": "vitest run --coverage --reporter=default --reporter=json --reporter=junit --outputFile.json=reports/vitest.json --outputFile.junit=reports/junit.xml"
+    "test:ci": "vitest run --coverage --reporter=default --reporter=json --reporter=junit --outputFile.json=reports/vitest.json --outputFile.junit=reports/junit.xml",
+    "test:playwright": "playwright test",
+    "test:all": "npm run test:ci && npm run test:playwright"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -17,12 +19,14 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
     "@types/qrcode": "^1.5.6",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

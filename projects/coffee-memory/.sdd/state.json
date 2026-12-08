@@ -161,9 +161,10 @@
       "mode": "human",
       "task_id": null,
       "orca_gate_id": null,
-      "note": "All 10 REQs, 36 ACs, 4 NFRs verified compliant",
+      "note": "Release v0.1.0 accepted with OpenAPI 3.1 and real Playwright browser E2E",
       "created_at": null,
-      "resolved_at": "2026-12-08T00:00:46Z"
+      "resolved_at": "2026-12-08T11:38:31Z",
+      "release_tag": "v0.1.0"
     }
   },
   "cards": {
@@ -1031,5 +1032,6 @@
     "workers_started": 0
   },
   "created_at": "2026-12-07T19:09:50Z",
-  "updated_at": "2026-12-08T00:00:46Z"
+  "updated_at": "2026-12-08T11:38:31Z",
+  "release_tag": "v0.1.0"
 }

@@ -14,7 +14,7 @@
 - **Frontend UI:** Vanilla JavaScript ESM (`src/public/`) + responsive CSS (`src/public/styles.css`) with zero frontend bundler (no Vite/Webpack/React). QR code SVG generation via pure-JS `qrcode` (`@types/qrcode`) on the server (`GET /api/customers/:id/qr.svg`) with zero native dependencies or external CDN calls.
 - **Database / Storage:** Node.js 24 built-in `node:sqlite` (`DatabaseSync`) — zero native C++ addons (no `better-sqlite3`). Parameterized prepared statements (`db.prepare(...)`) only, `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`.
 - **Auth & Crypto:** Node.js built-in `node:crypto` (`scryptSync` + 16-byte random salt + `timingSafeEqual` for PINs; HMAC-SHA256 signed `HttpOnly` cookie session `<= 12 h`; CSPRNG `randomBytes(24).toString("base64url")` 192-bit `share_token`; salted SHA-256 HMAC for `audit_logs.subject_hash`).
-- **Testing / E2E:** Vitest (`vitest`, `@vitest/coverage-v8`) for unit, repository/DB, NFR benchmark, and Hono `app.request()` API integration tests; Playwright (`@playwright/test`) for responsive tablet (`768px`–`1366px`), mobile (`360px`), and full end-to-end flows. Emits `reports/vitest-results.json`, `reports/junit.xml`, and `reports/playwright-junit.xml` for `uv run factory trace`.
+- **Testing / E2E:** Vitest (`vitest`, `@vitest/coverage-v8`) for unit, repository/DB, NFR benchmark, and Hono `app.request()` API integration tests; Playwright (`@playwright/test`) (`tests/playwright/browser.spec.ts`) for real headless browser responsive tablet (`768px`–`1366px`), mobile (`360px`), and full end-to-end flows. Emits `reports/vitest.json`, `reports/junit.xml`, and `reports/playwright-junit.xml` for `uv run factory trace`.
 - **Packaging / Local Run:** `Dockerfile` (`node:24-slim`, zero build-essential/python toolchain needed) + `docker-compose.yml` with named volume `/app/data` for SQLite persistence and `GET /api/health` healthcheck.
 
 ---
@@ -182,6 +182,8 @@ Role-based PIN hashes (`staff_config`) and persisted CSPRNG fallback secrets (`s
 
 ## 5. API Contracts
 
+The canonical machine-readable REST & public share contract is maintained in [`.sdd/openapi.yaml`](./openapi.yaml) (**OpenAPI 3.1.0**) and verified against live `createApp` routes by [`tests/api/openapi-contract.test.ts`](../tests/api/openapi-contract.test.ts).
+
 All authenticated routes require a valid signed `HttpOnly` cookie `cm_session` (`<= 43200s` TTL). Passing unsigned headers (such as raw `x-role`) without a valid cookie ALWAYS returns `401 Unauthorized`.
 
 ### `GET /api/health`
@@ -345,7 +347,8 @@ projects/coffee-memory/
 │   ├── 01-spec.md
 │   ├── 02-questions.md
 │   ├── 03-design.md
-│   └── 04-tasks.yaml
+│   ├── 04-tasks.yaml
+│   └── openapi.yaml
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts
@@ -414,17 +417,14 @@ projects/coffee-memory/
     │   ├── recipeService.test.ts
     │   └── orderService.test.ts
     ├── api/
-    │   ├── auth.api.test.ts
-    │   ├── cafes.api.test.ts
-    │   ├── customers.api.test.ts
-    │   ├── recipes.api.test.ts
-    │   ├── orders.api.test.ts
-    │   └── publicShare.api.test.ts
-    └── e2e/
-        ├── barista-flow.spec.ts
-        ├── admin-erasure.spec.ts
-        ├── public-share.spec.ts
-        └── accessibility.spec.ts
+    │   ├── auth-customers.test.ts
+    │   ├── openapi-contract.test.ts
+    │   ├── public-share.test.ts
+    │   └── recipes-orders.test.ts
+    ├── e2e/
+    │   └── coffee-memory.e2e.test.ts
+    └── playwright/
+        └── browser.spec.ts
 ```
 
 ---
@@ -472,13 +472,14 @@ All automated tests tag exact `REQ-xxx` and `AC-xxx.y` identifiers in `describe`
   - `modifiers.test.ts` & `sorting.test.ts`: Curated dictionary bounds, `shots` `1..6`, `custom_notes <= 500`, deterministic sort `is_usual DESC, is_favorite DESC, updated_at DESC, id ASC` (`REQ-004`, `REQ-005`, `AC-004.1`..`AC-005.2`).
   - `schema.test.ts` & `performance.test.ts`: DB partial unique index, `ON DELETE SET NULL`/`CASCADE`, and `< 150 ms p95` search + `< 250 ms p95` repeat benchmark seeded with `5,000` customers and `25,000` recipes/orders (`NFR-001`).
   - `authService.test.ts`, `customerService.test.ts`, `recipeService.test.ts`, `orderService.test.ts`: `scrypt` hashing, `<= 12h` cookie expiry, atomic `is_usual` swap, injectable clock boundary at `10,000 ms` vs `10,001 ms` (`AC-006.3`, `AC-006.4`), hybrid PD erasure & snapshot sanitization (`AC-008.1`).
-- **Integration Tests (`tests/api/`):**
+- **OpenAPI Contract & API Integration Tests (`tests/api/`):**
+  - `openapi-contract.test.ts`: Parses `.sdd/openapi.yaml` (`OpenAPI 3.1.0`), verifies bidirectional route parity against `src/routes/*.ts` and mounted Hono routes, confirms `cm_session` cookie security scheme and `ErrorEnvelope`, and validates live `createApp` payloads (`/api/health`, auth, customers, recipes, orders, `/api/public/share/:token`) against OpenAPI schemas.
   - Exercise real Hono `app.request()` against isolated temporary SQLite DBs for every endpoint and negative path: `401` on raw `x-role` (`AC-009.1`), `403` on `Barista` calling Admin endpoints (`AC-008.3`, `AC-009.2`), `400` on missing/invalid `cafe_id` or missing PD consent (`AC-001.3`, `AC-003.2`), `409 DUPLICATE_PHONE` + re-registration after erasure (`AC-003.3`, `AC-003.4`), `409 USUAL_RECIPE_NOT_SET` (`AC-006.5`), `409 UNDO_WINDOW_EXPIRED` (`AC-006.4`), `GET /api/public/share/:token` & `/my/:token` strict PII omission, `404` after rotation/erasure, and `405` on mutating requests (`AC-007.1`..`AC-007.4`).
-- **E2E & Accessibility Tests (`tests/e2e/`, Playwright):**
-  - `barista-flow.spec.ts`: Login via Barista PIN, select cafe (`localStorage` survival across `F5` `AC-001.1`), register guest with consent, create first recipe (verifying pre-checked `is_usual=true` `AC-005.4`), cross-cafe lookup (`AC-001.2`), 1-click repeat + `10 sec` soft undo (`AC-006.1`..`AC-006.3`), historical order repeat (`AC-010.3`).
-  - `admin-erasure.spec.ts`: Admin cafe metadata edit (`AC-009.3`), Barista PIN rotation + old PIN rejection (`AC-009.4`), Consent/Audit log verification, hybrid PD erasure (`AC-008.1`, `AC-008.2`).
-  - `public-share.spec.ts`: `360px` mobile viewport read-only `/my/:token` verification, QR + copy URL + rotate token -> `404` (`AC-007.1`, `AC-007.2`, `AC-007.4`).
-  - `accessibility.spec.ts`: `768px` & `1366px` tablet zero horizontal overflow (`scrollWidth <= innerWidth`), `>= 44px x 44px` bounding-box assertions on interactive controls, and WCAG `>= 4.5:1` contrast verification (`NFR-002`).
+- **Real Headless Browser E2E & Responsive Tests (`tests/playwright/browser.spec.ts`, Playwright):**
+  - `tests/playwright/browser.spec.ts` boots a live `@hono/node-server` TCP server backed by temporary SQLite storage and executes real headless Chromium journeys:
+    1. Tablet counter journey (`1024x768`): Barista PIN login, Cafe #2 selection & `localStorage` persistence across `page.reload()` (`AC-001.1`), guest search & consent registration (`AC-003.1`), first recipe creation with pre-checked `is_usual=true` (`AC-005.4`), 1-click usual order repeat (`AC-006.1`), and `10s` soft undo rollback (`AC-006.3`).
+    2. Responsive layout & touch-target audit (`NFR-002`): zero horizontal overflow (`scrollWidth <= innerWidth`) and `>= 44px x 44px` bounding boxes across visible primary controls at `768x1024` and `1366x768`.
+    3. Mobile public share (`360x800`): unauthenticated `/my/:token` read-only view (`0` form/input/button/select controls, zero phone/notes PII leakage, zero horizontal overflow) and HTTP `404` neutral page for `/my/nonexistent` (`REQ-007`, `NFR-002`, `NFR-003`).
 - **Coverage & Traceability Outputs:**
   - Vitest (`@vitest/coverage-v8`) enforces `>= 80%` lines/statements/functions coverage across `src/domain/`, `src/services/`, `src/repositories/`, `src/middleware/`, and `src/routes/` (`NFR-004`).
-  - `vitest.config.ts` writes `reports/vitest-results.json` and `reports/junit.xml`; `playwright.config.ts` writes `reports/playwright-junit.xml`, consumed directly by `uv run factory trace coffee-memory --strict`.
+  - `vitest.config.ts` / `package.json` writes `reports/vitest.json` and `reports/junit.xml`; `playwright.config.ts` writes `reports/playwright-junit.xml`, consumed directly by `uv run factory trace coffee-memory --strict`.

@@ -8,8 +8,8 @@
 Overall Status: pass
 
 ## 1. Summary
-- **Total Tests:** 70
-- **Passed:** 70
+- **Total Tests:** 76 (73 Vitest + 3 real headless Chromium Playwright specs)
+- **Passed:** 76
 - **Failed:** 0
 - **Skipped:** 0
 - **Domain Logic Coverage:** 94.46% lines / 94.54% statements / 97.24% functions / 85.93% branches (V8 coverage via `vitest run --coverage`; threshold >= 80%)
@@ -21,10 +21,11 @@ Overall Status: pass
 | Typecheck | `npm run typecheck` (`tsc --noEmit`) | 0 errors | 0 | 0 | — | — |
 | Unit (`tests/unit/*.test.ts`) | `npm run test:ci` | 24 | 0 | 0 | 171 ms | `projects/coffee-memory/reports/junit.xml` |
 | DB & NFR-001 Benchmark (`tests/db/*.test.ts`) | `npm run test:ci` | 12 | 0 | 0 | 1,223 ms | `projects/coffee-memory/reports/junit.xml` |
-| API Integration (`tests/api/*.test.ts`) | `npm run test:ci` | 10 | 0 | 0 | 1,642 ms | `projects/coffee-memory/reports/junit.xml` |
+| API & OpenAPI Contract (`tests/api/*.test.ts`) | `npm run test:ci` | 13 | 0 | 0 | ~1.7s | `projects/coffee-memory/reports/junit.xml` |
 | UI (jsdom) (`tests/ui/*.test.ts`) | `npm run test:ci` | 18 | 0 | 0 | 354 ms | `projects/coffee-memory/reports/junit.xml` |
 | E2E (Real TCP HTTP + Disk SQLite) (`tests/e2e/coffee-memory.e2e.test.ts`) | `npm run test:ci` | 6 | 0 | 0 | 642 ms | `projects/coffee-memory/reports/vitest.json` |
-| **Total (`vitest run --coverage`)** | `npm run test:ci` | **70** | **0** | **0** | **1.80s** (wall) | `projects/coffee-memory/reports/vitest.json`, `projects/coffee-memory/reports/junit.xml` |
+| Headless Browser Playwright (`tests/playwright/browser.spec.ts`) | `npm run test:playwright` | 3 | 0 | 0 | 2.4s | `projects/coffee-memory/reports/playwright-junit.xml` |
+| **Total (`vitest` + `playwright`)** | `npm run test:all` | **76** | **0** | **0** | **~4.2s** | `reports/vitest.json`, `reports/junit.xml`, `reports/playwright-junit.xml` |
 
 ### V8 Coverage Breakdown (`npm run test:ci`)
 | Module Group | % Stmts | % Branch | % Funcs | % Lines |
@@ -83,9 +84,9 @@ Overall Status: pass
 | NFR ID | Target Metric | Measured Result | Status | Notes |
 |---|---|---|---|---|
 | NFR-001 | Search `< 150 ms` p95 and counter ops `< 250 ms` p95 at 5,000 customers / 25,000 recipes+orders | Passed (`benchmark-nfr001.test.ts` completed full seed + 40 searches + 30 repeats in `441 ms`, asserting `searchP95 < 150 ms` & `repeatP95 < 250 ms`; real TCP E2E searches `< 150 ms`) | ✅ | Verified on pre-folded `name_folded` and indexed `phone_normalized` (`coffee-memory.e2e.test.ts` + `benchmark-nfr001.test.ts`) |
-| NFR-002 | Tablet (`768px`–`1366px`) & `/my` (`360px`–`1440px`) responsive, `>= 44px` targets, `>= 4.5:1` contrast | CSS touch-target `min-height: 44px; min-width: 44px`, `overflow-x: hidden`, `768px` breakpoint, mobile meta, and all 6 WCAG AA palette ratios `>= 4.5:1` verified in `tests/ui/*` | ✅ | Verified via CSS/DOM assertions in `jsdom` (`tablet.test.ts`, `customer.test.ts`); Playwright browser binary is not configured in `package.json` |
-| NFR-003 | `100%` consent & E.164 check, `scrypt` + `HttpOnly` cookie `<= 12h`, `401` on raw `x-role`, `0` PII leaks, XSS safe, salted SHA-256 `Audit Log` | `0` PII leaks in public share JSON/HTML or post-erasure admin logs; `401` on raw `x-role`; `Max-Age <= 43200`; `>= 128-bit` `share_token`; `64-hex` `subject_hash`; XSS escaped | ✅ | Verified across unit, API, UI, and real TCP HTTP E2E suites |
-| NFR-004 | `>= 80%` automated coverage, `<= 120s` full test run, JUnit/JSON reports + `/api/health` | `94.46%` lines, `94.54%` statements, `97.24%` functions; `70/70` tests passed in `1.80s`; `reports/vitest.json` & `reports/junit.xml` written; `GET /api/health` returned `200` | ✅ | Verified via `npm run typecheck` and `npm run test:ci` |
+| NFR-002 | Tablet (`768px`–`1366px`) & `/my` (`360px`–`1440px`) responsive, `>= 44px` targets, `>= 4.5:1` contrast | Real headless Chromium (`tests/playwright/browser.spec.ts`) verified `scrollWidth <= innerWidth` at `768x1024`, `1366x768`, and `360x800` + `boundingBox() >= 44x44` on interactive controls; `jsdom` verified CSS & WCAG AA `>= 4.5:1` ratios | ✅ | Verified in both real Chromium (`npm run test:playwright`) and `jsdom` (`tests/ui/*`) |
+| NFR-003 | `100%` consent & E.164 check, `scrypt` + `HttpOnly` cookie `<= 12h`, `401` on raw `x-role`, `0` PII leaks, XSS safe, salted SHA-256 `Audit Log` | `0` PII leaks in public share JSON/HTML or post-erasure admin logs; `401` on raw `x-role`; `Max-Age <= 43200`; `>= 128-bit` `share_token`; `64-hex` `subject_hash`; XSS escaped | ✅ | Verified across unit, API, UI, real TCP HTTP E2E, and Playwright browser specs |
+| NFR-004 | `>= 80%` automated coverage, `<= 120s` full test run, JUnit/JSON reports + `/api/health` | `94.46%` lines, `94.54%` statements, `97.24%` functions; `73` Vitest + `3` Playwright tests passed; `reports/vitest.json`, `reports/junit.xml`, `reports/playwright-junit.xml` written; `GET /api/health` returned `200` | ✅ | Verified via `npm run typecheck` and `npm run test:all` |
 
 ## 5. Bug Cards (Route -> `implement`)
 | Bug ID | Severity | REQ / AC | Title | Expected | Actual | Suggested `owns` |

@@ -10,7 +10,7 @@
 
 ## 1. Summary
 
-**Coffee Memory MVP** (`coffee-memory`) completed Stages `0` (`intake`) through `9` (`report`) of the Factory Farm Spec-Driven Development (SDD) pipeline under live Orca Run `run_7394c0c6281d` (`autonomy: autonomous`). All `12/12` Kanban cards (`4` epics: `E-01`..`E-04` and `8` implementation tasks: `T-001`..`T-008`) and `23/23` subtasks are `done`. Deterministic traceability (`uv run factory trace coffee-memory --strict`) verifies `8/8 [MUST]` and `10/10` total requirements (`REQ-001`..`REQ-010`) passing with **`36/36` acceptance criteria (`AC-001.1`..`AC-010.3`)** and `4/4` non-functional requirements (`NFR-001`..`NFR-004`) satisfied (`0` QA defects, `0` SDD audit gaps, `Verdict: compliant`). *(Note: the Stage 8 `sdd-audit.md` callout line 12 prints `"35/35 ACs"` as a minor text typo, whereas `01-spec.md` v2.0, `uv run factory lint spec`, `traceability.json`, `test-report.md`, and `sdd-audit.md` Section 2 all verify the complete `36/36` AC set.)*
+**Coffee Memory MVP** (`coffee-memory`) completed Stages `0` (`intake`) through `9` (`report`) of the Factory Farm Spec-Driven Development (SDD) pipeline under live Orca Run `run_7394c0c6281d` (`autonomy: autonomous`) and was released as **`v0.1.0`** at Gate `G3`. All `12/12` Kanban cards (`4` epics: `E-01`..`E-04` and `8` implementation tasks: `T-001`..`T-008`) and `23/23` subtasks are `done`. Deterministic traceability (`uv run factory trace coffee-memory --strict`) verifies `8/8 [MUST]` and `10/10` total requirements (`REQ-001`..`REQ-010`) passing with **`36/36` acceptance criteria (`AC-001.1`..`AC-010.3`)** and `4/4` non-functional requirements (`NFR-001`..`NFR-004`) satisfied (`0` QA defects, `0` SDD audit gaps, `Verdict: compliant`), backed by canonical **OpenAPI 3.1.0** (`.sdd/openapi.yaml`), `73` Vitest tests, and `3` headless Chromium Playwright browser tests (`76/76` total passing).
 
 The delivered application runs on **Node.js 24** (`node:sqlite` `DatabaseSync` in WAL mode + `node:crypto`) with **TypeScript 5.8**, **Hono** (`@hono/node-server`), pure-JS `qrcode` SVG generation, and **zero native C++ addons**—supporting a `768px–1366px` Barista/Admin tablet SPA (multi-cafe `localStorage` selector, `< 1 ms` search on 5,000 guests, 1-click repeat with 10-second soft undo, `scrypt` + signed `HttpOnly` cookie RBAC, and Admin 152-ФЗ/GDPR hybrid PD erasure) alongside a mobile-friendly (`360px–1440px`) read-only `/my/:token` guest recipe view.
 
@@ -61,7 +61,7 @@ Verified deliverables and observability artifacts in the repository (no fabricat
 | **Kanban Board State** | Synchronized cards, subtasks, stages, and vendor telemetry | `projects/coffee-memory/.sdd/board.json` |
 | **Standalone Board Snapshot** | Exportable offline Kanban HTML (`uv run factory board export coffee-memory`) | `projects/coffee-memory/.sdd/board-snapshot.html` *(on export)* |
 | **Live Kanban Server** | Local board UI + SSE (`uv run factory board serve coffee-memory`) | `http://127.0.0.1:8765/` |
-| **Traceability & Test Reports** | Machine-readable Vitest JSON, JUnit XML, and strict traceability | `projects/coffee-memory/.sdd/reports/traceability.json`, `projects/coffee-memory/reports/vitest.json`, `projects/coffee-memory/reports/junit.xml` |
+| **Traceability & Test Reports** | Machine-readable Vitest JSON, JUnit XML, Playwright JUnit XML, OpenAPI 3.1, and strict traceability | `projects/coffee-memory/.sdd/openapi.yaml`, `projects/coffee-memory/.sdd/reports/traceability.json`, `projects/coffee-memory/reports/vitest.json`, `projects/coffee-memory/reports/junit.xml`, `projects/coffee-memory/reports/playwright-junit.xml` |
 
 ---
 
@@ -111,12 +111,13 @@ Verified deliverables and observability artifacts in the repository (no fabricat
 ## 6. Quality: Tests, Coverage & Bugs by Stage
 
 - **Typecheck (`npm run typecheck`):** `tsc --noEmit` -> `0` errors
-- **Tests Passed / Total (`npm run test:ci`):** **`70 / 70` passed** across **`14 / 14` test files** (`0` failed, `0` skipped; `1.33s` on Stage 9 re-run, `1.80s` in Stage 7 QA, `2.53s` in Stage 8 SDD Audit)
+- **Tests Passed / Total (`npm run test:all`):** **`76 / 76` passed** (`73 / 73` Vitest across `15 / 15` files + `3 / 3` Playwright headless Chromium browser specs; `0` failed, `0` skipped)
   - Unit (`tests/unit/*.test.ts`, 5 files): `24` passed
   - DB & NFR-001 Benchmark (`tests/db/*.test.ts`, 3 files): `12` passed
-  - API Integration (`tests/api/*.test.ts`, 3 files): `10` passed
+  - API Integration & OpenAPI Contract (`tests/api/*.test.ts`, 4 files): `13` passed
   - UI `jsdom` (`tests/ui/*.test.ts`, 2 files): `18` passed
   - Real TCP HTTP + Disk SQLite E2E (`tests/e2e/coffee-memory.e2e.test.ts`): `6` passed
+  - Headless Chromium Playwright (`tests/playwright/browser.spec.ts`): `3` passed (`reports/playwright-junit.xml`)
 - **V8 Code Coverage (`vitest run --coverage`):** **`94.54%` statements / `85.93%` branches / `97.24%` functions / `94.46%` lines** (threshold `>= 80%`)
   - Breakdown: `src/routes/*` `99.48%` lines, `src/db/*` `98.00%`, `src/config/env.ts` `96.77%`, `src/middleware/*` `95.12%`, `src/services/*` `94.94%`, `src/domain/*` `93.80%`, `src/app.ts` `92.98%`, `src/repositories/*` `91.03%`
 - **`NFR-001` Benchmark (`5,000` customers, `10,000` recipes, `15,000` orders = `25,000` records):**
@@ -162,15 +163,12 @@ Verified deliverables and observability artifacts in the repository (no fabricat
   - Lightweight role PIN auth (`Barista` / `Admin`) via `scrypt` + signed `HttpOnly` cookie (`<= 12h`), rejecting raw `x-role` (`Q-006`).
   - Fixed curated modifier dictionary + `custom_notes <= 500` chars (`Q-007`), `localStorage` `cafe_id` across 3 pre-seeded cafes (`Q-008`).
 - **Behavioral Drift vs `01-spec.md` v2.0:** `0` deviations (`sdd-audit.md` §3).
-- **Non-Blocking Design / Documentation Alignment Notes (`sdd-audit.md` §3):**
-  1. `03-design.md` §1/§8 envisioned `@playwright/test` browser E2E, whereas implementation uses Vitest + `jsdom` (`tests/ui/*`) + real TCP HTTP + disk SQLite E2E (`tests/e2e/coffee-memory.e2e.test.ts`).
-  2. JSON envelope refinements (`{ items }`, `{ modifiers }`, `{ error: { code, message, fieldErrors, details } }`, `{ ok: true }`) and consolidated `src/public/app.js` / `my.js` modules are consistent across backend and frontend.
-  3. Minor `projects/coffee-memory/README.md` doc-sync nits noted in audit (`SEED_DEMO_DATA` defaults to `false` unless `true|1`; `GET /api/customers/:id/orders` returns `{ items }`).
+- **Non-Blocking Alignment Notes (`sdd-audit.md` §3):**
+  1. JSON envelope refinements (`{ items }`, `{ modifiers }`, `{ error: { code, message, fieldErrors, details } }`, `{ ok: true }`) and consolidated `src/public/app.js` / `my.js` modules match 100% between backend routes, `.sdd/openapi.yaml`, and frontend UI.
 
 ---
 
 ## 8. Known Limitations & Next Steps
 
-1. **Browser Pixel Rendering Boundary (`NFR-002`):** Tablet (`768px–1366px`) and mobile (`/my/:token`, `360px–1440px`) responsiveness, `>= 44px` touch targets, `overflow-x: hidden`, and `>= 4.5:1` contrast were verified via CSS/DOM assertions in `jsdom` rather than headless Chromium Playwright pixel bounding boxes.
-2. **Docker Build Unexecuted on Host:** `docker` CLI was absent on the build host, so `docker compose up --build` remains to be run in a Docker-enabled environment before container deployment.
-3. **Working-Tree Finalization & Gate `G3` Acceptance:** Pending Stage 7–9 report/E2E files are ready for commit, final Gate `G3` human sign-off (`uv run factory gate coffee-memory G3 --approve`), and release tagging (`v0.1.0`).
+1. **Docker Build Unexecuted on Host:** `docker` CLI was absent on the build host, so `docker compose up --build` remains to be run in a Docker-enabled environment before container deployment.
+2. **Release Tag Created (`v0.1.0`):** Gate `G3` accepted and annotated tag `v0.1.0` created via `uv run factory gate coffee-memory G3 --approve --tag v0.1.0`.
