@@ -1,0 +1,556 @@
+openapi: 3.1.0
+info:
+  title: Todo Focus MVP API
+  version: 1.0.0
+  summary: Local single-user task manager, 25-minute Pomodoro focus session tracker, and Markdown client report exporter.
+  description: |
+    Canonical OpenAPI 3.1.0 specification for Todo Focus MVP (`01-spec.md` v2.0: `REQ-001`..`REQ-005`, `NFR-001`..`NFR-003`).
+    Zero third-party runtime dependencies; backed by Python `3.11+` stdlib (`http.server.ThreadingHTTPServer` + `sqlite3` WAL).
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local Todo Focus server (`uv run python -m todo_focus`)
+tags:
+  - name: Health
+    description: Service and SQLite connectivity health probe (NFR-001, NFR-002)
+  - name: Tasks
+    description: Task CRUD, strict date/tag normalization, status lifecycle, and UTC filtering (REQ-001, REQ-002)
+  - name: FocusSessions
+    description: Atomic 25-minute (or 1..7200s API) Pomodoro session completion with client_session_id idempotency (REQ-003)
+  - name: Export
+    description: Escaped Markdown summary report for completed tasks (REQ-004, REQ-005)
+  - name: Static
+    description: Zero-framework Vanilla HTML/CSS/ESM UI static assets (REQ-005, NFR-001, NFR-002)
+
+paths:
+  /:
+    get:
+      tags: [Static]
+      operationId: getIndexHtml
+      summary: Serve lightweight responsive SPA HTML shell (REQ-005, AC-005.1)
+      responses:
+        "200":
+          description: UTF-8 HTML document (zero CDN dependencies, total static bundle <= 100 KB)
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /styles.css:
+    get:
+      tags: [Static]
+      operationId: getStylesCss
+      summary: Serve responsive stylesheet (360px-1440px, zero external imports) (REQ-005, AC-005.1)
+      responses:
+        "200":
+          description: UTF-8 CSS stylesheet
+          content:
+            text/css:
+              schema:
+                type: string
+
+  /app.js:
+    get:
+      tags: [Static]
+      operationId: getAppJs
+      summary: Serve Vanilla ES module client logic (REQ-003, REQ-005, AC-005.2, AC-005.3)
+      responses:
+        "200":
+          description: UTF-8 JavaScript ES module
+          content:
+            application/javascript:
+              schema:
+                type: string
+
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check HTTP service and SQLite WAL database connectivity (NFR-001, NFR-002)
+      responses:
+        "200":
+          description: SQLite connected and task count retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List and filter tasks by status, exact tag, and substring query (REQ-002, AC-002.1..AC-002.3)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filter by lifecycle or UTC overdue state. Invalid values return HTTP 400.
+          schema:
+            type: string
+            enum: [all, active, done, overdue]
+            default: all
+        - name: tag
+          in: query
+          required: false
+          description: Exact casefold match against normalized task tags after trim/space-collapse. Empty/whitespace ignored.
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Casefold substring match in title and tags (Cyrillic and Latin). Empty/whitespace ignored.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deterministically sorted tasks matching all active filters (status ASC, priority high>medium>low, deadline ASC NULLS LAST, created_at DESC, id DESC)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a new active task with normalized tags and strict deadline validation (REQ-001, AC-001.1, AC-001.3, AC-001.4)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Task created in SQLite with status='active', focus_sessions=0, completed_at=null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskIdPathParam"
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Fetch a single task by ID (REQ-001)
+      responses:
+        "200":
+          description: Task found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [Tasks]
+      operationId: updateTask
+      summary: Update task fields or toggle active/done status while preserving focus_sessions and done completed_at invariants (REQ-001, AC-001.2..AC-001.4)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRequest"
+      responses:
+        "200":
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Delete a task and cascade-delete its focus_sessions history (REQ-001, AC-001.3, REQ-003)
+      responses:
+        "204":
+          description: Task deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/tasks/{id}/focus-sessions:
+    parameters:
+      - $ref: "#/components/parameters/TaskIdPathParam"
+    post:
+      tags: [FocusSessions]
+      operationId: completeFocusSession
+      summary: Atomically record a completed focus session and increment tasks.focus_sessions in BEGIN IMMEDIATE transaction (REQ-003, AC-003.1, AC-003.3, AC-003.4)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFocusSessionRequest"
+      responses:
+        "201":
+          description: New focus session recorded and task focus_sessions incremented by 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusSessionCreatedResponse"
+        "200":
+          description: Idempotent replay for matching (task_id, client_session_id) without duplicate row or counter increment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusSessionCreatedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/export/markdown:
+    get:
+      tags: [Export]
+      operationId: exportMarkdownReport
+      summary: Generate backslash-escaped Markdown bullet-list report of completed tasks (REQ-004, AC-004.1..AC-004.3, AC-005.2)
+      parameters:
+        - name: tag
+          in: query
+          required: false
+          description: Exact casefold tag filter across done tasks
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          description: Inclusive UTC completion start date (strict YYYY-MM-DD Gregorian date; empty string rejected with 400; must satisfy from <= to)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+        - name: to
+          in: query
+          required: false
+          description: Inclusive UTC completion end date (strict YYYY-MM-DD Gregorian date; empty string rejected with 400; must satisfy from <= to)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+        - name: download
+          in: query
+          required: false
+          description: "'0' (or omitted) for inline preview; '1' for Content-Disposition attachment. Any other value returns HTTP 400."
+          schema:
+            type: string
+            enum: ["0", "1"]
+            default: "0"
+      responses:
+        "200":
+          description: Markdown report (always 200 for valid query, including 0 matching tasks and download=1)
+          headers:
+            Content-Disposition:
+              description: Present when download=1 (`attachment; filename="todo-focus-report.md"`)
+              required: false
+              schema:
+                type: string
+          content:
+            text/markdown:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+components:
+  parameters:
+    TaskIdPathParam:
+      name: id
+      in: path
+      required: true
+      description: Numeric task ID
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: Invalid request syntax, query parameter, or field validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: Task or route not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: Task is not active (done) or client_session_id already belongs to another task
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    Priority:
+      type: string
+      enum: [high, medium, low]
+
+    TaskStatus:
+      type: string
+      enum: [active, done]
+
+    Task:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - priority
+        - tags
+        - deadline
+        - status
+        - is_overdue
+        - focus_sessions
+        - created_at
+        - updated_at
+        - completed_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        priority:
+          $ref: "#/components/schemas/Priority"
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        deadline:
+          type: ["string", "null"]
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        is_overdue:
+          type: boolean
+        focus_sessions:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: ["string", "null"]
+          format: date-time
+
+    FocusSession:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - task_id
+        - duration_sec
+        - client_session_id
+        - completed_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        task_id:
+          type: integer
+          minimum: 1
+        duration_sec:
+          type: integer
+          minimum: 1
+          maximum: 7200
+        client_session_id:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 128
+        completed_at:
+          type: string
+          format: date-time
+
+    CreateTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        priority:
+          $ref: "#/components/schemas/Priority"
+          default: medium
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 50
+          default: []
+        deadline:
+          type: ["string", "null"]
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        status:
+          type: string
+          const: active
+          description: Optional on POST; any value other than 'active' is rejected with HTTP 400.
+        id:
+          type: integer
+          readOnly: true
+          description: Ignored read-only server field.
+        focus_sessions:
+          type: integer
+          readOnly: true
+          description: Ignored read-only server field.
+        created_at:
+          type: string
+          readOnly: true
+          description: Ignored read-only server field.
+        updated_at:
+          type: string
+          readOnly: true
+          description: Ignored read-only server field.
+        completed_at:
+          type: ["string", "null"]
+          readOnly: true
+          description: Ignored read-only server field.
+
+    UpdateTaskRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        priority:
+          $ref: "#/components/schemas/Priority"
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 50
+        deadline:
+          type: ["string", "null"]
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        id:
+          type: integer
+          readOnly: true
+          description: Ignored read-only server field.
+        focus_sessions:
+          type: integer
+          readOnly: true
+          description: Ignored read-only server field.
+        created_at:
+          type: string
+          readOnly: true
+          description: Ignored read-only server field.
+        updated_at:
+          type: string
+          readOnly: true
+          description: Ignored read-only server field.
+        completed_at:
+          type: ["string", "null"]
+          readOnly: true
+          description: Ignored read-only server field.
+
+    CreateFocusSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        duration_sec:
+          type: integer
+          minimum: 1
+          maximum: 7200
+          default: 1500
+          description: Optional integer 1..7200 (booleans, non-integers, null, <=0, >7200 rejected with HTTP 400).
+        client_session_id:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 128
+          description: Optional idempotency token (1..128 chars, no control chars).
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, db, tasks_count]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        db:
+          type: string
+          const: connected
+        tasks_count:
+          type: integer
+          minimum: 0
+
+    TaskResponse:
+      type: object
+      additionalProperties: false
+      required: [task]
+      properties:
+        task:
+          $ref: "#/components/schemas/Task"
+
+    TaskListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+        total:
+          type: integer
+          minimum: 0
+
+    FocusSessionCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [session, task]
+      properties:
+        session:
+          $ref: "#/components/schemas/FocusSession"
+        task:
+          $ref: "#/components/schemas/Task"
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code, message, fieldErrors]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string
+
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"

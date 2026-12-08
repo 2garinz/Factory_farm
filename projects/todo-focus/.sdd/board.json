@@ -1,0 +1,1117 @@
+{
+  "project": "todo-focus",
+  "title": "Todo Focus MVP",
+  "updated_at": "2026-12-08T11:54:27Z",
+  "autonomy": "autonomous",
+  "orca_run_id": "run_fa5f8152412f",
+  "current_stage": "implement",
+  "stages": [
+    {
+      "id": "intake",
+      "index": 0,
+      "number": "0",
+      "label": "0 Intake",
+      "status": "done",
+      "started_at": "2026-12-08T11:38:44Z",
+      "completed_at": "2026-12-08T11:38:55Z",
+      "duration_sec": 11.0,
+      "artifact": "00-brief.md",
+      "loops": 0
+    },
+    {
+      "id": "spec",
+      "index": 1,
+      "number": "1",
+      "label": "1 Spec",
+      "status": "done",
+      "started_at": "2026-12-08T11:43:01Z",
+      "completed_at": "2026-12-08T11:45:50Z",
+      "duration_sec": 169.0,
+      "artifact": "01-spec.md",
+      "loops": 0
+    },
+    {
+      "id": "grill_me",
+      "index": 2,
+      "number": "2",
+      "label": "2 Grill-me",
+      "status": "done",
+      "started_at": "2026-12-08T11:45:50Z",
+      "completed_at": "2026-12-08T11:47:22Z",
+      "duration_sec": 92.0,
+      "artifact": "02-questions.md",
+      "loops": 1
+    },
+    {
+      "id": "design",
+      "index": 3,
+      "number": "3",
+      "label": "3 Design",
+      "status": "done",
+      "started_at": "2026-12-08T11:47:23Z",
+      "completed_at": "2026-12-08T11:51:29Z",
+      "duration_sec": 246.0,
+      "artifact": "03-design.md",
+      "loops": 0
+    },
+    {
+      "id": "design_review",
+      "index": 4,
+      "number": "3a",
+      "label": "3a Design Review",
+      "status": "done",
+      "started_at": "2026-12-08T11:51:30Z",
+      "completed_at": "2026-12-08T11:54:01Z",
+      "duration_sec": 151.0,
+      "artifact": "reviews/design-r1.md",
+      "loops": 0
+    },
+    {
+      "id": "decompose",
+      "index": 5,
+      "number": "4",
+      "label": "4 Decompose",
+      "status": "done",
+      "started_at": "2026-12-08T11:54:02Z",
+      "completed_at": "2026-12-08T11:54:25Z",
+      "duration_sec": 23.0,
+      "artifact": "04-tasks.yaml",
+      "loops": 0
+    },
+    {
+      "id": "implement",
+      "index": 6,
+      "number": "5",
+      "label": "5 Implement",
+      "status": "in_progress",
+      "started_at": "2026-12-08T11:54:26Z",
+      "completed_at": null,
+      "duration_sec": 0,
+      "artifact": null,
+      "loops": 0
+    },
+    {
+      "id": "code_review",
+      "index": 7,
+      "number": "6",
+      "label": "6 Code Review",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "duration_sec": 0,
+      "artifact": null,
+      "loops": 0
+    },
+    {
+      "id": "qa",
+      "index": 8,
+      "number": "7",
+      "label": "7 QA",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "duration_sec": 0,
+      "artifact": null,
+      "loops": 0
+    },
+    {
+      "id": "sdd_audit",
+      "index": 9,
+      "number": "8",
+      "label": "8 SDD Audit",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "duration_sec": 0,
+      "artifact": null,
+      "loops": 0
+    },
+    {
+      "id": "report",
+      "index": 10,
+      "number": "9",
+      "label": "9 Report",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "duration_sec": 0,
+      "artifact": null,
+      "loops": 0
+    }
+  ],
+  "gates": [
+    {
+      "id": "G1",
+      "stage": "grill_me",
+      "title": "Approve Product Specification",
+      "status": "approved",
+      "mode": "auto",
+      "task_id": null,
+      "orca_gate_id": null,
+      "decided_at": "2026-12-08T11:47:23Z",
+      "note": "Autonomous approval: Round 2 verified 0 blockers"
+    },
+    {
+      "id": "G2",
+      "stage": "design_review",
+      "title": "Approve Architecture & ADR",
+      "status": "approved",
+      "mode": "auto",
+      "task_id": null,
+      "orca_gate_id": null,
+      "decided_at": "2026-12-08T11:54:01Z",
+      "note": "Autonomous approval: design-r1.md verdict approve (0 blocking)"
+    },
+    {
+      "id": "G3",
+      "stage": "report",
+      "title": "Final Release Acceptance",
+      "status": "pending",
+      "mode": "human",
+      "task_id": null,
+      "orca_gate_id": null,
+      "decided_at": null,
+      "note": null
+    }
+  ],
+  "columns": [
+    {
+      "id": "backlog",
+      "label": "Backlog"
+    },
+    {
+      "id": "spec",
+      "label": "Spec"
+    },
+    {
+      "id": "ready",
+      "label": "Ready"
+    },
+    {
+      "id": "in_progress",
+      "label": "In Progress"
+    },
+    {
+      "id": "review",
+      "label": "Review"
+    },
+    {
+      "id": "changes_requested",
+      "label": "Changes Requested"
+    },
+    {
+      "id": "testing",
+      "label": "Testing"
+    },
+    {
+      "id": "sdd_check",
+      "label": "SDD Check"
+    },
+    {
+      "id": "done",
+      "label": "Done"
+    },
+    {
+      "id": "blocked",
+      "label": "Blocked / Needs Human"
+    }
+  ],
+  "cards": [
+    {
+      "id": "E-01",
+      "type": "epic",
+      "title": "Core Storage & Backend API",
+      "parent": null,
+      "children": [
+        "T-101",
+        "T-102"
+      ],
+      "column": "backlog",
+      "author_vendor": null,
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acs": [],
+      "size": null,
+      "deps": [],
+      "owns": [],
+      "dod": [],
+      "orca_task_id": "task_b7ef0758df18",
+      "orca_status": "ready",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    },
+    {
+      "id": "E-02",
+      "type": "epic",
+      "title": "Focus Web UI & Packaging",
+      "parent": null,
+      "children": [
+        "T-103",
+        "T-104"
+      ],
+      "column": "backlog",
+      "author_vendor": null,
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acs": [],
+      "size": null,
+      "deps": [],
+      "owns": [],
+      "dod": [],
+      "orca_task_id": "task_d26a6ba13083",
+      "orca_status": "ready",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    },
+    {
+      "id": "T-101",
+      "type": "task",
+      "title": "Bootstrap project, pure domain rules, and SQLite WAL repository with 2k benchmark",
+      "parent": "E-01",
+      "children": [
+        "T-101.1",
+        "T-101.2"
+      ],
+      "column": "ready",
+      "author_vendor": "claude",
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [
+        {
+          "id": "T-101.1",
+          "title": "Initialize pyproject.toml, tests/conftest.py, src/todo_focus/__init__.py, and pure src/todo_focus/domain.py (title/priority/status, strict tags list[str] normalization, YYYY-MM-DD Gregorian dates, UTC overdue, casefold tag/q filters, deterministic sort, duration_sec/client_session_id validation)",
+          "status": "pending",
+          "orca_task_id": "task_a281487fd847"
+        },
+        {
+          "id": "T-101.2",
+          "title": "Implement src/todo_focus/db.py (tasks & focus_sessions DDL, ON DELETE CASCADE, WAL, BEGIN IMMEDIATE transactions, status lifecycle & idempotent sessions) and write tests/test_domain_db.py including 2,000-task < 50 ms p95 benchmark",
+          "status": "pending",
+          "orca_task_id": "task_a59c1ffb016f"
+        }
+      ],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004"
+      ],
+      "acs": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-001.3",
+        "AC-001.4",
+        "AC-002.1",
+        "AC-002.2",
+        "AC-002.3",
+        "AC-003.1",
+        "AC-003.3",
+        "AC-003.4",
+        "AC-004.1",
+        "AC-004.2"
+      ],
+      "size": "M",
+      "deps": [],
+      "owns": [
+        "pyproject.toml",
+        "tests/conftest.py",
+        "src/todo_focus/__init__.py",
+        "src/todo_focus/domain.py",
+        "src/todo_focus/db.py",
+        "tests/test_domain_db.py"
+      ],
+      "dod": [
+        "pyproject.toml sets pythonpath=[\"src\"], testpaths=[\"tests\"], and zero third-party runtime dependencies (NFR-002)",
+        "SQLite repository configures WAL, foreign_keys=ON, busy_timeout=5000, 100% parameterized SQL (?), and BEGIN IMMEDIATE focus_sessions atomicity + idempotency",
+        "TDD tests in tests/test_domain_db.py tag REQ/AC IDs, pass all domain/DB invariants, and verify < 50 ms p95 on 2,000 tasks (NFR-001)",
+        "Explicit encoding=\"utf-8\" everywhere and cross-vendor review approved"
+      ],
+      "orca_task_id": "task_0cf6c6851cdb",
+      "orca_status": "ready",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    },
+    {
+      "id": "T-102",
+      "type": "task",
+      "title": "Implement stdlib HTTP REST API router, OpenAPI 3.1 parity, and escaped Markdown exporter",
+      "parent": "E-01",
+      "children": [
+        "T-102.1",
+        "T-102.2"
+      ],
+      "column": "backlog",
+      "author_vendor": "codex",
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [
+        {
+          "id": "T-102.1",
+          "title": "Implement src/todo_focus/exporter.py (single-pass Markdown/HTML metacharacter escaper, bullet-list renderer, filter header, and 0-match empty summary)",
+          "status": "pending",
+          "orca_task_id": "task_12af2cc9676b"
+        },
+        {
+          "id": "T-102.2",
+          "title": "Implement src/todo_focus/api.py (BaseHTTPRequestHandler router, JSON ErrorEnvelope, query/body validation, static file serving) and write tests/test_api_export.py with OpenAPI 3.1 parity & export checks",
+          "status": "pending",
+          "orca_task_id": "task_e6920ffe4823"
+        }
+      ],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acs": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-001.3",
+        "AC-001.4",
+        "AC-002.1",
+        "AC-002.2",
+        "AC-002.3",
+        "AC-003.1",
+        "AC-003.3",
+        "AC-003.4",
+        "AC-004.1",
+        "AC-004.2",
+        "AC-004.3",
+        "AC-005.2"
+      ],
+      "size": "M",
+      "deps": [
+        "T-101"
+      ],
+      "owns": [
+        "src/todo_focus/api.py",
+        "src/todo_focus/exporter.py",
+        "tests/test_api_export.py"
+      ],
+      "dod": [
+        "api.py implements /api/health, /api/tasks*, /api/tasks/{id}/focus-sessions, /api/export/markdown, static asset dispatch, keep_blank_values query parsing, and uniform JSON ErrorEnvelope with charset=utf-8",
+        "exporter.py replaces \\r/\\n with spaces, single-pass backslash-escapes Markdown/HTML metacharacters, sorts completed_at DESC id DESC, and returns HTTP 200 even on 0 matches",
+        "TDD tests in tests/test_api_export.py verify OpenAPI 3.1 parity, all status/error codes (200/201/204/400/404/405/409), and Markdown escaping",
+        "Zero third-party runtime imports and cross-vendor review approved"
+      ],
+      "orca_task_id": "task_dde668aa462d",
+      "orca_status": "pending",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    },
+    {
+      "id": "T-103",
+      "type": "task",
+      "title": "Build zero-framework responsive Vanilla ESM UI (360-1440px, localStorage 25m timer, XSS defense)",
+      "parent": "E-02",
+      "children": [
+        "T-103.1",
+        "T-103.2"
+      ],
+      "column": "backlog",
+      "author_vendor": "antigravity",
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [
+        {
+          "id": "T-103.1",
+          "title": "Create src/todo_focus/static/index.html and styles.css (360px-1440px responsive layout, zero horizontal overflow, zero CDN links, <input type=\"date\"> without min=today, task form, filters, timer card, export panel, error banner)",
+          "status": "pending",
+          "orca_task_id": "task_f4e0fdbd7fa0"
+        },
+        {
+          "id": "T-103.2",
+          "title": "Implement src/todo_focus/static/app.js (textContent/createTextNode XSS rendering, CSV tag split, single 1500s localStorage timer with UUID client_session_id & auto-reset, filter preservation, Markdown preview/copy/download) and write tests/test_ui_static.py",
+          "status": "pending",
+          "orca_task_id": "task_08235db70bac"
+        }
+      ],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acs": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-002.1",
+        "AC-002.2",
+        "AC-002.3",
+        "AC-003.1",
+        "AC-003.2",
+        "AC-004.1",
+        "AC-004.3",
+        "AC-005.1",
+        "AC-005.2",
+        "AC-005.3"
+      ],
+      "size": "M",
+      "deps": [
+        "T-101"
+      ],
+      "owns": [
+        "src/todo_focus/static/**",
+        "tests/test_ui_static.py"
+      ],
+      "dod": [
+        "Static bundle (index.html, styles.css, app.js) is <= 100 KB total with zero CDN/external network links and responsive 360px-1440px layout (NFR-001, NFR-002)",
+        "UI splits tags by comma into list[str], leaves <input type=\"date\"> without min=today (\"\" -> null), renders user text strictly via textContent/createTextNode, and persists single 1500s Pomodoro timer in localStorage with auto-reset",
+        "Tests in tests/test_ui_static.py verify bundle size, zero CDN, date/tag/timer logic, XSS immunity, and error banner / filter preservation",
+        "Cross-vendor review approved"
+      ],
+      "orca_task_id": "task_788fa4e63869",
+      "orca_status": "pending",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    },
+    {
+      "id": "T-104",
+      "type": "task",
+      "title": "Implement CLI server entrypoint, README, and live ThreadingHTTPServer E2E verification",
+      "parent": "E-02",
+      "children": [
+        "T-104.1",
+        "T-104.2"
+      ],
+      "column": "backlog",
+      "author_vendor": "claude",
+      "reviewer_vendor": null,
+      "review_round": 0,
+      "subtasks": [
+        {
+          "id": "T-104.1",
+          "title": "Implement src/todo_focus/__main__.py (ThreadingHTTPServer bootstrap, CLI flags/env, graceful shutdown) and author README.md (setup, run, API, pytest commands)",
+          "status": "pending",
+          "orca_task_id": "task_264df2523d26"
+        },
+        {
+          "id": "T-104.2",
+          "title": "Write live HTTP E2E tests in tests/test_e2e_http.py covering static UI assets, full task/Pomodoro/export workflows, XSS payload escaping, and 2,000-task < 50 ms p95 latency",
+          "status": "pending",
+          "orca_task_id": "task_d7264c6e8412"
+        }
+      ],
+      "artifacts": [],
+      "agent": null,
+      "started_at": null,
+      "updated_at": "2026-12-08T11:54:03Z",
+      "reqs": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acs": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-001.3",
+        "AC-002.1",
+        "AC-002.2",
+        "AC-003.1",
+        "AC-003.3",
+        "AC-003.4",
+        "AC-004.1",
+        "AC-004.2",
+        "AC-004.3",
+        "AC-005.1",
+        "AC-005.2"
+      ],
+      "size": "S",
+      "deps": [
+        "T-102",
+        "T-103"
+      ],
+      "owns": [
+        "src/todo_focus/__main__.py",
+        "README.md",
+        "tests/test_e2e_http.py"
+      ],
+      "dod": [
+        "python -m todo_focus boots ThreadingHTTPServer cleanly with --host, --port, and --db configuration",
+        "tests/test_e2e_http.py verifies live TCP HTTP CRUD, focus-sessions idempotency, Markdown download & escaping, static asset delivery, and < 50 ms p95 on 2,000 tasks (NFR-001)",
+        "Full pytest suite with --cov=todo_focus achieves >= 85% coverage in <= 60 sec (NFR-003) and README.md documents usage/API/testing",
+        "Cross-vendor review approved"
+      ],
+      "orca_task_id": "task_aa0835f0f976",
+      "orca_status": "pending",
+      "verdict": null,
+      "retry_count": 0,
+      "worktree_path": null,
+      "branch": null,
+      "commit_sha": null,
+      "merged_commit": null
+    }
+  ],
+  "reqs": {
+    "REQ-001": {
+      "id": "REQ-001",
+      "title": "Управление задачами (CRUD, приоритет, теги, дедлайн, переключение статуса)",
+      "priority": "MUST",
+      "description": "Система предоставляет веб-интерфейс и REST API (`/api/tasks`, `/api/tasks/{id}`) для создания, чтения, редактирования, переключения статуса и удаления задач с сохранением в SQLite. Задача содержит обязательный непустой `title` (после `trim` длиной `1..200` символов), `priority` из фиксированного перечисления `high` | `medium` | `low` (по умолчанию `medium`), список строковых `tags` (по умолчанию `[]`), опциональный `deadline` (`null` или календарная дата), статус `status` (`active` | `done`), счётчик `focus_sessions` (по умолчанию `0`) и UTC-метки `created_at`, `updated_at`, `completed_at`. Контракт и нормализация полей: - **Теги (`tags`):** REST API (`POST`/`PATCH /api/tasks`) принимает `tags` строго как JSON-массив строк (`list[str]`); передача иного типа (включая CSV-строку) или не-строкового элемента отклоняется с HTTP `400`. Поле ввода тегов в UI разбивает введённую строку по запятой `,` перед отправкой JSON-массива. Сервер нормализует каждый элемент (`trim`, схлопывание повторяющихся пробелов, запрет управляющих символов `\\r`, `\\n`, `\\t`, `\\0` с HTTP `400`, отбрасывание пустых элементов, приведение к нижнему регистру `casefold`/`lower` и дедупликация с сохранением порядка первого вхождения), ограничивает задачу максимум `20` уникальными тегами (`> 20` -> HTTP `400`) и длиной каждого тега `1..50` символов (`> 50` -> HTTP `400`), разрешая печатные спецсимволы (включая `<`, `>`, `=`, `'`, `\"`) для совместимости с `AC-005.2`. - **Дедлайн (`deadline`):** Валидация требует одновременного выполнения двух условий: точного соответствия regex `^\\d{4}-\\d{2}-\\d{2}$` и реальной григорианской календарной даты (`\"2026-02-30\"`, `\"2026-02-29\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"08.12.2026\"` -> HTTP `400`). Дедлайны в прошлом (`deadline < текущей даты UTC`) при `POST`/`PATCH` разрешены; в UI пустое поле даты отправляется как `deadline: null` (и `<input type=\"date\">` не задаёт `min=today`), тогда как в REST API пустая строка `\"\"` отклоняется с HTTP `400`. - **Статус, `completed_at` и read-only поля:** `POST /api/tasks` создаёт задачи исключительно со статусом `active` (явная передача `status != \"active\"` отклоняется с HTTP `400`). Серверные поля (`id`, `focus_sessions`, `created_at`, `updated_at`, `completed_at`) при передаче в `POST`/`PATCH` игнорируются как read-only. При переходе `active -> done` в `PATCH /api/tasks/{id}` сервер устанавливает `completed_at` в текущий timestamp UTC; при любых `PATCH` над уже завершённой задачей (`status == 'done'`) без перевода в `active` (включая повторный `status: \"done\"` или правку `title`/`tags`/`priority`/`deadline`) исходный `completed_at` сохраняется без перезаписи; при возврате `done -> active` сервер сбрасывает `completed_at` в `null`, но оставляет счётчик `tasks.focus_sessions` и записи истории `focus_sessions` полностью сохранёнными. - **Ошибки и удаление:** Некорректные поля (`title`, `priority`, `tags`, `deadline`, `status`) отклоняются с HTTP `400`; обращение к несуществующему `id` возвращает HTTP `404`; валидный `DELETE /api/tasks/{id}` удаляет задачу (и связанные записи `focus_sessions` через `ON DELETE CASCADE`) и возвращает HTTP `204`.",
+      "acs": [
+        {
+          "id": "AC-001.1",
+          "text": "Given пользователь отправляет `POST /api/tasks` (с `tags` как JSON `list[str]` без `status` или со `status: \"active\"`) либо заполняет форму создания задачи в UI (вводя теги через `,` и пустую, прошлую или будущую дату) When переданы валидные `title` (`1..200` символов), `priority`, `tags` и `deadline` (`null` для пустого поля UI или `^\\d{4}-\\d{2}-\\d{2}$`) Then сервер игнорирует переданные read-only поля (`id`, `focus_sessions`, `created_at`, `updated_at`, `completed_at`), сохраняет задачу в SQLite со статусом `active`, `focus_sessions = 0` и `completed_at = null`, возвращает HTTP `201` с JSON задачи, а задача отображается в списке и сохраняется после перезагрузки страницы (`F5`)."
+        },
+        {
+          "id": "AC-001.2",
+          "text": "Given в SQLite существует задача со статусом `active` и значением `focus_sessions > 0` (с записями истории `focus_sessions`) When пользователь переводит её в `done` через UI или `PATCH /api/tasks/{id}`, далее редактирует `title`/`tags` в статусе `done` (либо повторно отправляет `status: \"done\"`), а затем переводит обратно в `active` Then при первом переходе `active -> done` сервер устанавливает UTC `completed_at`, при последующих `PATCH` без возврата в `active` сохраняет исходный `completed_at` без перезаписи, а при возврате `done -> active` сбрасывает `completed_at` в `null`, оставляя `focus_sessions` и историю сессий нетронутыми (`HTTP 200`)."
+        },
+        {
+          "id": "AC-001.3",
+          "text": "Given переданы пустой `title`, `title > 200` символов, `priority` вне `high`/`medium`/`low`, `status != \"active\"` в `POST /api/tasks`, невалидный `deadline` (`\"\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"2026-02-30\"`, `\"2026-02-29\"`, `\"08.12.2026\"`) либо вызывается `PATCH`/`DELETE` для отсутствующего `id` When выполняется запрос к `/api/tasks` Then сервер отклоняет невалидный ввод с HTTP `400`, возвращает HTTP `404` для неизвестного `id`, а при валидном `DELETE /api/tasks/{id}` удаляет задачу из SQLite и возвращает HTTP `204`."
+        },
+        {
+          "id": "AC-001.4",
+          "text": "Given вызывается `POST` или `PATCH /api/tasks` с полем `tags` When передана CSV-строка или не-строковый элемент (`[123]`), управляющий символ (`\\r`, `\\n`, `\\t`, `\\0`), более `20` уникальных тегов или тег длиннее `50` символов — либо передан массив `[\"  Work   Team \", \"work team\", \"<img src=x onerror='window.__xss=2'>\"]` Then невалидный тип, управляющие символы и превышение лимитов (`> 20` тегов или `> 50` символов) отклоняются с HTTP `400`, а валидные теги нормализуются (`trim`, схлопывание пробелов, `casefold`, дедупликация с сохранением порядка и сохранением печатных спецсимволов `< > = ' \"`) в `[\"work team\", \"<img src=x onerror='window.__xss=2'>\"]`."
+        }
+      ],
+      "ac_ids": [
+        "AC-001.1",
+        "AC-001.2",
+        "AC-001.3",
+        "AC-001.4"
+      ],
+      "covered_by_tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "covered_by_tests": [],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [],
+      "test_files": [],
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "status": "missing"
+    },
+    "REQ-002": {
+      "id": "REQ-002",
+      "title": "Фильтрация и текстовый поиск задач",
+      "priority": "MUST",
+      "description": "Система поддерживает фильтрацию списка задач через REST API (`GET /api/tasks`) и панель фильтров UI по параметрам: `status` (`all`, `active`, `done`, `overdue`), `tag` и поисковый текст `q`, комбинируемым по логическому `AND`. Задача считается просроченной (`overdue`) строго тогда, когда одновременно выполняются три условия: `status == 'active'`, `deadline IS NOT NULL` и `deadline < текущей календарной даты UTC` (задачи со статусом `done`, с `deadline = null` и с дедлайном, равным текущей дате UTC, не относятся к `overdue`, тогда как задачи, созданные/обновлённые с прошлым дедлайном по `REQ-001`, сразу попадают в `overdue`). Фильтр `tag` отбирает задачи по **точному** регистронезависимому (`casefold`) совпадению целого элемента массива `tags` (после `trim`/схлопывания пробелов, так что `?tag=work` **не** находит задачу с тегом `homework`), в отличие от параметра `q`, который выполняет регистронезависимый (`casefold`) поиск подстроки в `title` и элементах `tags` (для кириллицы и латиницы). Пустые и пробельные значения `tag` и `q` игнорируются. Результаты сортируются детерминированно: `status ASC` (`active` перед `done`), порядок приоритета (`high`, `medium`, `low`), `deadline ASC NULLS LAST`, `created_at DESC`, `id DESC`. Недопустимое значение `status` отклоняется со статусом HTTP `400`.",
+      "acs": [
+        {
+          "id": "AC-002.1",
+          "text": "Given в базе есть задачи `active`, `done`, задача `active` с `deadline` меньше текущей даты UTC (включая созданную с прошлым дедлайном) и задача `active` с `deadline` равным текущей дате UTC When вызывается `GET /api/tasks?status=active|done|overdue` или выбирается соответствующий фильтр в UI Then `status=active` возвращает только активные задачи, `status=done` — только выполненные, а `status=overdue` — исключительно активные задачи с `deadline < текущей даты UTC` (без `done`, `null` и сегодняшней даты)."
+        },
+        {
+          "id": "AC-002.2",
+          "text": "Given у задач заданы разные `tags` (например, `\"work\"` и `\"homework\"`, латиница и кириллица) и `title` в разном регистре When передаются `tag=Work` и/или `q` (отдельно или совместно со `status`) в `GET /api/tasks` или полях фильтрации UI Then сервер применяет фильтры по логическому `AND`, при `?tag=Work` возвращает только задачи с точным целым тегом `\"work\"` (исключая `\"homework\"`), при `?q=` выполняет регистронезависимый (`casefold`) поиск подстроки по `title` и `tags`, игнорирует пустые/пробельные `tag`/`q` и возвращает HTTP `200` с детерминированно отсортированным списком."
+        },
+        {
+          "id": "AC-002.3",
+          "text": "Given выбранная комбинация `status`, `tag` и `q` не соответствует ни одной задаче (либо передано неизвестное значение `status`) When выполняется запрос `GET /api/tasks` или применяется фильтр в UI Then при валидных фильтрах с `0` совпадений сервер возвращает HTTP `200` и пустой массив `[]`, UI отображает пустое состояние с кнопкой сброса фильтров, а невалидный `status` отклоняется с HTTP `400`."
+        }
+      ],
+      "ac_ids": [
+        "AC-002.1",
+        "AC-002.2",
+        "AC-002.3"
+      ],
+      "covered_by_tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "covered_by_tests": [],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [],
+      "test_files": [],
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "status": "missing"
+    },
+    "REQ-003": {
+      "id": "REQ-003",
+      "title": "25-минутный фокус-таймер (Pomodoro) и учёт завершённых фокус-сессий по задаче",
+      "priority": "MUST",
+      "description": "Для любой задачи со статусом `active` пользователь может запустить в UI фиксированный `25`-минутный (`1500 sec`) фокус-таймер с отображением обратного отсчёта `MM:SS`, управлением паузой/возобновлением и сбросом (настройка длительности в UI не поддерживается). В UI одновременно активен не более одного таймера: при старте сессии UI генерирует UUID `client_session_id` и сохраняет состояние (`task_id`, `client_session_id`, статус `running`/`paused` и оставшееся время) в `localStorage`, восстанавливая его после `F5`. Запуск таймера на другой активной задаче сбрасывает прежний отсчёт; отмена/сброс до `00:00`, перевод активной задачи таймера в `done`, её удаление или ответ сервера `404`/`409` немедленно останавливают таймер и очищают `localStorage` без инкремента счётчика (также при загрузке/`F5` UI очищает устаревший таймер, если задача удалена или `done`). По завершении сессии (`00:00`) UI отправляет `POST /api/tasks/{id}/focus-sessions` с `duration_sec = 1500` и `client_session_id`. API `POST /api/tasks/{id}/focus-sessions` при отсутствии `duration_sec` подставляет значение по умолчанию `1500` и допускает целое `1 <= duration_sec <= 7200` (нецелое число, булево значение, `<= 0` или `> 7200` отклоняются с HTTP `400`); поле `client_session_id` опционально для внешних API-клиентов (если передано — непустая строка длиной `1..128` без управляющих символов, иначе HTTP `400`). В SQLite ведётся таблица истории `focus_sessions` (`id`, `task_id` FK к `tasks(id)` с `ON DELETE CASCADE`, `duration_sec`, `completed_at` UTC, опциональный `client_session_id` с ограничением `UNIQUE`) вместе со счётчиком `tasks.focus_sessions`: внутри транзакции `BEGIN IMMEDIATE` сервер проверяет существование задачи (`404`), статус `active` (`409` для `done`) и идемпотентность по `client_session_id`: - повторный `POST` с тем же `client_session_id` для **той же** задачи возвращает HTTP `200` с актуальным состоянием без повторного инкремента `tasks.focus_sessions` и без дубля в таблице `focus_sessions`; - `POST` с `client_session_id`, уже привязанным к **другой** задаче, отклоняется с HTTP `409`; - при новом завершении сервер вставляет запись в `focus_sessions`, увеличивает `tasks.focus_sessions` на `+1` и возвращает HTTP `201`.",
+      "acs": [
+        {
+          "id": "AC-003.1",
+          "text": "Given выбрана задача со статусом `active` и значением `focus_sessions = 0` When пользователь запускает фиксированный `25`-минутный (`1500 sec`) таймер в UI до `00:00` (либо вызывается `POST /api/tasks/{id}/focus-sessions` без `duration_sec` или с целым `1 <= duration_sec <= 7200`) Then сервер в транзакции `BEGIN IMMEDIATE` записывает событие в таблицу `focus_sessions` (`task_id` FK `ON DELETE CASCADE`, `duration_sec`, UTC `completed_at`, опциональный `client_session_id`), атомарно увеличивает `tasks.focus_sessions` до `1` и возвращает HTTP `201`, а новое значение отображается в карточке задачи."
+        },
+        {
+          "id": "AC-003.2",
+          "text": "Given таймер активен (`running`/`paused`) для задачи `A` и ещё не достиг `00:00` When пользователь нажимает «Пауза», «Возобновить», «Сброс», перезагружает страницу (`F5`), запускает таймер на другой активной задаче `B`, помечает задачу `A` как `done` или удаляет задачу `A` Then пауза/возобновление и перезагрузка `F5` сохраняют `task_id`, `client_session_id` и оставшееся время в `localStorage`; запуск таймера на задаче `B` сбрасывает прежний отсчёт; а сброс, перевод задачи `A` в `done`, её удаление или ответ `404`/`409` немедленно останавливают таймер и очищают `localStorage` без изменения `focus_sessions`."
+        },
+        {
+          "id": "AC-003.3",
+          "text": "Given передан несуществующий `id` задачи, задача со статусом `done` или невалидное значение `duration_sec` (не целое число, булево, `<= 0` или `> 7200`) When отправляется `POST /api/tasks/{id}/focus-sessions` Then сервер возвращает HTTP `404` для отсутствующей задачи, HTTP `409` для задачи в статусе `done` и HTTP `400` для некорректного `duration_sec`, не изменяя `tasks.focus_sessions` и таблицу `focus_sessions`."
+        },
+        {
+          "id": "AC-003.4",
+          "text": "Given запрос `POST /api/tasks/{id}/focus-sessions` уже завершён с `client_session_id = \"uuid-1\"` для задачи `A` (`HTTP 201`) When повторно отправляется запрос с тем же `client_session_id = \"uuid-1\"` для задачи `A` (двойной клик на `00:00` или две вкладки с общим `localStorage`) либо для другой задачи `B` Then для задачи `A` сервер идемпотентно возвращает HTTP `200` без повторного `+1` к `tasks.focus_sessions` и без дубликата строки, а для задачи `B` возвращает HTTP `409`."
+        }
+      ],
+      "ac_ids": [
+        "AC-003.1",
+        "AC-003.2",
+        "AC-003.3",
+        "AC-003.4"
+      ],
+      "covered_by_tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "covered_by_tests": [],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [],
+      "test_files": [],
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "status": "missing"
+    },
+    "REQ-004": {
+      "id": "REQ-004",
+      "title": "Экспорт выполненных задач в Markdown-сводку для отчёта клиенту",
+      "priority": "MUST",
+      "description": "Система формирует сводку выполненных задач (`status == 'done'`) в формате Markdown через endpoint `GET /api/export/markdown` и панель экспорта в UI с предпросмотром, копированием в буфер обмена и скачиванием файла `.md`. Поддерживаются опциональные query-параметры: `tag` (точное регистронезависимое `casefold`-совпадение целого тега), `from` и `to` (фильтрация `from <= date_utc(completed_at) <= to`), а также `download` (принимает только отсутствие или `0` для inline-ответа либо `1` для заголовка `Content-Disposition: attachment; filename=\"todo-focus-report.md\"`; любое иное значение `download` отклоняется с HTTP `400`). Параметры `from` и `to` обязаны удовлетворять одновременно regex `^\\d{4}-\\d{2}-\\d{2}$` и реальной григорианской календарной дате, а также условию `from <= to` (некорректные значения, включая `\"2026-02-30\"`, `\"2026-02-29\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"\"` и `from > to`, отклоняются с HTTP `400`; UI при пустых полях дат не передаёт `from`/`to` в query). Формат ответа и защита `.md`: - При любой валидной выборке — как с найденными задачами `done`, так и при `0` подходящих задач (как при отсутствии `done`-задач в БД вообще, так и при `0` совпадений по фильтрам, включая `download=1`) — `GET /api/export/markdown` **всегда** возвращает статус `HTTP 200` (не `404`) с заголовком `Content-Type: text/markdown; charset=utf-8`. - Задачи в отчёте сортируются в порядке `completed_at DESC, id DESC` и выводятся **маркированным списком** (`- ...`), а не таблицей. Каждая строка содержит экранированные `title`, `priority`, экранированные `tags`, число `focus_sessions` и UTC-дату `completed_at` (`YYYY-MM-DD`). - Документ содержит заголовок `# Отчёт по выполненным задачам`, применённые фильтры (при наличии), список выполненных задач или строку-заглушку `Выполненные задачи не найдены.` (при `0` задач) и итоговую строку с количеством выполненных задач и суммой `focus_sessions` (при `0` задач — `Итого: 0 задач, 0 фокус-сессий`). - При генерации `.md`-текста символы `\\r` и `\\n` внутри `title` и `tags` заменяются пробелом, а метасимволы Markdown/HTML (`\\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `#`, `|`) экранируются обратным слешем `\\`, блокируя raw HTML и Markdown-инъекции (включая `<script>` / `<img ...>` из `AC-005.2`).",
+      "acs": [
+        {
+          "id": "AC-004.1",
+          "text": "Given в базе находятся как задачи `done` (с разными `completed_at`, `id` и `focus_sessions`), так и задачи `active` When вызывается `GET /api/export/markdown` без фильтров (или с `download=0`) либо открывается экспорт в UI Then сервер возвращает HTTP `200` с `Content-Type: text/markdown; charset=utf-8`, включая исключительно задачи `done` в виде маркированного списка (`- ...`), отсортированного по `completed_at DESC, id DESC`, с указанием `title`, `priority`, `tags`, `focus_sessions`, даты `YYYY-MM-DD` и итоговой строки количества задач и суммы фокус-сессий без попадания активных задач."
+        },
+        {
+          "id": "AC-004.2",
+          "text": "Given в базе либо отсутствуют задачи `done`, либо имеются задачи `done` с разными тегами и датами `completed_at` и передаются фильтры `tag`, `from`, `to`, дающие `>= 1` или `0` совпадений When выполняется `GET /api/export/markdown` (в том числе с `download=1`) Then при `>= 1` совпадениях включаются только задачи `done`, удовлетворяющие точному `casefold`-совпадению `tag` и диапазону UTC `from <= date_utc(completed_at) <= to`, а при `0` подходящих задач всегда возвращается HTTP `200` (не `404`) с заголовком `# Отчёт по выполненным задачам`, применёнными фильтрами (если заданы), строкой `Выполненные задачи не найдены.` и итогом `Итого: 0 задач, 0 фокус-сессий`."
+        },
+        {
+          "id": "AC-004.3",
+          "text": "Given выполнена задача со спецсимволами и переводами строк в `title`/`tags` (например, `\"<script>window.__xss=1</script>\"`, `\"<img src=x onerror='window.__xss=2'>\"`, `[link](https://x)`, `# * _ | \\`) либо переданы невалидные `from`/`to` (`\"\"`, `\"20260228\"`, `\"2026-W09-6\"`, `\"2026-02-30\"`, `from > to`) или `download` вне `0`/`1` When выполняется запрос `GET /api/export/markdown` или действие в UI экспорта Then невалидные `from`/`to`/`download` отклоняются с HTTP `400`, в валидном `.md` символы `\\r`/`\\n` заменены пробелом, а `\\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `#`, `|` экранированы `\\`, и в UI работают предпросмотр, копирование в буфер обмена и скачивание (`.md` через `download=1`)."
+        }
+      ],
+      "ac_ids": [
+        "AC-004.1",
+        "AC-004.2",
+        "AC-004.3"
+      ],
+      "covered_by_tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "covered_by_tests": [],
+      "tasks": [
+        "T-101",
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [],
+      "test_files": [],
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "status": "missing"
+    },
+    "REQ-005": {
+      "id": "REQ-005",
+      "title": "Лёгкий адаптивный веб-интерфейс без тяжёлых фреймворков и с безопасным экранированием XSS",
+      "priority": "SHOULD",
+      "description": "Корневой маршрут `/` отдаёт лёгкий одностраничный интерфейс на нативном HTML, CSS и Vanilla ESM JavaScript без сторонних JS/CSS-фреймворков, сборщиков и внешних CDN-скриптов (`0` внешних сетевых запросов, размер статики `<= 100 KB`). Интерфейс корректно адаптируется к экранам шириной от `360 px` до `1440 px` без горизонтальной прокрутки (`scrollWidth <= clientWidth`), отображая форму добавления задачи (с разбором строки тегов по запятой `,` в JSON `list[str]` и полем `<input type=\"date\">` без ограничения `min=today`, отправляющим пустую дату как `deadline: null`), фильтры списка (`status`, `tag`, `q`), карточку одного активного `25`-минутного (`1500 sec`) таймера с `client_session_id` и автосбросом `localStorage` при завершении/удалении задачи или `404`/`409`, кнопки редактирования/переключения статуса/удаления, блок экспорта Markdown (пропускающий пустые `tag`/`from`/`to` в query) и баннер ошибок API (`400`/`404`/`409`). Все пользовательские данные (`title`, `tags`, текст предпросмотра Markdown) выводятся через DOM-свойство `textContent` / `createTextNode` или строгое HTML-экранирование символов `& < > \" '` без небезопасной вставки сырого HTML.",
+      "acs": [
+        {
+          "id": "AC-005.1",
+          "text": "Given пользователь открывает `/` в браузере при ширине окна `360 px` (мобильный) и `1440 px` (десктоп) When страница полностью загружается Then браузер загружает только локальную статику (`0` сторонних фреймворков и CDN, суммарно `<= 100 KB`), поле дедлайна `<input type=\"date\">` не устанавливает `min=today`, а все основные блоки (форма задачи с тегами через `,`, фильтры, таймер `25:00`, список задач, панель экспорта) размещаются без горизонтального переполнения (`scrollWidth <= clientWidth`)."
+        },
+        {
+          "id": "AC-005.2",
+          "text": "Given создана задача с текстом `\"<script>window.__xss=1</script>\"` и тегом `\"<img src=x onerror='window.__xss=2'>\"` When карточка задачи, список тегов и предпросмотр Markdown (полученный от `/api/export/markdown` с `\\`-экранированием) рендерятся в DOM Then спецсимволы `& < > \" '` экранируются или выводятся как буквальный текст через `textContent` / `createTextNode` без создания тегов `<script>`/`<img>` и при `window.__xss === undefined`."
+        },
+        {
+          "id": "AC-005.3",
+          "text": "Given пользователь отправляет невалидную форму или выполняет операцию, на которую сервер отвечает HTTP `400`, `404` или `409` When API возвращает JSON-ответ с ошибкой Then интерфейс отображает текст ошибки в статусном баннере уведомлений, при ответе `404`/`409` для активного таймера немедленно останавливает таймер и очищает `localStorage`, не теряет текущее состояние фильтров и остаётся работоспособным."
+        }
+      ],
+      "ac_ids": [
+        "AC-005.1",
+        "AC-005.2",
+        "AC-005.3"
+      ],
+      "covered_by_tasks": [
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "covered_by_tests": [],
+      "tasks": [
+        "T-102",
+        "T-103",
+        "T-104"
+      ],
+      "code_files": [],
+      "test_files": [],
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "status": "missing"
+    }
+  },
+  "workers": [],
+  "events": [
+    {
+      "ts": "2026-12-08T11:38:43Z",
+      "stage": "intake",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "project_initialized",
+      "message": "Initialized SDD project 'todo-focus' (autonomy=autonomous)",
+      "artifact": "00-brief.md"
+    },
+    {
+      "ts": "2026-12-08T11:38:44Z",
+      "stage": "intake",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 0. intake",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:38:55Z",
+      "stage": "intake",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 0. intake",
+      "artifact": "00-brief.md"
+    },
+    {
+      "ts": "2026-12-08T11:38:56Z",
+      "stage": "intake",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": "claude",
+      "action": "stage_done",
+      "message": "Intake completed and live Orca run run_fa5f8152412f created",
+      "artifact": "00-brief.md"
+    },
+    {
+      "ts": "2026-12-08T11:38:56Z",
+      "stage": "spec",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 1. spec",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:40:46Z",
+      "stage": "spec",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 1. spec",
+      "artifact": "01-spec.md"
+    },
+    {
+      "ts": "2026-12-08T11:40:46Z",
+      "stage": "spec",
+      "card_id": null,
+      "role": "analyst",
+      "vendor": "claude",
+      "action": "stage_done",
+      "message": "Drafted todo-focus 01-spec.md v1.0 (5 REQs, 15 ACs, 3 NFRs)",
+      "artifact": "01-spec.md"
+    },
+    {
+      "ts": "2026-12-08T11:40:46Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 2. grill_me",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:43:00Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "interrogator",
+      "vendor": "codex",
+      "action": "grill_me_round_1",
+      "message": "Interrogator raised 5 questions (3 blockers, 2 important)",
+      "artifact": "02-questions.md"
+    },
+    {
+      "ts": "2026-12-08T11:43:01Z",
+      "stage": "spec",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_loopback",
+      "message": "Loopback round 1: Q-001..Q-005 answered at G1, updating 01-spec.md to v2.0",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:45:50Z",
+      "stage": "spec",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 1. spec",
+      "artifact": "01-spec.md"
+    },
+    {
+      "ts": "2026-12-08T11:45:50Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 2. grill_me",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:47:22Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 2. grill_me",
+      "artifact": "02-questions.md"
+    },
+    {
+      "ts": "2026-12-08T11:47:23Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "human",
+      "vendor": null,
+      "action": "gate_approved",
+      "message": "Autonomous approval: Round 2 verified 0 blockers",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:47:23Z",
+      "stage": "grill_me",
+      "card_id": null,
+      "role": "interrogator",
+      "vendor": "codex",
+      "action": "gate_approved",
+      "message": "Gate G1 approved after 2 rounds, spec v2.0 locked",
+      "artifact": "02-questions.md"
+    },
+    {
+      "ts": "2026-12-08T11:47:23Z",
+      "stage": "design",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 3. design",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:51:29Z",
+      "stage": "design",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 3. design",
+      "artifact": "03-design.md"
+    },
+    {
+      "ts": "2026-12-08T11:51:29Z",
+      "stage": "design",
+      "card_id": null,
+      "role": "architect",
+      "vendor": "claude",
+      "action": "stage_done",
+      "message": "Completed todo-focus 03-design.md and OpenAPI 3.1.0 schema",
+      "artifact": "03-design.md"
+    },
+    {
+      "ts": "2026-12-08T11:51:30Z",
+      "stage": "design_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 3a. design_review",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:54:01Z",
+      "stage": "design_review",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 3a. design_review",
+      "artifact": "reviews/design-r1.md"
+    },
+    {
+      "ts": "2026-12-08T11:54:01Z",
+      "stage": "design_review",
+      "card_id": null,
+      "role": "human",
+      "vendor": null,
+      "action": "gate_approved",
+      "message": "Autonomous approval: design-r1.md verdict approve (0 blocking)",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:54:02Z",
+      "stage": "design_review",
+      "card_id": null,
+      "role": "design_reviewer",
+      "vendor": "antigravity",
+      "action": "design_approved",
+      "message": "Design review passed with 0 blocking issues",
+      "artifact": "reviews/design-r1.md"
+    },
+    {
+      "ts": "2026-12-08T11:54:02Z",
+      "stage": "decompose",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 4. decompose",
+      "artifact": null
+    },
+    {
+      "ts": "2026-12-08T11:54:25Z",
+      "stage": "decompose",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "plan_synced_to_orca",
+      "message": "Synced 2 epics and 4 tasks to Orca (run=run_fa5f8152412f, created=14, mode=live)",
+      "artifact": "04-tasks.yaml"
+    },
+    {
+      "ts": "2026-12-08T11:54:25Z",
+      "stage": "decompose",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_completed",
+      "message": "Completed stage 4. decompose",
+      "artifact": "04-tasks.yaml"
+    },
+    {
+      "ts": "2026-12-08T11:54:26Z",
+      "stage": "implement",
+      "card_id": null,
+      "role": "coordinator",
+      "vendor": null,
+      "action": "stage_started",
+      "message": "Started stage 5. implement",
+      "artifact": null
+    }
+  ],
+  "metrics": {
+    "total_cards": 6,
+    "done_cards": 0,
+    "total_subtasks": 8,
+    "done_subtasks": 0,
+    "must_reqs_total": 4,
+    "must_reqs_passed": 0,
+    "all_reqs_total": 5,
+    "all_reqs_passed": 0,
+    "review_rounds_total": 0,
+    "changes_requested_count": 0,
+    "bugs_found": 0,
+    "gaps_found": 0,
+    "vendor_activity": {
+      "claude": 5,
+      "codex": 3,
+      "antigravity": 2
+    },
+    "cross_reviews": [],
+    "estimated_cost_usd": 0.0,
+    "workers_started": 0,
+    "total_duration_sec": 692.0
+  }
+}
