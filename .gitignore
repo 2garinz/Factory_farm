@@ -11,9 +11,9 @@ build/
 
 # Node / TypeScript
 node_modules/
-projects/*/dist/
-projects/*/coverage/
-projects/*/reports/
+
+# Product runs stay local (never publish pilots to origin/main)
+projects/
 
 # SQLite & runtime scratch
 *.db
@@ -24,6 +24,3 @@ projects/*/reports/
 *.sqlite-wal
 .factory/tmp/
 .factory/worktrees/
-projects/*/.sdd/specs/
-projects/*/playwright-report/
-projects/*/test-results/
