@@ -62,7 +62,22 @@ Out of `8` implementation tasks, `5` passed Round 1 cleanly while **`3` tasks (`
 | Dimension | Measured Evidence |
 |---|---|
 | **Traceability & Compliance** | `10/10` REQs (`8/8 MUST`), `36/36` ACs, `4/4` NFRs, `0` gaps, `0` scope creep (`uv run factory trace coffee-memory --strict`) |
-| **Product Tests & Coverage** | `70/70` tests passed across `14/14` Vitest files (`unit`, `db`, `api`, `ui jsdom`, real TCP `e2e`); **`94.54%` stmts / `94.46%` lines** (`tsc --noEmit`: `0` errors) |
+| **Product Tests & Coverage** | `73/73` Vitest (`15` files, `94.54%` stmts / `94.46%` lines, `tsc --noEmit`: `0` errors) + `3/3` real headless Chromium Playwright specs (`npm run test:playwright`) |
+| **OpenAPI & Release (`M8`)** | Canonical OpenAPI `3.1.0` ([`openapi.yaml`](../projects/coffee-memory/.sdd/openapi.yaml)) verified by contract tests; released on annotated git tag **`v0.1.0`** |
 | **Database Latency (`NFR-001`)** | `0.663 ms` p95 search (max `0.981 ms`), `0.061 ms` p95 repeat on `5,000` customers + `25,000` recipes/orders |
-| **Pipeline Throughput & Cost** | `12/12` cards & `23/23` subtasks done; `1,398.0 s` (`23m 18s`) active Stages 0–7 (`15,434.0 s` total including ~3h48m external Stage 8 quota reset); **`$0.00`** API spend via Orca subscriptions |
-| **Framework Reproducibility** | **`54/54` Python `pytest` tests** pass (`6.66s`), including [`factory/tests/test_second_brief_s7.py`](../factory/tests/test_second_brief_s7.py), which replays Stages `0–9` end-to-end on a distinct second brief (`smart-bookmark-vault`) with `lint spec`, `lint tasks`, `plan-to-orca --dry-run`, cross-vendor `pick-reviewer`, `trace --strict`, `board export`, and HTML/MD reporting |
+| **Pipeline Throughput & Cost** | `12/12` cards & `23/23` subtasks done; `1,398.0 s` (`23m 18s`) active Stages 0–7 (`15,434.0 s` total including external Stage 8 quota reset); **`$0.00`** incremental spend |
+| **Factory Core (`S0`–`S6`)** | **`71/71` Python `pytest` tests** (`89%` coverage), `factory worktree/merge` non-human Git attribution (`S2`), `max_parallel_workers: 4` & `--retry-of`, `factory orca` logged wrappers, `board sync --watch`, interactive **▶ Replay Run** mode + [`DEMO_VIDEO_SCRIPT.md`](DEMO_VIDEO_SCRIPT.md) (`S6`) |
+
+---
+
+## 5. Second Live Product Validation (`Todo Focus MVP`, Criterion `S7`)
+
+To prove **Factory Farm** is general-purpose and reusable without modifying its orchestrator, **Product #2 (`Todo Focus MVP`)** ran end-to-end across **Stages 0–9** under live Orca Run **`run_fa5f8152412f`** (`14/14` tasks `completed`) — on a completely different stack (**Python 3.11+ stdlib only** + `sqlite3` WAL/`BEGIN IMMEDIATE` + Vanilla HTML/CSS/ESM UI) with **`0` edits to `factory/`** (`git diff 17b076a..HEAD -- factory/` empty):
+
+| Dimension | Measured Evidence (`projects/todo-focus/`) |
+|---|---|
+| **Pre-Code Grill-me (`Stage 2`)** | `Codex` challenged `5` subtle edge cases (`Q-001`..`Q-005`: API `list[str]` tags vs UI CSV, `done -> active` `focus_sessions` preservation, strict Gregorian `YYYY-MM-DD` validation, `HTTP 200` empty Markdown reports + metacharacter escaping, `client_session_id` idempotency) -> integrated into `01-spec.md` v2.0 before design |
+| **OpenAPI & Design (`Stages 3–4`)** | Canonical OpenAPI `3.1.0` ([`openapi.yaml`](../projects/todo-focus/.sdd/openapi.yaml)) approved by `antigravity` (`design-r1.md`); `4` non-overlapping `owns` tasks (`T-101`..`T-104`, `T-102` + `T-103` executed in concurrent isolated worktrees) |
+| **Strict Worktree Attribution (`S2`)** | Every code commit authored as `Factory Developer (claude\|codex\|antigravity)` on `task/todo-focus-T-10x`, code-checked against `owns` globs, and integrated with `--no-ff` by `Factory Integrator (coordinator)` |
+| **Tests, Coverage & NFRs** | **`33/33` pytest passed** in `~12s` (**`98.16%`** coverage vs `>= 85%` target); `2,000`-task DB `19.61–20.67 ms` p95 & live TCP HTTP `28.75–31.85 ms` p95 (`< 50 ms`); static bundle `56,064 B` (`54.75 KB <= 100 KB`); `0` third-party runtime dependencies |
+| **Strict Traceability & Release** | **`5/5` REQs** (`4/4 MUST`, `1/1 SHOULD`), `17/17` ACs, `Verdict: compliant` (`sdd-audit.md`), Gate `G3` approved & released on tag **`todo-focus-v0.1.0`** |

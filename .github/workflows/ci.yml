@@ -8,36 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  factory-ci:
-    name: Factory CLI, Linters & Traceability
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up uv and Python 3.11
-        uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.11"
-          enable-cache: true
-
-      - name: Install Python dependencies
-        run: uv sync --extra dev
-
-      - name: Run Factory Farm pytest suite with coverage
-        run: uv run pytest factory/tests -v --cov=factory
-
-      - name: Lint coffee-memory specification
-        run: uv run factory lint spec coffee-memory
-
-      - name: Lint coffee-memory task DAG
-        run: uv run factory lint tasks coffee-memory
-
-      - name: Verify strict end-to-end traceability
-        run: uv run factory trace coffee-memory --strict
-
   coffee-memory-ci:
-    name: Coffee Memory TypeScript & Vitest Suite
+    name: Coffee Memory TypeScript, Vitest & Playwright Suite
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -59,5 +31,65 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run Coffee Memory CI test suite with coverage
+      - name: Run Coffee Memory CI Vitest suite with coverage
         run: npm run test:ci
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Coffee Memory Playwright browser E2E suite
+        run: npm run test:playwright
+
+      - name: Upload Coffee Memory test reports for strict SDD trace
+        uses: actions/upload-artifact@v4
+        with:
+          name: coffee-memory-reports
+          path: projects/coffee-memory/reports/
+          if-no-files-found: error
+
+  factory-ci:
+    name: Factory CLI, Todo Focus, Linters & Traceability
+    needs: [coffee-memory-ci]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --extra dev
+
+      - name: Run Factory Farm pytest suite with coverage
+        run: uv run pytest factory/tests -v --cov=factory
+
+      - name: Lint coffee-memory specification and task DAG
+        run: |
+          uv run factory lint spec coffee-memory
+          uv run factory lint tasks coffee-memory
+
+      - name: Download Coffee Memory test reports
+        uses: actions/download-artifact@v4
+        with:
+          name: coffee-memory-reports
+          path: projects/coffee-memory/reports
+
+      - name: Verify strict traceability for coffee-memory
+        run: uv run factory trace coffee-memory --strict
+
+      - name: Lint todo-focus specification and task DAG
+        run: |
+          uv run factory lint spec todo-focus
+          uv run factory lint tasks todo-focus
+
+      - name: Run Todo Focus pytest suite with >= 85% coverage (NFR-003)
+        run: uv run pytest -c projects/todo-focus/pyproject.toml projects/todo-focus/tests -v --cov=todo_focus --cov-fail-under=85 --junitxml=projects/todo-focus/reports/junit.xml
+
+      - name: Verify strict traceability for todo-focus
+        run: uv run factory trace todo-focus --strict
