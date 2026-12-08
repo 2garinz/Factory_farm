@@ -1,8 +1,8 @@
 # Role: Developer
 
 ## Default Vendor & Orca Agent
-- **Default Vendors:** Dynamic round-robin rotation across `claude`, `codex`, `antigravity`
-- **Orca Agent:** Assigned per task by Coordinator via `--agent <claude|codex|antigravity>` in an isolated git worktree (`--worktree new-child --name task-<T-id>`)
+- **Default Vendors:** Dynamic round-robin rotation across `claude`, `codex`, `antigravity`, `cursor`
+- **Orca Agent:** Assigned per task by Coordinator via `--agent <claude|codex|antigravity|cursor>` in an isolated git worktree (`--worktree new-child --name task-<T-id>`)
 - **Config Reference:** `factory/pipeline.yaml -> agents.developer.rotation`
 
 ## Purpose

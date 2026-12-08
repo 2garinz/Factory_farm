@@ -43,7 +43,7 @@
 - Owns lint (overlap) + enforce на commit/merge; stale approve при смене SHA.
 - Оба пилота: lint spec/tasks, trace MUST, audit compliant, G3 + теги релизов.
 - S7: Todo Focus без правок `factory/` относительно baseline прогона.
-- Доска: 10 колонок, SSE, Replay, Metrics; board sync больше не затирает concurrent gate в `state.json` (покрыто тестом).
+- Доска: **Dev Flow** graph (топология `02-sdd-flow.md` + карточки на узлах), Columns toggle, Pipeline graph (G1/G-UI/G2/G3 + UI-ветка), SSE, Replay, Metrics, hub `factory start`; board sync больше не затирает concurrent gate в `state.json` (покрыто тестом).
 
 ## Критерии S1–S7
 
@@ -65,7 +65,7 @@
 | M2–M5 | Partial — пилоты прошли; live gate ID / merge-tests / worktree glue |
 | M6–M7 | Partial — QA/audit/report есть; planted-gap и cost — слабо |
 | M8 | Partial — CM прогон есть; S2/S6 |
-| M9 | Partial — vanilla board + README/CASE_STUDY; нет видео/GH Projects |
+| M9 | Partial — Dev Flow/Pipeline graph board + hub + README/CASE_STUDY; нет видео/GH Projects |
 | M10 | Done — Todo Focus / S7 |
 | **M11** | **В плане и bookkeeping** — роль `ui_designer`, `factory ui *`, блок Design при pending; галерея + Orca G-UI + lint `ui_ref` — дальше |
 

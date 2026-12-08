@@ -24,18 +24,21 @@ developer_rotation:
   - claude
   - codex
   - antigravity
+  - cursor
 
 cross_review_map:
   claude: codex
   codex: antigravity
-  antigravity: claude
+  antigravity: cursor
+  cursor: claude
 
 review_policy:
   reviewer_must_differ_by: vendor
   cross_review_map:
     claude: codex
     codex: antigravity
-    antigravity: claude
+    antigravity: cursor
+    cursor: claude
 
 agents:
   coordinator:
@@ -78,6 +81,7 @@ agents:
       - claude
       - codex
       - antigravity
+      - cursor
     model: null
     effort: medium
     playbook: factory/roles/developer.md
@@ -86,7 +90,8 @@ agents:
     cross_review_map:
       claude: codex
       codex: antigravity
-      antigravity: claude
+      antigravity: cursor
+      cursor: claude
     model: null
     effort: medium
     playbook: factory/roles/reviewer.md

@@ -22,7 +22,7 @@
 | 02 | [02-sdd-flow.md](02-sdd-flow.md) | **Флоу фабрики по SDD**: стадии, гейты, артефакты, циклы возврата |
 | 03 | [03-agents-and-roles.md](03-agents-and-roles.md) | Роли агентов, распределение по Claude / GPT / Gemini, кросс-модельное ревью |
 | 04 | [04-orca-orchestration.md](04-orca-orchestration.md) | Как это реализуется на Orca: Run, Task DAG, воркеры, гейты, сообщения |
-| 05 | [05-kanban-board.md](05-kanban-board.md) | Канбан-доска: колонки, карточки, сабтаски, статусы, реализация |
+| 05 | [05-kanban-board.md](05-kanban-board.md) | Dev Flow graph + Columns, Pipeline, карточки, sync/SSE |
 | 06 | [06-artifacts-and-templates.md](06-artifacts-and-templates.md) | Структура репозитория, шаблоны spec / questions / design / tasks / review / report |
 | 07 | [07-quality-and-verification.md](07-quality-and-verification.md) | Код-ревью, тестирование, матрица трассируемости, проверка соответствия SDD |
 | 08 | [08-pilot-coffee-memory.md](08-pilot-coffee-memory.md) | Бриф пилотного продукта (вход для фабрики) |

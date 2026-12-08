@@ -5,7 +5,8 @@
 - **Orca Agent:** Selected deterministically via `uv run factory pick-reviewer <task_id>` using `cross_review_map`:
   - `claude` -> `codex`
   - `codex` -> `antigravity`
-  - `antigravity` -> `claude`
+  - `antigravity` -> `cursor`
+  - `cursor` -> `claude`
 - **Config Reference:** `factory/pipeline.yaml -> agents.reviewer` and `cross_review_map`
 
 ## Purpose

@@ -44,6 +44,7 @@ COLUMN_LABELS: dict[str, str] = {
 
 GATE_TITLES: dict[str, str] = {
     "G1": "Approve Product Specification",
+    "G-UI": "UI Variant Approved",
     "G2": "Approve Architecture & ADR",
     "G3": "Final Release Acceptance",
 }
@@ -285,7 +286,7 @@ def _serialize_board_stages(state_stages: dict[str, Any]) -> list[dict[str, Any]
 def _serialize_board_gates(state_gates: dict[str, Any]) -> list[dict[str, Any]]:
     """Convert state.json gates dict into list of gate objects compatible with UI."""
     result: list[dict[str, Any]] = []
-    for gid in ("G1", "G2", "G3"):
+    for gid in ("G1", "G-UI", "G2", "G3"):
         g = state_gates.get(gid)
         if not isinstance(g, dict):
             continue

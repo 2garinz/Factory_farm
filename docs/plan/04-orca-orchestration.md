@@ -34,7 +34,7 @@ flowchart TB
     Coord <-->|"вызовы"| CLI["factory CLI: state, lint, ui, checks, sync"]
     CLI --> State[("state.json + .sdd/* + ui/")]
     CLI -->|"task-list --json"| Orca
-    State --> Board["Kanban UI"]
+    State --> Board["Board UI (Dev Flow / Columns)"]
 ```
 
 После G1 Coordinator либо помечает UI как `skipped` (`uv run factory ui skip --reason ...`), либо запускает UI Designer и после кросс-ревью создаёт гейт **G-UI** (`gate-create`) со ссылкой на `.sdd/ui/r<N>/index.html`. Выбор человека обязателен и в `autonomous`. Контракт — [11-ui-approval.md](11-ui-approval.md).
@@ -52,7 +52,7 @@ flowchart TB
    - `factory trace` — собрать матрицу трассируемости (grep по `REQ-xxx` в коде, тестах, коммитах);
    - `factory board sync` — слить Orca `task-list --json` + `worker-list` + `state.json` в `board.json`;
    - `factory metrics` / `factory report` — собрать цифры для отчёта.
-3. **Kanban UI** (см. [05-kanban-board.md](05-kanban-board.md)).
+3. **Board UI** — Dev Flow graph + Columns (см. [05-kanban-board.md](05-kanban-board.md)).
 
 ## Жизненный цикл прогона (команды)
 

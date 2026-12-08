@@ -23,7 +23,7 @@ Factory_farm/
 │   │   └── reporter.md
 │   ├── templates/                 # шаблоны артефактов (ниже)
 │   ├── cli/                       # factory CLI (Python + Typer)
-│   ├── board/                     # канбан UI + sync-сервер
+│   ├── board/                     # Dev Flow graph + Columns + Pipeline UI, hub, SSE
 │   └── tests/                     # тесты самой фабрики (lint, trace, state machine)
 └── projects/                      # gitignored в фабрике; каждая папка = отдельный git-репо
     └── coffee-memory/             # `factory init` → git init + gh repo create/push

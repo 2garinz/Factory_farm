@@ -1,6 +1,6 @@
 # Factory Farm — Repository Rules for Coordinator & Workers
 
-This repository implements **Factory Farm**, a Spec-Driven Development (SDD) multi-agent software factory orchestrated via **Orca**. All Coordinator sessions and Worker agents (`claude`, `codex`, `antigravity`) MUST follow these rules.
+This repository implements **Factory Farm**, a Spec-Driven Development (SDD) multi-agent software factory orchestrated via **Orca**. All Coordinator sessions and Worker agents (`claude`, `codex`, `antigravity`, `cursor`) MUST follow these rules.
 
 ---
 
@@ -28,8 +28,9 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
 2. **Circular vendor mapping** (`factory/pipeline.yaml -> cross_review_map`):
    - `claude` -> `codex`
    - `codex` -> `antigravity`
-   - `antigravity` -> `claude`
-3. Developers rotate across `[claude, codex, antigravity]`. Coordinator selects the reviewer deterministically with `uv run factory pick-reviewer <task_id>`.
+   - `antigravity` -> `cursor`
+   - `cursor` -> `claude`
+3. Developers rotate across `[claude, codex, antigravity, cursor]`. Coordinator selects the reviewer deterministically with `uv run factory pick-reviewer <task_id>`.
 4. Agents operate **statelessly across stages**: all persistent context lives in `.sdd/` artifacts (`00-brief.md` through `final-report.md`, `state.json`, `events.jsonl`) and Orca task records.
 
 ---

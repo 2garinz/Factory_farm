@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factory Farm</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="hub-page">
+  <div class="hub-shell">
+    <header class="hub-hero">
+      <div class="hub-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+            <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+            <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+          </svg>
+        </div>
+        <div>
+          <p class="hub-eyebrow">FACTORY FARM</p>
+          <h1 class="hub-title">Spec-Driven Multi-Agent Factory</h1>
+          <p class="hub-lede">Pick a product run or create a new one. One command — the rest happens here.</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="hub-main">
+      <section class="hub-panel" aria-labelledby="projects-heading">
+        <div class="hub-panel-head">
+          <h2 id="projects-heading">Projects</h2>
+          <button type="button" class="btn-icon" id="btn-refresh-projects" title="Refresh list">
+            <span class="btn-text">Refresh</span>
+          </button>
+        </div>
+        <p id="projects-meta" class="hub-meta">Loading…</p>
+        <div id="projects-list" class="hub-project-list" role="list"></div>
+        <p id="projects-empty" class="hub-empty" hidden>No projects yet. Create one on the right.</p>
+      </section>
+
+      <section class="hub-panel hub-create" aria-labelledby="create-heading">
+        <h2 id="create-heading">New project</h2>
+        <p class="hub-lede-sm">Creates <code>projects/&lt;slug&gt;/</code> with <code>src/</code>, <code>tests/</code>, <code>.sdd/</code>, a git repo, and optional GitHub remote.</p>
+        <form id="create-form" class="hub-form">
+          <label class="hub-field">
+            <span>Slug</span>
+            <input id="field-slug" name="slug" type="text" required placeholder="coffee-time" autocomplete="off" spellcheck="false" pattern="[a-z][a-z0-9-]{0,62}">
+          </label>
+          <label class="hub-field">
+            <span>Title</span>
+            <input id="field-title" name="title" type="text" placeholder="Coffee Time">
+          </label>
+          <label class="hub-check">
+            <input id="field-private" name="private" type="checkbox">
+            <span>Private GitHub repository</span>
+          </label>
+          <label class="hub-check">
+            <input id="field-no-remote" name="no_remote" type="checkbox">
+            <span>Local git only (skip GitHub)</span>
+          </label>
+          <p id="create-error" class="hub-error" hidden></p>
+          <button type="submit" class="hub-submit" id="btn-create">Create &amp; open board</button>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/hub.js"></script>
+</body>
+</html>

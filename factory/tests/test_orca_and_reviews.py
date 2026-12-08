@@ -30,7 +30,8 @@ def test_pick_reviewer_circular_and_validation(tmp_path: Path) -> None:
     assert CIRCULAR_REVIEW_MAP == {
         "claude": "codex",
         "codex": "antigravity",
-        "antigravity": "claude",
+        "antigravity": "cursor",
+        "cursor": "claude",
     }
     assert get_cross_review_map() == CIRCULAR_REVIEW_MAP
     for author, expected_rev in CIRCULAR_REVIEW_MAP.items():

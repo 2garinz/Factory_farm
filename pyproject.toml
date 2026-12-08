@@ -25,6 +25,12 @@ factory = "factory.cli.main:app"
 [tool.hatch.build.targets.wheel]
 packages = ["factory"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"factory/board" = "factory/board"
+"factory/roles" = "factory/roles"
+"factory/templates" = "factory/templates"
+"factory/pipeline.yaml" = "factory/pipeline.yaml"
+
 [tool.pytest.ini_options]
 testpaths = ["factory/tests"]
 pythonpath = ["."]

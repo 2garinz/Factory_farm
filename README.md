@@ -139,12 +139,18 @@ Factory_farm/
 
 ## Quickstart
 
-### 1. Factory CLI & Tests (`Python >= 3.11` + `uv`)
+### 1. Launch Factory Farm (one command)
 
 ```powershell
-# Install Factory Farm CLI and dev dependencies
 uv sync --extra dev
+uv run factory start
+```
 
+Opens http://127.0.0.1:8765/ — pick an existing product or create a new one, then the board loads (**Dev Flow** graph by default, toggle to Columns). Use `--no-remote` to default new projects to local git only, `--live` for Orca board sync, `--no-browser` to skip opening a tab.
+
+### 2. Factory CLI & Tests (`Python >= 3.11` + `uv`)
+
+```powershell
 # Run factory unit, worktree/merge, Orca wrapper & S7 tests
 uv run pytest factory/tests -v --cov=factory
 
@@ -162,10 +168,13 @@ uv run factory worktree list todo-focus
 uv run factory board sync todo-focus --watch --interval 2 --max-iterations 3
 ```
 
-### 2. Kanban Board, ▶ Replay Run & Standalone Snapshot
+### 3. Board UI (Dev Flow graph), ▶ Replay Run & Standalone Snapshot
+
+The board mirrors [`docs/plan/02-sdd-flow.md`](docs/plan/02-sdd-flow.md): stages, gates (G1 / G-UI / G2 / G3), UI branch, and loopbacks. **Dev Flow** places each card on its SDD stage node; **Columns** keeps the classic 10-column kanban. See [`docs/plan/05-kanban-board.md`](docs/plan/05-kanban-board.md).
 
 ```powershell
-# Serve live local Kanban UI (with live SSE + interactive Replay Run timeline)
+# Prefer: uv run factory start  (hub → open project)
+# Or serve one project directly:
 uv run factory board serve coffee-memory
 uv run factory board serve todo-focus --port 8766
 
@@ -174,7 +183,7 @@ uv run factory board export coffee-memory
 uv run factory board export todo-focus
 ```
 
-### 3. Product #1: Coffee Memory (`v0.1.0`, `Node.js 24+`)
+### 4. Product #1: Coffee Memory (`v0.1.0`, `Node.js 24+`)
 
 ```powershell
 cd projects/coffee-memory
@@ -185,7 +194,7 @@ npm run test:playwright   # 3/3 headless Chromium browser E2E specs
 npm run dev               # http://localhost:3000/ (demo PINs: Barista 1234, Admin 9999)
 ```
 
-### 4. Product #2: Todo Focus (`todo-focus-v0.1.0`, `Python >= 3.11` Stdlib)
+### 5. Product #2: Todo Focus (`todo-focus-v0.1.0`, `Python >= 3.11` Stdlib)
 
 ```powershell
 # Run all 33 pytest tests with coverage >= 85%

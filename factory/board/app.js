@@ -2,7 +2,13 @@
  * Factory Farm — SDD Kanban & Observability UI
  * Zero-build vanilla ES Module. Supports live SSE mode (/api/board, /api/stream, /api/artifact),
  * standalone offline snapshot export (window.__FACTORY_SNAPSHOT__), and static sample fallback.
+ * When opened from the launcher hub, APIs live under /p/<slug>/.
  */
+
+const API_BASE = (() => {
+  const match = window.location.pathname.match(/^(\/p\/[^/]+)/);
+  return match ? match[1] : '';
+})();
 
 const CANONICAL_COLUMNS = [
   { id: 'backlog', label: 'Backlog' },
@@ -165,6 +171,8 @@ const state = {
   mode: 'loading', // 'live' | 'reconnecting' | 'snapshot' | 'sample' | 'error'
   errorMessage: null,
   activeTab: 'board', // 'board' | 'pipeline' | 'timeline' | 'metrics'
+  boardLayout: 'flow', // 'flow' | 'columns'
+  flowPhaseId: null, // null = phase overview; else phase id for drill-down
   filters: {
     search: '',
     vendor: 'all',
@@ -224,6 +232,9 @@ function normalizeVendor(raw) {
   }
   if (val.includes('antigravity') || val.includes('gemini') || val.includes('google')) {
     return { key: 'antigravity', label: 'Gemini', short: 'Gemini', colorClass: 'vendor-antigravity' };
+  }
+  if (val.includes('cursor')) {
+    return { key: 'cursor', label: 'Cursor', short: 'Cursor', colorClass: 'vendor-cursor' };
   }
   if (val.includes('human') || val.includes('owner')) {
     return { key: 'human', label: 'Human', short: 'Human', colorClass: 'vendor-human' };
@@ -525,7 +536,7 @@ async function fetchArtifactContent(relpath, forceRefresh = false) {
   }
 
   try {
-    const res = await fetch(`/api/artifact?path=${encodeURIComponent(relpath)}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/artifact?path=${encodeURIComponent(relpath)}`, { cache: 'no-store' });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -563,7 +574,7 @@ function connectEventStream() {
   if (typeof EventSource === 'undefined' || state.mode !== 'live') return;
 
   try {
-    const es = new EventSource('/api/stream');
+    const es = new EventSource(`${API_BASE}/api/stream`);
     state.eventSource = es;
 
     es.onopen = () => {
@@ -613,11 +624,11 @@ async function loadInitialBoard(isManualRefresh = false) {
 
     // Try live backend API first
     try {
-      const apiRes = await fetch('/api/board', { cache: 'no-store' });
+      const apiRes = await fetch(`${API_BASE}/api/board`, { cache: 'no-store' });
       if (!apiRes.ok) throw new Error(`HTTP ${apiRes.status}`);
       const boardJson = await apiRes.json();
       if (!boardJson || typeof boardJson !== 'object' || !Array.isArray(boardJson.cards)) {
-        throw new Error('Invalid /api/board payload');
+        throw new Error(`Invalid ${API_BASE || ''}/api/board payload`);
       }
       state.mode = 'live';
       state.errorMessage = null;
@@ -755,7 +766,7 @@ function parseReviewRoundHint(ev) {
 }
 
 const KNOWN_VENDOR_MENTIONS = new Set([
-  'claude', 'codex', 'antigravity', 'gemini', 'gpt', 'anthropic', 'openai', 'google',
+  'claude', 'codex', 'antigravity', 'cursor', 'gemini', 'gpt', 'anthropic', 'openai', 'google',
 ]);
 
 function parseVendorMention(text, kind) {
@@ -910,7 +921,7 @@ function buildBoardAtReplayStep(liveBoard, stepIndex) {
   let decomposed = false;
   let qaPassed = false;
   let auditPassed = false;
-  const vendorActivity = { claude: 0, codex: 0, antigravity: 0 };
+  const vendorActivity = { claude: 0, codex: 0, antigravity: 0, cursor: 0 };
 
   for (const ev of sliceEvents) {
     const action = String(ev.action || '').toLowerCase();
@@ -1517,6 +1528,15 @@ function renderHeader() {
   const autoEl = document.getElementById('header-autonomy');
   const stageEl = document.getElementById('header-stage');
   const updatedEl = document.getElementById('header-updated');
+  const brandTitles = document.querySelector('.brand-titles');
+  if (API_BASE && brandTitles && !document.getElementById('hub-back-link')) {
+    const back = document.createElement('a');
+    back.id = 'hub-back-link';
+    back.className = 'hub-back-link';
+    back.href = '/';
+    back.textContent = '← All projects';
+    brandTitles.parentElement?.insertBefore(back, brandTitles);
+  }
 
   if (slugEl) slugEl.textContent = b.project || 'factory-project';
   if (titleEl) titleEl.textContent = b.title || b.project || 'Factory Farm';
@@ -1770,30 +1790,7 @@ function renderKanbanCard(card, allCardsById) {
   `;
 }
 
-function renderKanbanBoard() {
-  const b = state.board;
-  const container = document.getElementById('kanban-columns');
-  if (!b || !container) return;
-
-  // Preserve scroll positions across live updates
-  const prevScrollLeft = container.scrollLeft;
-  const prevColScrolls = new Map();
-  container.querySelectorAll('.column-body[data-col-id]').forEach((el) => {
-    prevColScrolls.set(el.dataset.colId, el.scrollTop);
-  });
-
-  const columns = Array.isArray(b.columns) && b.columns.length ? b.columns : CANONICAL_COLUMNS;
-  const allCards = Array.isArray(b.cards) ? b.cards : [];
-  const allCardsById = new Map(allCards.map((c) => [c.id, c]));
-  const filteredCards = allCards.filter(cardMatchesFilters);
-
-  const grouped = new Map(columns.map((col) => [col.id, []]));
-  for (const card of filteredCards) {
-    const colId = grouped.has(card.column) ? card.column : 'backlog';
-    grouped.get(colId).push(card);
-  }
-
-  // Update filter summary & reset button
+function updateBoardFilterSummary(filteredCards, allCards) {
   const summaryEl = document.getElementById('filter-summary');
   const resetBtn = document.getElementById('btn-reset-filters');
   const hasFilters = Boolean(
@@ -1811,6 +1808,285 @@ function renderKanbanBoard() {
   if (resetBtn) {
     resetBtn.classList.toggle('is-hidden', !hasFilters);
   }
+  document.querySelectorAll('[data-board-layout]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.boardLayout === state.boardLayout);
+  });
+}
+
+/** Map kanban column → SDD flow node (02-sdd-flow.md). */
+function cardFlowNodeId(card, currentStage) {
+  const col = card.column || 'backlog';
+  if (col === 'blocked') return 'needs_human';
+  if (col === 'spec') {
+    const early = normalizeStageKey(currentStage);
+    if (early === 'intake' || early === 'grill_me') return early;
+    return 'spec';
+  }
+  if (col === 'backlog') {
+    const st = normalizeStageKey(currentStage);
+    if (['intake', 'spec', 'grill_me'].includes(st)) return st || 'spec';
+    return 'decompose';
+  }
+  const map = {
+    ready: 'implement',
+    in_progress: 'implement',
+    review: 'code_review',
+    changes_requested: 'implement',
+    testing: 'qa',
+    sdd_check: 'sdd_audit',
+    done: 'report',
+  };
+  return map[col] || 'decompose';
+}
+
+function stageShortLabel(stageId) {
+  const node = SDD_FLOW_GRAPH.nodes.find((n) => n.id === stageId);
+  if (!node) return stageId;
+  return String(node.title || stageId).replace(/^\d+[a-z]?\.\s*/, '').replace(/^G\d+:\s*/, 'G');
+}
+
+function openFlowPhase(phaseId) {
+  state.flowPhaseId = phaseId || null;
+  if (state.activeTab === 'board' && state.boardLayout === 'flow') renderBoardFlowGraph();
+}
+
+function renderFlowCardChip(card, stageId) {
+  const vendor = card.agent?.vendor || card.author_vendor;
+  const v = vendor ? normalizeVendor(vendor) : null;
+  const selectedCls = state.openCardId === card.id ? ' is-selected' : '';
+  const replayCls = state.replay.active && state.replay.activeCardId === card.id ? ' card-replay-active' : '';
+  const colCls = `col-${escapeHtml(card.column || 'backlog')}`;
+  const stageLabel = stageId ? stageShortLabel(stageId) : '';
+  return `
+    <button type="button" class="flow-card ${colCls}${selectedCls}${replayCls}" data-card-id="${escapeHtml(card.id)}" title="${escapeHtml(card.title || card.id)}">
+      ${stageLabel ? `<span class="flow-card-stage">${escapeHtml(stageLabel)}</span>` : ''}
+      <span class="flow-card-id">${escapeHtml(card.id)}</span>
+      <span class="flow-card-title">${escapeHtml(card.title || '')}</span>
+      ${v ? `<span class="vendor-dot ${v.colorClass}" title="${escapeHtml(v.label)}"></span>` : ''}
+    </button>
+  `;
+}
+
+function groupCardsByStage(filteredCards, currentStage) {
+  const byNode = new Map(SDD_FLOW_GRAPH.nodes.map((n) => [n.id, []]));
+  for (const card of filteredCards) {
+    const nid = cardFlowNodeId(card, currentStage);
+    if (!byNode.has(nid)) byNode.set(nid, []);
+    byNode.get(nid).push(card);
+  }
+  return byNode;
+}
+
+function phaseStatus(phase, stagesById, gatesById, currentStage) {
+  const cur = normalizeStageKey(currentStage);
+  const infos = phase.stages.map((sid) => {
+    const node = SDD_FLOW_GRAPH.nodes.find((n) => n.id === sid) || { id: sid, kind: 'stage' };
+    return flowNodeStatus(node, stagesById, gatesById, currentStage);
+  });
+  const isCurrent = phase.stages.some((sid) => sid === cur || normalizeStageKey(sid) === cur)
+    || infos.some((i) => i.isCurrent);
+  const allDone = infos.every((i) => ['done', 'approved', 'skipped'].includes(i.status));
+  const anyActive = infos.some((i) => i.status === 'in_progress');
+  let status = 'pending';
+  if (allDone) status = 'done';
+  else if (anyActive || isCurrent) status = 'in_progress';
+  return { status, isCurrent, label: phase.title, detail: phase.subtitle };
+}
+
+function renderPhaseOverview(filteredCards, stagesById, gatesById, currentStage) {
+  const byNode = groupCardsByStage(filteredCards, currentStage);
+  const maxCol = Math.max(...SDD_FLOW_PHASES.nodes.map((n) => n.col), 0);
+
+  const nodesHtml = SDD_FLOW_PHASES.nodes.map((phase) => {
+    const info = phaseStatus(phase, stagesById, gatesById, currentStage);
+    const phaseCards = [];
+    for (const sid of phase.stages) {
+      for (const card of (byNode.get(sid) || [])) {
+        phaseCards.push({ card, stageId: sid });
+      }
+    }
+    const statusCls = `status-${escapeHtml(info.status)}${info.isCurrent ? ' is-current' : ''}`;
+    const optionalCls = phase.optional ? ' is-optional' : '';
+    const stagePills = phase.stages.map((sid) => {
+      const node = SDD_FLOW_GRAPH.nodes.find((n) => n.id === sid);
+      const st = flowNodeStatus(node || { id: sid, kind: 'stage' }, stagesById, gatesById, currentStage);
+      const active = st.isCurrent ? ' is-active' : '';
+      const done = ['done', 'approved', 'skipped'].includes(st.status) ? ' is-done' : '';
+      return `<span class="phase-stage-pill${active}${done}" title="${escapeHtml(st.label)}">${escapeHtml(stageShortLabel(sid))}</span>`;
+    }).join('');
+
+    const chips = phaseCards.length
+      ? `<div class="flow-card-list">${phaseCards.map(({ card, stageId }) => renderFlowCardChip(card, stageId)).join('')}</div>`
+      : `<div class="flow-card-empty">No tasks in this phase</div>`;
+
+    return `
+      <article class="phase-block ${statusCls}${optionalCls}"
+        data-graph-node="${escapeHtml(phase.id)}"
+        data-open-phase="${escapeHtml(phase.id)}"
+        style="grid-column: ${phase.col + 1}; grid-row: ${(phase.row || 0) + 1};"
+        tabindex="0"
+        role="button"
+        aria-label="Open phase ${escapeHtml(phase.title)}">
+        <div class="phase-block-top">
+          <div>
+            <div class="phase-block-kicker">${phase.optional ? 'Optional branch' : 'Phase'}</div>
+            <div class="phase-block-title">${escapeHtml(phase.title)}</div>
+            <div class="phase-block-sub">${escapeHtml(phase.subtitle)}</div>
+          </div>
+          <div class="phase-block-meta">
+            <span class="node-card-count">${phaseCards.length}</span>
+            <span class="phase-open-hint">Open →</span>
+          </div>
+        </div>
+        <div class="phase-stage-strip">${stagePills}</div>
+        ${chips}
+      </article>
+    `;
+  }).join('');
+
+  return `
+    <div class="pipeline-graph-legend board-flow-legend">
+      <span>Phases group linear stages · click a phase to zoom in</span>
+      <span><i class="legend-line"></i> Forward</span>
+      <span><i class="legend-line is-loop"></i> Optional UI branch</span>
+    </div>
+    <div id="board-flow-graph" class="pipeline-graph board-flow-graph is-phase-overview" style="--graph-cols: ${maxCol + 1};">
+      <div class="pipeline-graph-canvas phase-overview-canvas">
+        <svg id="board-flow-edges" class="pipeline-edges" aria-hidden="true"></svg>
+        <div class="pipeline-nodes board-flow-nodes phase-overview-nodes">
+          ${nodesHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPhaseDrilldown(phase, filteredCards, stagesById, gatesById, currentStage) {
+  const byNode = groupCardsByStage(filteredCards, currentStage);
+  const detailNodes = phase.stages
+    .map((sid, idx) => {
+      const base = SDD_FLOW_GRAPH.nodes.find((n) => n.id === sid);
+      if (!base) return null;
+      return { ...base, col: idx, row: 0 };
+    })
+    .filter(Boolean);
+
+  const nodesHtml = detailNodes.map((node) => {
+    const info = flowNodeStatus(node, stagesById, gatesById, currentStage);
+    const cards = byNode.get(node.id) || [];
+    const kindCls = `is-${node.kind}`;
+    const statusCls = `status-${escapeHtml(info.status || 'pending')}${info.isCurrent ? ' is-current' : ''}`;
+    const chips = cards.length
+      ? `<div class="flow-card-list">${cards.map((c) => renderFlowCardChip(c, node.id)).join('')}</div>`
+      : `<div class="flow-card-empty">—</div>`;
+    return `
+      <article class="graph-node flow-node ${kindCls} ${statusCls}"
+        data-graph-node="${escapeHtml(node.id)}"
+        style="grid-column: ${node.col + 1}; grid-row: 1;">
+        <div class="graph-node-top">
+          <span class="graph-node-id">${escapeHtml(node.id)}</span>
+          <span class="node-card-count">${cards.length}</span>
+        </div>
+        <div class="graph-node-title">${escapeHtml(info.label)}</div>
+        <div class="graph-node-meta"><span>${escapeHtml(info.detail)}</span></div>
+        ${chips}
+      </article>
+    `;
+  }).join('');
+
+  const maxCol = Math.max(detailNodes.length - 1, 0);
+
+  return `
+    <div class="flow-drill-bar">
+      <button type="button" class="btn-ghost" data-flow-back="1">← All phases</button>
+      <div class="flow-drill-title">
+        <strong>${escapeHtml(phase.title)}</strong>
+        <span class="mono">${escapeHtml(phase.subtitle)}</span>
+      </div>
+    </div>
+    <div class="pipeline-graph-legend board-flow-legend">
+      <span><i class="legend-line"></i> Forward</span>
+      <span><i class="legend-line is-loop"></i> Loopback</span>
+      <span>Tasks show the stage badge inside this phase</span>
+    </div>
+    <div id="board-flow-graph" class="pipeline-graph board-flow-graph is-phase-drill" style="--graph-cols: ${maxCol + 1};">
+      <div class="pipeline-graph-canvas">
+        <svg id="board-flow-edges" class="pipeline-edges" aria-hidden="true"></svg>
+        <div class="pipeline-nodes board-flow-nodes">
+          ${nodesHtml || '<div class="empty-state">No stages in this phase.</div>'}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderBoardFlowGraph() {
+  const b = state.board;
+  const container = document.getElementById('kanban-columns');
+  if (!b || !container) return;
+
+  const allCards = Array.isArray(b.cards) ? b.cards : [];
+  const filteredCards = allCards.filter(cardMatchesFilters);
+  updateBoardFilterSummary(filteredCards, allCards);
+
+  const stagesById = new Map((b.stages || []).map((s) => [s.id, s]));
+  const gatesById = new Map((b.gates || []).map((g) => [g.id, g]));
+  const currentStage = b.current_stage;
+
+  const phase = state.flowPhaseId
+    ? SDD_FLOW_PHASES.nodes.find((p) => p.id === state.flowPhaseId)
+    : null;
+
+  container.className = 'kanban-board is-flow-layout';
+  if (phase) {
+    container.innerHTML = renderPhaseDrilldown(phase, filteredCards, stagesById, gatesById, currentStage);
+    let edges = SDD_FLOW_GRAPH.edges.filter(
+      (e) => phase.stages.includes(e.from) && phase.stages.includes(e.to),
+    );
+    requestAnimationFrame(() => {
+      drawFlowEdges('board-flow-graph', 'board-flow-edges', edges);
+      requestAnimationFrame(() => drawFlowEdges('board-flow-graph', 'board-flow-edges', edges));
+    });
+  } else {
+    container.innerHTML = renderPhaseOverview(filteredCards, stagesById, gatesById, currentStage);
+    requestAnimationFrame(() => {
+      drawFlowEdges('board-flow-graph', 'board-flow-edges', SDD_FLOW_PHASES.edges);
+      requestAnimationFrame(() => drawFlowEdges('board-flow-graph', 'board-flow-edges', SDD_FLOW_PHASES.edges));
+    });
+  }
+
+  if (state.replay.active && state.replay.activeCardId) {
+    const activeEl = container.querySelector(`.flow-card[data-card-id="${cssEscape(state.replay.activeCardId)}"]`);
+    if (activeEl?.scrollIntoView) {
+      activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }
+}
+
+function renderKanbanColumns() {
+  const b = state.board;
+  const container = document.getElementById('kanban-columns');
+  if (!b || !container) return;
+
+  const prevScrollLeft = container.scrollLeft;
+  const prevColScrolls = new Map();
+  container.querySelectorAll('.column-body[data-col-id]').forEach((el) => {
+    prevColScrolls.set(el.dataset.colId, el.scrollTop);
+  });
+
+  const columns = Array.isArray(b.columns) && b.columns.length ? b.columns : CANONICAL_COLUMNS;
+  const allCards = Array.isArray(b.cards) ? b.cards : [];
+  const allCardsById = new Map(allCards.map((c) => [c.id, c]));
+  const filteredCards = allCards.filter(cardMatchesFilters);
+
+  const grouped = new Map(columns.map((col) => [col.id, []]));
+  for (const card of filteredCards) {
+    const colId = grouped.has(card.column) ? card.column : 'backlog';
+    grouped.get(colId).push(card);
+  }
+
+  updateBoardFilterSummary(filteredCards, allCards);
+  container.className = 'kanban-board';
 
   container.innerHTML = columns.map((col) => {
     const colCards = grouped.get(col.id) || [];
@@ -1837,7 +2113,6 @@ function renderKanbanBoard() {
     `;
   }).join('');
 
-  // Restore scroll positions
   container.scrollLeft = prevScrollLeft;
   container.querySelectorAll('.column-body[data-col-id]').forEach((el) => {
     const savedTop = prevColScrolls.get(el.dataset.colId);
@@ -1855,7 +2130,297 @@ function renderKanbanBoard() {
   }
 }
 
-/* ---------- View 2: SDD Pipeline (0-9) ---------- */
+function renderKanbanBoard() {
+  if (state.boardLayout === 'flow') renderBoardFlowGraph();
+  else renderKanbanColumns();
+}
+
+/* ---------- Shared SDD flow graph (docs/plan/02-sdd-flow.md) ---------- */
+
+/** High-level phases: linear chunks + the one optional UI branch. */
+const SDD_FLOW_PHASES = {
+  nodes: [
+    {
+      id: 'phase_spec',
+      col: 0,
+      row: 0,
+      title: '1. Spec',
+      subtitle: 'Intake → Spec → Grill-me → G1',
+      stages: ['intake', 'spec', 'grill_me', 'human_hq', 'G1'],
+    },
+    {
+      id: 'phase_ui',
+      col: 1,
+      row: 0,
+      title: '2. UI',
+      subtitle: 'Only if UI changes · G-UI',
+      optional: true,
+      stages: ['ui_check', 'ui_design', 'ui_review', 'G-UI', 'needs_human'],
+    },
+    {
+      id: 'phase_design',
+      col: 2,
+      row: 0,
+      title: '3. Design',
+      subtitle: 'Architecture → Review → G2',
+      stages: ['design', 'design_review', 'G2'],
+    },
+    {
+      id: 'phase_build',
+      col: 3,
+      row: 0,
+      title: '4. Build',
+      subtitle: 'Decompose → Implement → QA → Report → G3',
+      stages: ['decompose', 'implement', 'code_review', 'qa', 'sdd_audit', 'report', 'G3'],
+    },
+  ],
+  edges: [
+    { from: 'phase_spec', to: 'phase_ui', label: 'UI yes' },
+    { from: 'phase_spec', to: 'phase_design', label: 'UI no', kind: 'skip' },
+    { from: 'phase_ui', to: 'phase_design', label: 'approved' },
+    { from: 'phase_design', to: 'phase_build' },
+  ],
+};
+
+/** Detailed stage topology (phase drill-down + Pipeline tab). */
+const SDD_FLOW_GRAPH = {
+  nodes: [
+    { id: 'intake', kind: 'stage', col: 0, row: 0, title: '0. Intake' },
+    { id: 'spec', kind: 'stage', col: 1, row: 0, title: '1. Spec' },
+    { id: 'grill_me', kind: 'stage', col: 2, row: 0, title: '2. Grill-me' },
+    { id: 'G1', kind: 'gate', col: 3, row: 0, title: 'G1: Spec Approved' },
+    { id: 'ui_check', kind: 'decision', col: 4, row: 0, title: 'UI touched?' },
+    { id: 'design', kind: 'stage', col: 5, row: 0, title: '3. Design' },
+    { id: 'design_review', kind: 'stage', col: 6, row: 0, title: '3a. Design Review' },
+    { id: 'G2', kind: 'gate', col: 7, row: 0, title: 'G2: Design Approved' },
+
+    { id: 'human_hq', kind: 'human', col: 2, row: 1, title: 'Human answers' },
+    { id: 'ui_design', kind: 'stage', col: 4, row: 1, title: '2a. UI Designer', stageId: 'ui_design' },
+    { id: 'ui_review', kind: 'stage', col: 5, row: 1, title: 'UI Review', stageId: 'ui_review' },
+    { id: 'G-UI', kind: 'gate', col: 6, row: 1, title: 'G-UI: Variant pick' },
+    { id: 'needs_human', kind: 'sink', col: 7, row: 1, title: 'Needs Human' },
+
+    { id: 'decompose', kind: 'stage', col: 0, row: 2, title: '4. Decompose' },
+    { id: 'implement', kind: 'stage', col: 1, row: 2, title: '5. Implement' },
+    { id: 'code_review', kind: 'stage', col: 2, row: 2, title: '6. Code Review' },
+    { id: 'qa', kind: 'stage', col: 3, row: 2, title: '7. QA' },
+    { id: 'sdd_audit', kind: 'stage', col: 4, row: 2, title: '8. SDD Audit' },
+    { id: 'report', kind: 'stage', col: 5, row: 2, title: '9. Report' },
+    { id: 'G3', kind: 'gate', col: 6, row: 2, title: 'G3: Release' },
+  ],
+  edges: [
+    { from: 'intake', to: 'spec' },
+    { from: 'spec', to: 'grill_me' },
+    { from: 'grill_me', to: 'G1', label: 'no blockers' },
+    { from: 'grill_me', to: 'human_hq', kind: 'loop', label: 'questions' },
+    { from: 'human_hq', to: 'spec', kind: 'loop', label: 'answers' },
+    { from: 'G1', to: 'ui_check' },
+    { from: 'ui_check', to: 'design', label: 'No' },
+    { from: 'ui_check', to: 'ui_design', route: 'down', label: 'Yes' },
+    { from: 'ui_design', to: 'ui_review' },
+    { from: 'ui_review', to: 'ui_design', kind: 'loop', label: 'notes' },
+    { from: 'ui_review', to: 'G-UI' },
+    { from: 'G-UI', to: 'ui_design', kind: 'loop', label: 'rework' },
+    { from: 'G-UI', to: 'design', label: 'approved' },
+    { from: 'G-UI', to: 'needs_human', label: 'reject' },
+    { from: 'design', to: 'design_review' },
+    { from: 'design_review', to: 'G2' },
+    { from: 'design_review', to: 'design', kind: 'loop', label: 'changes' },
+    { from: 'G2', to: 'decompose', route: 'down' },
+    { from: 'decompose', to: 'implement' },
+    { from: 'implement', to: 'code_review' },
+    { from: 'code_review', to: 'qa' },
+    { from: 'code_review', to: 'implement', kind: 'loop', label: 'CR' },
+    { from: 'qa', to: 'sdd_audit' },
+    { from: 'qa', to: 'implement', kind: 'loop', label: 'bugs' },
+    { from: 'sdd_audit', to: 'report' },
+    { from: 'sdd_audit', to: 'implement', kind: 'loop', label: 'gaps' },
+    { from: 'report', to: 'G3' },
+  ],
+};
+
+const PIPELINE_GRAPH = SDD_FLOW_GRAPH;
+
+function flowNodeStatus(node, stagesById, gatesById, currentStage) {
+  const cur = normalizeStageKey(currentStage);
+  if (node.kind === 'gate') {
+    const gate = gatesById.get(node.id) || {};
+    return {
+      status: gate.status || 'pending',
+      label: node.title || gate.title || node.id,
+      detail: gate.decided_at
+        ? `Decided ${formatTimestamp(gate.decided_at)}`
+        : (gate.stage ? `After ${gate.stage}` : 'Awaiting decision'),
+      artifact: null,
+      loops: 0,
+      duration: null,
+      isCurrent: false,
+    };
+  }
+  if (node.kind === 'decision') {
+    const g1 = gatesById.get('G1') || {};
+    const gui = gatesById.get('G-UI') || {};
+    const afterG1 = g1.status === 'approved' || g1.status === 'done';
+    let status = 'pending';
+    if (afterG1 && (gui.status || stagesById.get('ui_design') || stagesById.get('design')?.status === 'in_progress' || stagesById.get('design')?.status === 'done')) {
+      status = gui.status && gui.status !== 'skipped' ? 'in_progress' : (stagesById.get('design') ? 'done' : 'pending');
+    }
+    if (gui.status === 'skipped' || (afterG1 && stagesById.get('design') && !gui.status)) status = 'done';
+    return {
+      status,
+      label: node.title || 'UI touched?',
+      detail: status === 'done' ? 'Branch resolved' : 'Conditional UI path',
+      artifact: null,
+      loops: 0,
+      duration: null,
+      isCurrent: afterG1 && status === 'in_progress',
+    };
+  }
+  if (node.kind === 'human') {
+    const grill = stagesById.get('grill_me') || {};
+    const status = grill.status === 'in_progress' ? 'in_progress' : (grill.status === 'done' ? 'done' : 'pending');
+    return {
+      status,
+      label: node.title || 'Human answers',
+      detail: 'Grill-me Q&A loop',
+      artifact: null,
+      loops: 0,
+      duration: null,
+      isCurrent: cur === 'grill_me' && status === 'in_progress',
+    };
+  }
+  if (node.kind === 'sink') {
+    const blocked = (state.board?.cards || []).filter((c) => c.column === 'blocked').length;
+    return {
+      status: blocked > 0 ? 'in_progress' : 'pending',
+      label: node.title || 'Needs Human',
+      detail: blocked > 0 ? `${blocked} blocked card${blocked > 1 ? 's' : ''}` : 'Escalation sink',
+      artifact: null,
+      loops: 0,
+      duration: null,
+      isCurrent: blocked > 0,
+    };
+  }
+  const stageKey = node.stageId || node.id;
+  const st = stagesById.get(stageKey) || {};
+  const isCurrent = st.id === currentStage
+    || String(st.index) === String(currentStage)
+    || normalizeStageKey(st.id) === cur
+    || stageKey === cur;
+  return {
+    status: st.status || 'pending',
+    label: node.title || st.label || node.id,
+    detail: st.started_at
+      ? `${formatDuration(st.duration_sec)}${st.completed_at ? ' · done' : ' · running'}`
+      : 'Not started',
+    artifact: st.artifact || null,
+    loops: Number(st.loops || 0),
+    duration: st.duration_sec,
+    isCurrent,
+  };
+}
+
+function drawFlowEdges(graphId, svgId, edgeSet = SDD_FLOW_GRAPH.edges) {
+  const graph = document.getElementById(graphId);
+  const canvas = graph?.querySelector('.pipeline-graph-canvas');
+  const svg = document.getElementById(svgId);
+  const nodes = graph?.querySelector('.pipeline-nodes');
+  if (!graph || !canvas || !svg || !nodes) return;
+
+  const width = Math.max(nodes.scrollWidth, canvas.clientWidth, 1);
+  const height = Math.max(nodes.scrollHeight, canvas.clientHeight, 1);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+
+  const markerPrefix = `${svgId}-`;
+
+  const centerOf = (id) => {
+    const el = canvas.querySelector(`[data-graph-node="${cssEscape(id)}"]`);
+    if (!el) return null;
+    const g = canvas.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return {
+      x: r.left - g.left + r.width / 2,
+      y: r.top - g.top + r.height / 2,
+      w: r.width,
+      h: r.height,
+      left: r.left - g.left,
+      right: r.right - g.left,
+      top: r.top - g.top,
+      bottom: r.bottom - g.top,
+    };
+  };
+
+  const edgePoint = (box, toward) => {
+    const dx = toward.x - box.x;
+    const dy = toward.y - box.y;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      return dx >= 0
+        ? { x: box.right, y: box.y }
+        : { x: box.left, y: box.y };
+    }
+    return dy >= 0
+      ? { x: box.x, y: box.bottom }
+      : { x: box.x, y: box.top };
+  };
+
+  const parts = [];
+  for (const edge of edgeSet) {
+    const a = centerOf(edge.from);
+    const b = centerOf(edge.to);
+    if (!a || !b) continue;
+    const start = edgePoint(a, b);
+    const end = edgePoint(b, a);
+    const isLoop = edge.kind === 'loop';
+    const isSkip = edge.kind === 'skip';
+    const cls = (isLoop || isSkip) ? 'pipeline-edge is-loop' : 'pipeline-edge';
+    let d;
+    if (isLoop || isSkip) {
+      const lift = Math.max(36, Math.abs(a.x - b.x) * 0.22);
+      const midX = (start.x + end.x) / 2;
+      const midY = isSkip
+        ? Math.max(start.y, end.y) + lift
+        : Math.min(start.y, end.y) - lift;
+      d = `M ${start.x} ${start.y} Q ${midX} ${midY} ${end.x} ${end.y}`;
+    } else if (edge.route === 'down') {
+      const midY = (start.y + end.y) / 2;
+      d = `M ${start.x} ${start.y} C ${start.x} ${midY}, ${end.x} ${midY}, ${end.x} ${end.y}`;
+    } else {
+      const midX = (start.x + end.x) / 2;
+      d = `M ${start.x} ${start.y} C ${midX} ${start.y}, ${midX} ${end.y}, ${end.x} ${end.y}`;
+    }
+    parts.push(`<path class="${cls}" d="${d}" marker-end="url(#${markerPrefix}arrow${(isLoop || isSkip) ? '-loop' : ''})" />`);
+    if (edge.label) {
+      const lx = (start.x + end.x) / 2;
+      const ly = isSkip
+        ? Math.max(start.y, end.y) + Math.max(28, Math.abs(a.x - b.x) * 0.18)
+        : isLoop
+          ? Math.min(start.y, end.y) - Math.max(28, Math.abs(a.x - b.x) * 0.18)
+          : (start.y + end.y) / 2 - 8;
+      parts.push(
+        `<text class="pipeline-edge-label" x="${lx}" y="${ly}" text-anchor="middle">${escapeHtml(edge.label)}</text>`,
+      );
+    }
+  }
+  svg.innerHTML = `
+    <defs>
+      <marker id="${markerPrefix}arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(148,163,184,0.85)"></path>
+      </marker>
+      <marker id="${markerPrefix}arrow-loop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(245,158,11,0.9)"></path>
+      </marker>
+    </defs>
+    ${parts.join('\n')}
+  `;
+}
+
+function drawPipelineEdges() {
+  drawFlowEdges('pipeline-graph', 'pipeline-edges');
+}
 
 function renderPipelineView() {
   const b = state.board;
@@ -1864,67 +2429,49 @@ function renderPipelineView() {
 
   const stages = [...(Array.isArray(b.stages) ? b.stages : [])].sort((a, c) => (a.index ?? 0) - (c.index ?? 0));
   const gates = Array.isArray(b.gates) ? b.gates : [];
+  const stagesById = new Map(stages.map((s) => [s.id, s]));
+  const gatesById = new Map(gates.map((g) => [g.id, g]));
   const doneCount = stages.filter((s) => s.status === 'done').length;
   const pct = stages.length ? Math.round((doneCount / stages.length) * 100) : 0;
 
-  const stageCardsHtml = stages.map((st) => {
-    const isCurrent = st.id === b.current_stage || String(st.index) === String(b.current_stage);
-    const cls = `status-${escapeHtml(st.status || 'pending')}${isCurrent ? ' is-current' : ''}`;
-    const loopsBadge = st.loops && st.loops > 0
-      ? `<span class="loop-pill">${escapeHtml(st.loops)} loop${st.loops > 1 ? 's' : ''}</span>`
+  const maxCol = Math.max(...SDD_FLOW_GRAPH.nodes.map((n) => n.col), 0);
+  const maxRow = Math.max(...SDD_FLOW_GRAPH.nodes.map((n) => n.row), 0);
+
+  const nodesHtml = SDD_FLOW_GRAPH.nodes.map((node) => {
+    const info = flowNodeStatus(node, stagesById, gatesById, b.current_stage);
+    const kindCls = `is-${node.kind}`;
+    const statusCls = `status-${escapeHtml(info.status || 'pending')}${info.isCurrent ? ' is-current' : ''}`;
+    const loopsBadge = info.loops > 0
+      ? `<span class="loop-pill">${escapeHtml(info.loops)} loop${info.loops > 1 ? 's' : ''}</span>`
       : '';
-    const artifactBtn = st.artifact
-      ? `<button type="button" class="artifact-btn" data-artifact-modal="${escapeHtml(st.artifact)}" title="Preview ${escapeHtml(st.artifact)}">&#128196; ${escapeHtml(st.artifact)}</button>`
-      : `<span class="stage-times">No stage artifact yet</span>`;
+    const artifactBtn = info.artifact
+      ? `<button type="button" class="artifact-btn" data-artifact-modal="${escapeHtml(info.artifact)}" title="Preview ${escapeHtml(info.artifact)}">&#128196; ${escapeHtml(info.artifact)}</button>`
+      : '';
 
     return `
-      <article class="stage-card ${cls}">
-        <div class="stage-top">
-          <div>
-            <div class="stage-id">${escapeHtml(st.id || `stage-${st.index}`)}</div>
-            <div class="stage-label">${escapeHtml(st.label || st.id)}</div>
-          </div>
-          <span class="status-badge ${statusClass(st.status)}">${escapeHtml(formatStatusLabel(st.status))}</span>
+      <article class="graph-node ${kindCls} ${statusCls}"
+        data-graph-node="${escapeHtml(node.id)}"
+        style="grid-column: ${node.col + 1}; grid-row: ${node.row + 1};">
+        <div class="graph-node-top">
+          <span class="graph-node-id">${escapeHtml(node.id)}</span>
+          <span class="status-badge ${statusClass(info.status)}">${escapeHtml(formatStatusLabel(info.status))}</span>
         </div>
-
-        <div class="stage-stats">
-          <span>&#9201; ${escapeHtml(formatDuration(st.duration_sec))}</span>
+        <div class="graph-node-title">${escapeHtml(info.label)}</div>
+        <div class="graph-node-meta">
+          <span>${escapeHtml(info.detail)}</span>
           ${loopsBadge}
         </div>
-
-        <div class="stage-times">
-          ${st.started_at ? `Started: <span class="mono">${escapeHtml(formatTimestamp(st.started_at))}</span>` : 'Not started'}
-          ${st.completed_at ? `<br>Done: <span class="mono">${escapeHtml(formatTimestamp(st.completed_at))}</span>` : ''}
-        </div>
-
         ${artifactBtn}
       </article>
     `;
   }).join('');
 
-  const gatesHtml = gates.length
-    ? gates.map((g) => `
-      <article class="gate-card status-${escapeHtml(g.status || 'pending')}">
-        <div class="gate-top">
-          <span class="gate-id">${escapeHtml(g.id)}</span>
-          <span class="status-badge ${statusClass(g.status)}">${escapeHtml(formatStatusLabel(g.status))}</span>
-        </div>
-        <div class="gate-title">${escapeHtml(g.title || g.id)}</div>
-        <div class="gate-meta">
-          Stage: ${escapeHtml(g.stage || '—')}
-          ${g.decided_at ? ` &middot; Decided ${escapeHtml(formatTimestamp(g.decided_at))}` : ' &middot; Awaiting decision'}
-        </div>
-        ${g.note ? `<div class="gate-note">${escapeHtml(g.note)}</div>` : ''}
-      </article>
-    `).join('')
-    : `<div class="empty-state">No gates configured for this run.</div>`;
-
   root.innerHTML = `
     <div class="pipeline-header-card">
       <div class="pipeline-progress-wrap">
         <div class="pipeline-progress-title">
-          <span>SDD Pipeline Progress (Stages 00&ndash;09)</span>
-          <span class="mono">${doneCount} / ${stages.length} stages complete (${pct}%)</span>
+          <span>SDD Flow (02-sdd-flow)</span>
+          <span class="mono">${doneCount} / ${stages.length || 11} stages complete (${pct}%)</span>
         </div>
         <div class="progress-track" style="height: 8px;">
           <div class="progress-fill ${pct === 100 ? 'is-complete' : ''}" style="width: ${pct}%"></div>
@@ -1936,16 +2483,28 @@ function renderPipelineView() {
       </div>
     </div>
 
-    <h3 class="section-heading">Pipeline Stages (00 Intake &rarr; 09 Report)</h3>
-    <div class="pipeline-flow">
-      ${stageCardsHtml || '<div class="empty-state">No stages reported.</div>'}
+    <div class="pipeline-graph-legend">
+      <span><i class="legend-line"></i> Forward</span>
+      <span><i class="legend-line is-loop"></i> Loopback</span>
+      <span><i class="legend-gate"></i> Human gate</span>
+      <span><i class="legend-decision"></i> Decision</span>
+      <span><i class="legend-current"></i> Current stage</span>
     </div>
 
-    <h3 class="section-heading">Autonomy &amp; Human Approval Gates</h3>
-    <div class="gates-grid">
-      ${gatesHtml}
+    <div id="pipeline-graph" class="pipeline-graph" style="--graph-cols: ${maxCol + 1}; --graph-rows: ${maxRow + 1};">
+      <div class="pipeline-graph-canvas">
+        <svg id="pipeline-edges" class="pipeline-edges" aria-hidden="true"></svg>
+        <div class="pipeline-nodes">
+          ${nodesHtml || '<div class="empty-state">No stages reported.</div>'}
+        </div>
+      </div>
     </div>
   `;
+
+  requestAnimationFrame(() => {
+    drawPipelineEdges();
+    requestAnimationFrame(drawPipelineEdges);
+  });
 }
 
 /* ---------- View 3: Live Timeline ---------- */
@@ -2057,12 +2616,14 @@ function renderMetricsView() {
   const claudeCount = Number(va.claude || 0);
   const codexCount = Number(va.codex || 0);
   const geminiCount = Number(va.antigravity || 0);
-  const vaSum = claudeCount + codexCount + geminiCount;
+  const cursorCount = Number(va.cursor || 0);
+  const vaSum = claudeCount + codexCount + geminiCount + cursorCount;
 
   const vendorRows = [
     { key: 'claude', label: 'Anthropic Claude', count: claudeCount, cls: 'vendor-claude' },
     { key: 'codex', label: 'OpenAI Codex / GPT', count: codexCount, cls: 'vendor-codex' },
     { key: 'antigravity', label: 'Google Gemini', count: geminiCount, cls: 'vendor-antigravity' },
+    { key: 'cursor', label: 'Cursor', count: cursorCount, cls: 'vendor-cursor' },
   ].map((row) => {
     const share = vaSum > 0 ? Math.round((row.count / vaSum) * 100) : 0;
     return `
@@ -2251,7 +2812,9 @@ async function openCardDrawer(cardId) {
   // Highlight selected card on board without full layout jump
   if (state.activeTab === 'board') {
     document.querySelectorAll('.card.is-selected').forEach((el) => el.classList.remove('is-selected'));
-    const cardEl = document.querySelector(`.card[data-card-id="${cssEscape(cardId)}"]`);
+    const cardEl = document.querySelector(
+      `.card[data-card-id="${cssEscape(cardId)}"], .flow-card[data-card-id="${cssEscape(cardId)}"]`,
+    );
     if (cardEl) cardEl.classList.add('is-selected');
   }
 }
@@ -2313,7 +2876,11 @@ function renderCardDrawer() {
   const backdrop = document.getElementById('drawer-backdrop');
   const drawer = document.getElementById('card-drawer');
   const content = document.getElementById('drawer-content');
-  if (!backdrop || !drawer || !content || !state.board || !state.openCardId) return;
+  if (!backdrop || !drawer || !content) return;
+  if (!state.board || !state.openCardId) {
+    closeCardDrawer();
+    return;
+  }
 
   const cards = Array.isArray(state.board.cards) ? state.board.cards : [];
   const cardsById = new Map(cards.map((c) => [c.id, c]));
@@ -2323,9 +2890,6 @@ function renderCardDrawer() {
     closeCardDrawer();
     return;
   }
-
-  backdrop.hidden = false;
-  drawer.hidden = false;
 
   const colLabel = (state.board.columns || CANONICAL_COLUMNS).find((c) => c.id === card.column)?.label || card.column;
   const activeAgentHtml = card.agent
@@ -2513,6 +3077,10 @@ function renderCardDrawer() {
       </div>
     </div>
   `;
+
+  // Reveal only after content is ready (avoids empty shell if [hidden] is overridden by display:flex).
+  backdrop.hidden = false;
+  drawer.hidden = false;
 
   // If an artifact reader was already open during a live SSE refresh, restore it
   if (state.drawerArtifactPath && artifacts.includes(state.drawerArtifactPath)) {
@@ -2738,6 +3306,31 @@ function resetBoardFilters() {
 }
 
 function bindEvents() {
+  let flowResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(flowResizeTimer);
+    flowResizeTimer = setTimeout(() => {
+      if (state.activeTab === 'pipeline') drawPipelineEdges();
+      if (state.activeTab === 'board' && state.boardLayout === 'flow') {
+        const phase = state.flowPhaseId
+          ? SDD_FLOW_PHASES.nodes.find((p) => p.id === state.flowPhaseId)
+          : null;
+        const edges = phase
+          ? SDD_FLOW_GRAPH.edges.filter((e) => phase.stages.includes(e.from) && phase.stages.includes(e.to))
+          : SDD_FLOW_PHASES.edges;
+        drawFlowEdges('board-flow-graph', 'board-flow-edges', edges);
+      }
+    }, 80);
+  });
+
+  document.querySelectorAll('[data-board-layout]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.boardLayout = btn.dataset.boardLayout === 'columns' ? 'columns' : 'flow';
+      if (state.boardLayout === 'columns') state.flowPhaseId = null;
+      renderKanbanBoard();
+    });
+  });
+
   // Header refresh & replay toggle
   document.getElementById('btn-refresh')?.addEventListener('click', () => {
     loadInitialBoard(true);
@@ -2884,9 +3477,20 @@ function bindEvents() {
       return;
     }
 
-    const cardEl = e.target.closest('.card[data-card-id]');
+    if (e.target.closest('[data-flow-back]')) {
+      openFlowPhase(null);
+      return;
+    }
+
+    const cardEl = e.target.closest('.card[data-card-id], .flow-card[data-card-id]');
     if (cardEl) {
       openCardDrawer(cardEl.dataset.cardId);
+      return;
+    }
+
+    const phaseEl = e.target.closest('[data-open-phase]');
+    if (phaseEl?.dataset.openPhase) {
+      openFlowPhase(phaseEl.dataset.openPhase);
     }
   });
 
@@ -2899,12 +3503,23 @@ function bindEvents() {
         closeArtifactModal();
       } else if (state.openCardId) {
         closeCardDrawer();
+      } else if (state.flowPhaseId && state.activeTab === 'board' && state.boardLayout === 'flow') {
+        openFlowPhase(null);
       }
       return;
     }
 
-    if (e.key === 'Enter' && e.target.classList?.contains('card') && e.target.dataset.cardId) {
+    if (
+      e.key === 'Enter'
+      && e.target.dataset?.cardId
+      && (e.target.classList?.contains('card') || e.target.classList?.contains('flow-card'))
+    ) {
       openCardDrawer(e.target.dataset.cardId);
+      return;
+    }
+
+    if (e.key === 'Enter' && e.target.dataset?.openPhase) {
+      openFlowPhase(e.target.dataset.openPhase);
       return;
     }
 

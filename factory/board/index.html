@@ -77,7 +77,7 @@
               <path d="M9 3v18"></path>
               <path d="M15 3v18"></path>
             </svg>
-            <span>Kanban Board</span>
+            <span>Dev Flow</span>
             <span id="tab-badge-board" class="tab-badge">0</span>
           </button>
 
@@ -113,6 +113,7 @@
           <span class="legend-item"><span class="vendor-dot vendor-claude"></span>Claude</span>
           <span class="legend-item"><span class="vendor-dot vendor-codex"></span>Codex / GPT</span>
           <span class="legend-item"><span class="vendor-dot vendor-antigravity"></span>Gemini</span>
+          <span class="legend-item"><span class="vendor-dot vendor-cursor"></span>Cursor</span>
         </div>
       </div>
     </header>
@@ -178,6 +179,7 @@
             <button type="button" class="seg-btn seg-claude" data-vendor-filter="claude"><span class="vendor-dot vendor-claude"></span>Claude</button>
             <button type="button" class="seg-btn seg-codex" data-vendor-filter="codex"><span class="vendor-dot vendor-codex"></span>Codex</button>
             <button type="button" class="seg-btn seg-antigravity" data-vendor-filter="antigravity"><span class="vendor-dot vendor-antigravity"></span>Gemini</button>
+            <button type="button" class="seg-btn seg-cursor" data-vendor-filter="cursor"><span class="vendor-dot vendor-cursor"></span>Cursor</button>
           </div>
 
           <div class="filter-group">
@@ -209,6 +211,11 @@
             <span>Show Epics</span>
           </label>
 
+          <div class="filter-group board-layout-toggle" role="group" aria-label="Board layout">
+            <button type="button" class="seg-btn is-active" data-board-layout="flow" title="SDD process graph with tasks on stages">Flow</button>
+            <button type="button" class="seg-btn" data-board-layout="columns" title="Classic kanban columns">Columns</button>
+          </div>
+
           <div class="filter-spacer"></div>
 
           <div class="filter-status">
@@ -217,7 +224,7 @@
           </div>
         </div>
 
-        <div id="kanban-columns" class="kanban-board" aria-label="Kanban Columns"></div>
+        <div id="kanban-columns" class="kanban-board" aria-label="Development flow board"></div>
       </section>
 
       <!-- VIEW 2: SDD PIPELINE (0-9) -->
@@ -253,6 +260,7 @@
                 <option value="claude">Claude</option>
                 <option value="codex">Codex / GPT</option>
                 <option value="antigravity">Gemini</option>
+                <option value="cursor">Cursor</option>
               </select>
             </label>
           </div>

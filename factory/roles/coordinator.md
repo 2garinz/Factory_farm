@@ -34,7 +34,7 @@ Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and che
 6. `uv run factory plan-to-orca <project> [--live | --dry-run]` — Convert `04-tasks.yaml` epics/tasks/subtasks into Orca Task DAG calls (`--parent`, `--deps`) and persist Orca task ID mappings.
 7. `uv run factory dispatch <project> --task <task_id> [--max-parallel 4] [--retry-of <dispatch_id>] [--live | --dry-run]` — Enforce `max_parallel_workers`, render spec, start/retry worker via Orca (`worker_dispatched` / `worker_retried`), and update card state.
 8. `uv run factory orca send|ask|reply|worker-read <project> ...` — Wrap Orca messaging/transcripts (`--body-file`, `--environment local --json`) and append `orca_sent` / `orca_asked` / `orca_replied` / `orca_worker_read` events to `events.jsonl`.
-9. `uv run factory pick-reviewer <project> --task <task_id>` — Deterministically select `reviewer_vendor != author_vendor` via `cross_review_map` (`claude -> codex -> antigravity -> claude`).
+9. `uv run factory pick-reviewer <project> --task <task_id>` — Deterministically select `reviewer_vendor != author_vendor` via `cross_review_map` (`claude -> codex -> antigravity -> cursor -> claude`).
 10. `uv run factory worktree create|commit|list <project> ...` — Provision isolated `.factory/worktrees/<project>-<task_id>` worktrees, enforce `owns` globs on commit with agent attribution (`Factory Developer (<vendor>)`), and emit git trailers.
 11. `uv run factory merge <project> <task_id> [--target main] [--cleanup/--no-cleanup]` — Enforce cross-vendor approval (`verdict == "approve"` and `reviewer_vendor != author_vendor`), execute `--no-ff` merge with `Factory Integrator (coordinator)` attribution and trailers, remove the worktree/branch, and move the card to `done`.
 12. `uv run factory card ...` — Create or update Kanban cards (`epic`, `task`, `subtask`, `bug`, `gap`, `spec-change`), columns, review rounds, and artifacts in `state.json`.
@@ -63,7 +63,7 @@ Always include `--environment local --json` on every Orca command and pass multi
      ```powershell
      orca orchestration worker-start --environment local --json --spec-file .factory/tmp/<role>.md --task-title "<Stage>: <Project>" --worktree current --agent <agent>
      ```
-   - Parallel Developer tasks (`implement`): use isolated child worktree and vendor rotation `[claude, codex, antigravity]`:
+   - Parallel Developer tasks (`implement`): use isolated child worktree and vendor rotation `[claude, codex, antigravity, cursor]`:
      ```powershell
      orca orchestration worker-start --environment local --json --task <orca_task_id> --worktree new-child --name task-<T-id> --agent <rotated_vendor>
      ```

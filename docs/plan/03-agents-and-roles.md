@@ -18,7 +18,7 @@
 | **Architect** | 3 | `claude` | Архитектурные решения, ADR | `03-design.md` |
 | **Design Reviewer** | 3a | `antigravity` (Gemini) | Третий взгляд, длинный контекст | `reviews/design-r<N>.md` |
 | **Planner** | 4 | `antigravity` (Gemini) | Длинный контекст: видит спеку и дизайн целиком | `04-tasks.yaml` |
-| **Developer** | 5 | ротация `claude` / `codex` / `antigravity` | Демо мультимодельности, балансировка лимитов | код, тесты |
+| **Developer** | 5 | ротация `claude` / `codex` / `antigravity` / `cursor` | Демо мультимодельности, балансировка лимитов | код, тесты |
 | **Code Reviewer** | 6 | вендор ≠ автор | Правило кросс-ревью | `reviews/<task>-r<N>.md` |
 | **QA Engineer** | 7 | `antigravity` (Gemini) | e2e-сценарии по AC | `reports/test-report.md` |
 | **SDD Auditor** | 8 | `codex` (GPT) | Независим от Analyst и Architect | `reports/sdd-audit.md` |
@@ -33,7 +33,7 @@ agents:
   ui_designer: { agent: codex,       model: <gpt-model-id>,    effort: high }
   planner:     { agent: antigravity, model: <gemini-model-id> }
   developer:
-    rotation: [claude, codex, antigravity]
+    rotation: [claude, codex, antigravity, cursor]
 ui_approval:
   after_stage: grill_me
   before_stage: design
@@ -47,10 +47,11 @@ review_policy:
 ```
 author = claude      -> reviewer = codex
 author = codex       -> reviewer = antigravity
-author = antigravity -> reviewer = claude
+author = antigravity -> reviewer = cursor
+author = cursor      -> reviewer = claude
 ```
 
-Это круговая схема: нагрузка распределяется равномерно, и каждый вендор проверяет каждого.
+Это круговая схема из четырёх вендоров (Claude, GPT/Codex, Gemini, Cursor): нагрузка распределяется равномерно.
 
 ## Контракт воркера
 

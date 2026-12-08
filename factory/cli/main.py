@@ -13,6 +13,7 @@ import typer
 from factory import __version__
 from factory.cli.board_server import serve_board
 from factory.cli.board_sync import export_board_snapshot, sync_board, watch_board
+from factory.cli.launcher import serve_factory
 from factory.cli.git_ops import (
     commit_task_worktree,
     create_task_worktree,
@@ -50,7 +51,10 @@ from factory.cli.traceability import build_traceability, strict_trace_failures
 from factory.cli.ui_commands import ui_app
 
 
-app = typer.Typer(help="Factory Farm SDD CLI", no_args_is_help=True)
+app = typer.Typer(
+    help="Factory Farm SDD CLI. Run `factory start` for the project hub UI.",
+    no_args_is_help=True,
+)
 card_app = typer.Typer(help="Manage Kanban cards in state.json", no_args_is_help=True)
 lint_app = typer.Typer(help="Lint SDD specifications and task plans", no_args_is_help=True)
 board_app = typer.Typer(help="Sync, export, and serve the Kanban board", no_args_is_help=True)
@@ -108,6 +112,43 @@ def main_callback(
     """Global options for Factory Farm CLI."""
     ctx.ensure_object(dict)
     ctx.obj["projects_dir"] = projects_dir
+
+
+@app.command("start")
+def start_cmd(
+    ctx: typer.Context,
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind address."),
+    port: int = typer.Option(8765, "--port", help="TCP port."),
+    live: bool = typer.Option(
+        False,
+        "--live",
+        help="Pull Orca task/worker updates while serving boards.",
+    ),
+    no_browser: bool = typer.Option(False, "--no-browser", help="Do not open the browser."),
+    no_remote: bool = typer.Option(
+        False,
+        "--no-remote",
+        help="Default new projects to local git only (skip GitHub).",
+    ),
+    board_ui_dir: Optional[Path] = typer.Option(
+        None, "--board-ui-dir", help="Custom factory/board UI assets directory."
+    ),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Launch Factory Farm hub: pick or create a project, then open its Kanban board."""
+    try:
+        serve_factory(
+            projects_dir=_ctx_projects_dir(ctx, projects_dir),
+            host=host,
+            port=port,
+            live_orca=live,
+            open_browser=not no_browser,
+            no_remote=no_remote,
+            board_ui_dir=board_ui_dir,
+        )
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()

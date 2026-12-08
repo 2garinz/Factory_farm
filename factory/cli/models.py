@@ -81,11 +81,12 @@ KANBAN_COLUMN_SET: frozenset[str] = frozenset(KANBAN_COLUMNS)
 CIRCULAR_REVIEW_MAP: dict[str, str] = {
     "claude": "codex",
     "codex": "antigravity",
-    "antigravity": "claude",
+    "antigravity": "cursor",
+    "cursor": "claude",
 }
 
-VALID_VENDORS: tuple[str, ...] = ("claude", "codex", "antigravity")
-DEFAULT_VENDOR_ROTATION: tuple[str, ...] = ("claude", "codex", "antigravity")
+VALID_VENDORS: tuple[str, ...] = ("claude", "codex", "antigravity", "cursor")
+DEFAULT_VENDOR_ROTATION: tuple[str, ...] = ("claude", "codex", "antigravity", "cursor")
 
 CARD_TYPES: frozenset[str] = frozenset(
     {"epic", "task", "subtask", "bug", "gap", "spec-change"}
