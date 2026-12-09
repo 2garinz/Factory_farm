@@ -11,7 +11,7 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
 3. **End-to-end traceability** is mandatory:
    - `03-design.md` maps components to `REQ-xxx`.
    - `04-tasks.yaml` binds tasks to `reqs` and `acs`.
-   - Tests tag `REQ-xxx` and `AC-xxx.y` in test names or docstrings.
+   - Tests tag `REQ-xxx` and `AC-xxx.y` in **test function/case names** (not only docstrings) so JUnit / Vitest ingestion for `factory trace` can map them.
    - Git commits use `feat(REQ-xxx): <summary>` (or `fix(REQ-xxx): <summary>`) with git trailers:
      ```text
      REQ: REQ-xxx
@@ -30,8 +30,9 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
    - `codex` -> `antigravity`
    - `antigravity` -> `cursor`
    - `cursor` -> `claude`
-3. Developers rotate across `[claude, codex, antigravity, cursor]`. Coordinator selects the reviewer deterministically with `uv run factory pick-reviewer <task_id>`.
+3. Developers rotate across `[claude, codex, antigravity, cursor]`. Coordinator selects the reviewer deterministically with `uv run factory pick-reviewer <project> --task <task_id>`.
 4. Agents operate **statelessly across stages**: all persistent context lives in `.sdd/` artifacts (`00-brief.md` through `final-report.md`, `state.json`, `events.jsonl`) and Orca task records.
+5. **Claude unavailable:** Coordinator may run as `cursor`. If Claude is unavailable, edit `factory/pipeline.yaml` to override `agents.analyst` / `agents.architect` / `agents.reporter` and temporarily adjust `cross_review_map` so `cursor` is not forced to Claude as sole reviewer (e.g. `cursor -> antigravity`). Note: `DEFAULT_VENDOR_ROTATION` / `plan_to_orca` may still include `claude` until those mappings are overridden in `pipeline.yaml`. Keep the circular map in `factory/pipeline.yaml` as the default source of truth.
 
 ---
 

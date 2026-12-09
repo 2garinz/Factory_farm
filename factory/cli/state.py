@@ -478,6 +478,144 @@ def _expect_status(content: str, label: str, expected: str) -> None:
         raise StateError(f"Stage artifact must record '{label}: {expected}'.")
 
 
+_QA_FUNCTIONAL_METHODS = frozenset({"manual-ui", "e2e", "feature"})
+_QA_PASS_RESULTS = frozenset({"pass", "passed"})
+_CHK_AC_ROW = re.compile(r"(?im)^\s*\|\s*`?(CHK-AC-\S+?)`?\s*\|")
+_AC_ID_TOKEN = re.compile(r"\bAC-\d+\.\d+\b", re.IGNORECASE)
+_FENCE_LINE = re.compile(r"^\s*```")
+
+
+def _clean_checklist_cell(cell: str) -> str:
+    """Strip markdown noise (backticks, bold) and surrounding whitespace from a cell."""
+    text = cell.strip()
+    # Strip bold markers before peeling backticks so `` **`e2e`** `` → e2e.
+    text = text.replace("**", "").strip()
+    while len(text) >= 2 and text.startswith("`") and text.endswith("`"):
+        text = text[1:-1].strip()
+    return text
+
+
+def _parse_checklist_cells(line: str) -> list[str] | None:
+    """Split a markdown table row into cells; return None for non-rows / separators."""
+    stripped = line.strip()
+    if not stripped.startswith("|"):
+        return None
+    # Prefer split-and-trim of leading/trailing empties from `|...|` over strip("|"),
+    # which collapses intentional empty edge cells when pipes are doubled.
+    parts = stripped.split("|")
+    if parts and parts[0].strip() == "":
+        parts = parts[1:]
+    if parts and parts[-1].strip() == "":
+        parts = parts[:-1]
+    cells = [_clean_checklist_cell(part) for part in parts]
+    if not cells or all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
+        return None
+    return cells
+
+
+def _iter_chk_ac_rows(content: str) -> list[tuple[str, list[str]]]:
+    """Return (row_id, cells) for every CHK-AC-* checklist table row outside code fences."""
+    rows: list[tuple[str, list[str]]] = []
+    in_fence = False
+    for line in content.splitlines():
+        if _FENCE_LINE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if not _CHK_AC_ROW.match(line):
+            continue
+        cells = _parse_checklist_cells(line)
+        if not cells:
+            continue
+        rows.append((cells[0], cells))
+    return rows
+
+
+def _checklist_row_ac_ids(cells: list[str]) -> set[str]:
+    """Collect AC-xxx.y IDs from Check ID / ID columns only (not Evidence/Given text)."""
+    found: set[str] = set()
+    # Prefer Check ID (col 1), then ID (col 0). Avoid scanning narrative columns
+    # so a SHOULD row mentioning AC-001.1 in Evidence does not count as coverage.
+    for cell in cells[:2]:
+        for match in _AC_ID_TOKEN.finditer(cell):
+            found.add(match.group(0).upper())
+    return found
+
+
+def _method_is_concrete_functional(method: str) -> bool:
+    """True iff method is exactly one of manual-ui / e2e / feature (no placeholders)."""
+    tokens = [tok for tok in re.split(r"[\s/,|]+", method.lower()) if tok]
+    return len(tokens) == 1 and tokens[0] in _QA_FUNCTIONAL_METHODS
+
+
+def _verify_qa_checklist(project_dir: Path) -> str:
+    """Require executed qa-checklist.md with functional (non-unit) MUST AC evidence."""
+    from factory.cli.linters import parse_spec_file
+
+    checklist_path = _read_stage_file(project_dir, "reports/qa-checklist.md")
+    content = checklist_path.read_text(encoding="utf-8")
+    _expect_status(content, "Status", "executed")
+
+    ac_rows = _iter_chk_ac_rows(content)
+    if not ac_rows:
+        raise StateError(
+            "QA checklist must include CHK-AC rows covering MUST acceptance criteria."
+        )
+
+    spec = parse_spec_file(_read_stage_file(project_dir, "01-spec.md"))
+    must_acs: set[str] = set()
+    for req in spec.reqs.values():
+        if req.get("priority") == "MUST":
+            must_acs.update(ac_id.upper() for ac_id in (req.get("acs") or []))
+
+    covered_acs: set[str] = set()
+    for _row_id, cells in ac_rows:
+        covered_acs |= _checklist_row_ac_ids(cells)
+
+    missing_acs = sorted(must_acs - covered_acs)
+    if missing_acs:
+        raise StateError(
+            "QA checklist is missing MUST acceptance criteria from 01-spec.md: "
+            f"{', '.join(missing_acs)}."
+        )
+
+    bad_result_ids: list[str] = []
+    bad_method_ids: list[str] = []
+    for row_id, cells in ac_rows:
+        # Template columns: ID | Check ID | REQ | Priority | G/W/T | Method | Planned | Result | Evidence
+        if len(cells) < 8:
+            raise StateError(
+                f"Malformed QA checklist row {row_id!r}: expected Method and Result columns."
+            )
+        priority = cells[3]
+        method = cells[5].lower()
+        result = cells[7].lower()
+        row_acs = _checklist_row_ac_ids(cells)
+        is_must_row = bool(re.search(r"\bMUST\b", priority, re.IGNORECASE)) or bool(
+            row_acs & must_acs
+        )
+        if not is_must_row:
+            continue
+        if result not in _QA_PASS_RESULTS:
+            bad_result_ids.append(row_id)
+        if not _method_is_concrete_functional(method):
+            bad_method_ids.append(row_id)
+
+    if bad_result_ids:
+        raise StateError(
+            "QA checklist MUST AC rows require Result pass/passed "
+            f"(rejected fail/blocked/empty/pending/n/a): {', '.join(bad_result_ids)}."
+        )
+    if bad_method_ids:
+        raise StateError(
+            "QA checklist MUST AC rows require a single concrete functional method "
+            "(manual-ui, e2e, or feature), not unit-only or placeholders "
+            f"({', '.join(bad_method_ids)})."
+        )
+    return content
+
+
 def _task_cards(project_dir: Path, state: dict[str, Any]) -> dict[str, dict[str, Any]]:
     plan_path = _read_stage_file(project_dir, "04-tasks.yaml")
     try:
@@ -567,6 +705,9 @@ def _verify_stage_exit(
                 raise StateError(f"{task_id} must have cross-vendor approval and be merged before QA.")
     elif stage_id == "qa":
         _expect_status(content, "Overall Status", "pass")
+        _verify_qa_checklist(project_dir)
+        if not re.search(r"(?i)qa-checklist", content):
+            raise StateError("Test report must reference reports/qa-checklist.md.")
     elif stage_id == "sdd_audit":
         _expect_status(content, "Verdict", "compliant")
         from factory.cli.traceability import build_traceability, strict_trace_failures
@@ -575,6 +716,7 @@ def _verify_stage_exit(
         failures = strict_trace_failures(matrix)
         if failures:
             raise StateError("Strict traceability failed: " + "; ".join(failures))
+        _verify_qa_checklist(project_dir)
     elif stage_id == "report":
         _read_stage_file(project_dir, "reports/final-report.html")
     return path
@@ -593,6 +735,9 @@ def _gate_snapshot(project_dir: Path, state: dict[str, Any], gate_id: str) -> di
             paths.append(_read_stage_file(project_dir, "openapi.yaml"))
     if gate_id == "G3":
         paths.append(_read_stage_file(project_dir, "reports/final-report.html"))
+        checklist = sdd_dir(project_dir) / "reports" / "qa-checklist.md"
+        if checklist.is_file() and checklist.stat().st_size > 0:
+            paths.append(checklist)
     root = sdd_dir(project_dir).resolve()
     return {
         "run_id": state.get("orca_run_id"),
@@ -819,6 +964,13 @@ def transition_stage(
             invalidated.append(gate_id)
             _reset_gate(gate)
 
+    # Loopback into intake/spec/grill_me invalidates prior G-UI disposition
+    # (sdd_audit->spec, grill_me->spec). Design must re-run skip/require.
+    ui_invalidated = False
+    if target_idx <= STAGE_INDEX["grill_me"] and state.get("ui_approval") is not None:
+        state["ui_approval"] = None
+        ui_invalidated = True
+
     dest_rec = stages[loop_to]
     dest_rec["status"] = "in_progress"
     dest_rec["started_at"] = now
@@ -844,6 +996,14 @@ def transition_stage(
     for gate_id in invalidated:
         append_event(project_dir, "gate_invalidated", f"{gate_id} invalidated by {edge_key}",
                      stage=loop_to, role="coordinator")
+    if ui_invalidated:
+        append_event(
+            project_dir,
+            "gate_invalidated",
+            f"G-UI invalidated by {edge_key} (ui_approval reset)",
+            stage=loop_to,
+            role="coordinator",
+        )
     return state
 
 

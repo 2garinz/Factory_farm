@@ -92,6 +92,7 @@ Vault — local bookmark store.
     )
     run_cli("gate", slug, "G1", "--approve", "--note", "Spec approved for MVP")
     run_cli("stage", slug, "grill_me", "--done", "--artifact", "02-questions.md")
+    run_cli("ui", "skip", slug, "--reason", "CLI vault MVP has no separate UI gate artifacts")
 
     # Stage 3 & 3a: Design + Design Review + Gate G2
     run_cli("stage", slug, "design", "--start")
@@ -245,8 +246,26 @@ Vault — local bookmark store.
 """,
         encoding="utf-8",
     )
+    (sdd_dir / "reports" / "qa-checklist.md").write_text(
+        """# QA Checklist
+
+- **Status:** executed
+
+## 2. AC Checklist (functional behavior)
+
+| ID | Check ID | REQ | Priority | Given / When / Then (short) | Method | Planned UI path / feature scenario | Result | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| CHK-AC-001 | AC-001.1 | REQ-001 | MUST | valid item saves | feature | create item | pass | junit.xml |
+| CHK-AC-002 | AC-001.2 | REQ-001 | MUST | invalid rejected | feature | validation | pass | junit.xml |
+| CHK-AC-003 | AC-002.1 | REQ-002 | MUST | search finds item | e2e | search UI | pass | junit.xml |
+| CHK-AC-004 | AC-003.1 | REQ-003 | MUST | export succeeds | feature | export flow | pass | junit.xml |
+""",
+        encoding="utf-8",
+    )
     (sdd_dir / "reports" / "test-report.md").write_text(
-        "# QA Report\nOverall Status: pass\n4 passed, 0 failed.\n", encoding="utf-8"
+        "# QA Report\nOverall Status: pass\nChecklist: `.sdd/reports/qa-checklist.md`\n"
+        "4 passed, 0 failed.\n",
+        encoding="utf-8",
     )
     run_cli("stage", slug, "qa", "--done", "--artifact", "reports/test-report.md")
 

@@ -12,6 +12,14 @@
 - **Testing / E2E:** {{TESTING_STACK}}
 - **Packaging / Local Run:** {{PACKAGING_RUN}}
 
+## Approved UI Decisions
+<!-- Cite each G-UI decision path verbatim when ui_approval.status=approved.
+     Use N/A when G-UI was skipped (factory ui skip <project> --reason "..."). -->
+- **Status:** {{UI_APPROVAL_STATUS}}  <!-- approved | skipped -->
+- **Decisions:**
+  - group `{{UI_GROUP_ID}}` → `ui/decisions/{{UI_GATE_ID}}.json`
+  - <!-- or: N/A — {{UI_SKIP_REASON}} -->
+
 ## 2. Architecture
 {{ARCHITECTURE_OVERVIEW}}
 
@@ -68,7 +76,7 @@ projects/{{PROJECT_NAME}}/
 - **Consequences:** {{ADR_001_CONSEQUENCES}}
 
 ## 8. Test Strategy
-- **Unit Tests:** TDD per `AC-xxx.y` tagged with `REQ-xxx` and `AC-xxx.y`.
-- **Integration Tests:** API + Database contract checks.
-- **E2E Tests:** Playwright lean suite — smoke / primary happy paths plus 2–3 highest-risk negative checks; remaining AC coverage via unit/integration.
-- **Coverage & Outputs:** `>= 80%` domain logic coverage; emit JUnit XML / Playwright JSON for `factory trace`.
+- **Unit / component (Developer):** TDD per function/module for assigned `AC-xxx.y`; put `REQ-xxx` / `AC-xxx.y` in **test function/case names** (not only docstrings). Developer **emits** machine-readable unit reports (JUnit XML and/or Vitest/coverage JSON).
+- **Functional QA (not unit):** checklist-first; verify features via **manual UI** and/or **e2e** journeys; optional black-box **feature** API scenarios — never new per-function unit tests from QA.
+- **E2E (lean):** smoke / primary happy paths + 2–3 highest-risk negative UI/API journeys.
+- **Coverage & Outputs:** Developer domain coverage `>= 80%` (or NFR). QA **persists** observed Developer unit report paths under `.sdd/reports/` (e.g. `unit-junit.xml` / `unit-results.json`) plus QA’s own e2e/feature reports (Playwright JSON / feature JUnit) for `factory trace --strict`.

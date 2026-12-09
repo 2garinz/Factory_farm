@@ -1,8 +1,8 @@
 # Factory Farm — Spec-Driven Multi-Agent Software Factory
 
-> **EN:** **Factory Farm** is an autonomous **Spec-Driven Development (SDD)** multi-agent software factory orchestrated via **Orca**. Four agent families (**Claude**, **GPT/Codex**, **Google Gemini / Antigravity**, and **Cursor**) collaborate across a deterministic SDD pipeline (`Intake → Spec → Grill-me → [optional UI / G-UI] → Design → Design Review → Decompose → Implement → Code Review → QA → SDD Audit → Report`), with per-product git repos, isolated task worktrees, code-enforced `owns` globs, cross-vendor review (`author_vendor != reviewer_vendor`), checklist-first QA (lean e2e = smoke + 2–3 primary negatives), live **Dev Flow** observability, and one-command launch via `factory start`.
+> **EN:** **Factory Farm** is an autonomous **Spec-Driven Development (SDD)** multi-agent software factory orchestrated via **Orca**. Four agent families (**Claude**, **GPT/Codex**, **Google Gemini / Antigravity**, and **Cursor**) collaborate across a deterministic SDD pipeline (`Intake → Spec → Grill-me → [optional UI / G-UI] → Design → Design Review → Decompose → Implement → Code Review → QA → SDD Audit → Report`), with per-product git repos, isolated task worktrees, code-enforced `owns` globs, cross-vendor review (`author_vendor != reviewer_vendor`), checklist-first functional QA (manual UI / lean e2e; units stay with Developers), live **Dev Flow** observability, and one-command launch via `factory start`.
 >
-> **RU:** **Factory Farm** — автономная мультиагентная фабрика ПО по **SDD** на **Orca**. Четыре семейства агентов (**Claude**, **GPT/Codex**, **Gemini / Antigravity**, **Cursor**) идут по пайплайну с отдельным git-репо на продукт, worktree на задачу, проверкой `owns`, кросс-вендорным ревью, QA с чеклистом до прогона (e2e = smoke + 2–3 главных негатива), доской **Dev Flow** и запуском одной командой `factory start`.
+> **RU:** **Factory Farm** — автономная мультиагентная фабрика ПО по **SDD** на **Orca**. Четыре семейства агентов (**Claude**, **GPT/Codex**, **Gemini / Antigravity**, **Cursor**) идут по пайплайну с отдельным git-репо на продукт, worktree на задачу, проверкой `owns`, кросс-вендорным ревью, QA с чеклистом по функциональности (UI/e2e; юниты — у Developer), доской **Dev Flow** и запуском одной командой `factory start`.
 
 ---
 
@@ -19,7 +19,7 @@ The [implementation review](docs/factory-review.md) records evidence for S1–S7
 
 ## SDD Pipeline
 
-Every requirement in `01-spec.md` is linted (`REQ-xxx` + MoSCoW, testable `AC-xxx.y`, measurable `NFR-xxx`), challenged in Grill-me, optionally routed through **UI Designer + Gate G-UI**, designed with ADRs, decomposed into non-overlapping `owns`, implemented on `task/…` branches in child worktrees, cross-reviewed, merged with `factory merge --no-ff`, then QA’d checklist-first and audited with `factory trace`.
+Every requirement in `01-spec.md` is linted (`REQ-xxx` + MoSCoW, testable `AC-xxx.y`, measurable `NFR-xxx`), challenged in Grill-me, optionally routed through **UI Designer + Gate G-UI**, designed with ADRs, decomposed into non-overlapping `owns`, implemented on `task/…` branches in child worktrees, cross-reviewed, merged with `factory merge` (git `--no-ff` under the hood), then QA’d checklist-first and audited with `factory trace`.
 
 ```mermaid
 flowchart LR
@@ -41,6 +41,7 @@ flowchart LR
     Q -->|"bugs"| I
     Q --> A["8. SDD Audit"]
     A -->|"gaps"| I
+    A -->|"spec-change"| S
     A --> F["9. Report"]
     F --> G3{{"G3 Release"}}
 ```
@@ -90,11 +91,11 @@ Circular review map: `claude → codex → antigravity → cursor → claude`.
 | **Planner** | `antigravity` | `04-tasks.yaml` |
 | **Developer** | rotation of 4 vendors | `src/**`, unit tests on `task/…` |
 | **Code Reviewer** | ≠ author via `pick-reviewer` | `reviews/T-*-rN.md` then `factory merge` |
-| **QA** | `antigravity` | **`qa-checklist.md` first**, then lean e2e (smoke + 2–3 negatives) + `test-report.md` |
-| **Auditor** | `codex` | `sdd-audit.md` (checklist + `factory trace`) |
+| **QA** | `antigravity` | Checklist-first **functionality**: manual UI and/or lean e2e (smoke + 2–3 negatives); not per-function units |
+| **Auditor** | `codex` | `sdd-audit.md` (functional checklist evidence + `factory trace`) |
 | **Reporter** | `claude` | `final-report.md` → **G3** |
 
-**Tests:** unit/integration live under `projects/<slug>/tests/` (language = product stack). E2E automates smoke + a few primary negatives; remaining AC coverage stays unit/integration.
+**Tests:** Developer owns **unit/component** tests under `projects/<slug>/tests/`. QA verifies **features** via UI (manual/e2e) or black-box feature scenarios — never replaces unit coverage.
 
 ---
 

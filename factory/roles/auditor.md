@@ -28,7 +28,8 @@ Perform an independent semantic compliance audit verifying that the built produc
 2. Verify QA checklist discipline:
    - `reports/qa-checklist.md` exists with `Status: executed`.
    - Every `[MUST]` `AC-xxx.y` appears as a `CHK-AC-*` row with Result ≠ `pending`.
-   - E2E minimum met: all `CHK-SMOKE-*` plus 2–3 P0 `CHK-NEG-*` marked/executed as e2e (flag as `gap` if smoke/P0 negatives lack e2e evidence).
+   - QA methods are functional (`manual-ui` / `e2e` / `feature`) — flag as `gap` if MUST rows rely only on unit/function tests or QA authored new per-function unit suites.
+   - Smoke + 2–3 P0 negatives have UI/e2e (or explicit `manual-ui`) evidence.
    - `test-report.md` references checklist IDs; flag missing checklist or unexecuted MUST rows as `gap`.
 3. Inspect every `[MUST]` (and implemented `[SHOULD]`) `REQ-xxx` and `AC-xxx.y` **semantically**:
    - Read the actual implementation and test code—do NOT trust mere ID comments/tags.
@@ -40,7 +41,7 @@ Perform an independent semantic compliance audit verifying that the built produc
 7. Check git history (`git log`) to verify commits carry `REQ-xxx` / `Task: T-xxx` trailers and cross-vendor review files exist for every task (`author_vendor != reviewer_vendor`).
 8. Write `projects/<project>/.sdd/reports/sdd-audit.md` using `factory/templates/sdd-audit.md`:
    - Set `Verdict: compliant` ONLY if 100% of `[MUST]` REQs have passing, semantically valid tests, zero blocking drift exists, zero unresolved scope creep exists, and NFRs are verified or explicitly accounted for.
-   - Otherwise set `Verdict: gaps_found` and emit concrete `gap` and/or `spec-change` cards (`sdd_audit->implement: 2`).
+   - Otherwise set `Verdict: gaps_found` and emit concrete `gap` and/or `spec-change` cards. Loopback caps: `sdd_audit->implement` **and** `sdd_audit->spec` are each `max_loops: 2`.
 
 ## Prohibitions
 - NEVER modify product source code (`src/**`), tests (`tests/**`), or `01-spec.md` directly.
@@ -53,4 +54,4 @@ Send `worker_done` via `orca orchestration send --environment local --json --typ
 - **Summary:** explicit `Verdict: compliant | gaps_found`, `[MUST]` coverage %, count of `gap` cards, and count of `spec-change` cards.
 - **Files Changed:** `projects/<project>/.sdd/reports/sdd-audit.md`.
 - **Checks Run:** `uv run factory trace` and code/test inspection summary.
-- **Risks / Open Questions:** blocking gaps or `spec-change` decisions requiring human review (`sdd_audit->implement` limit is 2).
+- **Risks / Open Questions:** blocking gaps or `spec-change` decisions requiring human review (`sdd_audit->implement` and `sdd_audit->spec` caps are each 2).

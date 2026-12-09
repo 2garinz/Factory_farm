@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from factory.cli.main import app
-from factory.cli.models import KANBAN_COLUMNS, STAGE_IDS, StateError
+from factory.cli.models import KANBAN_COLUMNS, STAGE_IDS, StateError, utc_now_iso
 from factory.cli.state import (
     init_project,
     load_state,
@@ -65,10 +65,23 @@ Version 1.
         owns: [src/store.py]
         subtasks: []
 """),
-    "qa": ("reports/test-report.md", "# Test Report\nOverall Status: pass\n"),
+    "qa": (
+        "reports/test-report.md",
+        "# Test Report\nOverall Status: pass\nChecklist: `.sdd/reports/qa-checklist.md`\n",
+    ),
     "sdd_audit": ("reports/sdd-audit.md", "# Audit\nVerdict: compliant\n"),
     "report": ("reports/final-report.md", "# Final report\n"),
 }
+_VALID_QA_CHECKLIST = """# QA Checklist
+
+- **Status:** executed
+
+## 2. AC Checklist (functional behavior)
+
+| ID | Check ID | REQ | Priority | Given / When / Then (short) | Method | Planned UI path / feature scenario | Result | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| CHK-AC-001 | AC-001.1 | REQ-001 | MUST | item saves | feature | save flow | pass | test-report |
+"""
 _STAGE_GATES = {"grill_me": "G1", "design_review": "G2"}
 
 
@@ -86,14 +99,32 @@ def _write_stage_evidence(project: Path, stage: str) -> None:
         if stage == "code_review":
             task.update(verdict="approve", merged_commit="b" * 40)
         save_state(project, state)
+    elif stage == "qa":
+        (project / ".sdd" / "reports" / "qa-checklist.md").write_text(
+            _VALID_QA_CHECKLIST, encoding="utf-8"
+        )
     elif stage == "sdd_audit":
         reports = project / "reports"
         reports.mkdir(exist_ok=True)
         (reports / "junit.xml").write_text(
             '<testsuite><testcase name="test_REQ-001_AC-001.1"/></testsuite>', encoding="utf-8"
         )
+        checklist = project / ".sdd" / "reports" / "qa-checklist.md"
+        if not checklist.is_file():
+            checklist.write_text(_VALID_QA_CHECKLIST, encoding="utf-8")
     elif stage == "report":
         (project / ".sdd/reports/final-report.html").write_text("<html>Final report</html>", encoding="utf-8")
+
+
+def _skip_ui_approval(project: Path, *, reason: str = "test: no visible UI") -> None:
+    """Record explicit G-UI skip so design --start can proceed in fixtures."""
+    state = load_state(project)
+    state["ui_approval"] = {
+        "status": "skipped",
+        "reason": reason,
+        "updated_at": utc_now_iso(),
+    }
+    save_state(project, state)
 
 
 def _finish_stage(project: Path, stage: str) -> None:
@@ -101,6 +132,8 @@ def _finish_stage(project: Path, stage: str) -> None:
     transition_stage(project, stage, done=True)
     if stage in _STAGE_GATES:
         update_gate(project, _STAGE_GATES[stage], approve=True)
+    if stage == "grill_me":
+        _skip_ui_approval(project)
 
 
 def _advance_until(project: Path, target: str) -> None:
@@ -217,6 +250,8 @@ def test_full_linear_stage_progression(tmp_path: Path) -> None:
         assert r_done.exit_code == 0, f"done {sid} failed: {r_done.stderr}"
         if sid in _STAGE_GATES:
             update_gate(proj_dir, _STAGE_GATES[sid], approve=True)
+        if sid == "grill_me":
+            _skip_ui_approval(proj_dir)
 
     state = load_state(proj_dir)
     assert state["current_stage"] == "report"
@@ -379,6 +414,7 @@ def test_gates_create_approve_reject(tmp_path: Path) -> None:
     )
     assert r_approve.exit_code == 0
     transition_stage(proj_dir, "grill_me", done=True)
+    _skip_ui_approval(proj_dir)
     transition_stage(proj_dir, "design", start=True)
     _finish_stage(proj_dir, "design")
     transition_stage(proj_dir, "design_review", start=True)
@@ -425,7 +461,158 @@ def test_stages_reject_missing_evidence_and_unapproved_gate(tmp_path: Path) -> N
     with pytest.raises(StateError, match="G1 must be approved"):
         transition_stage(project, "design", start=True)
     update_gate(project, "G1", approve=True)
+    with pytest.raises(StateError, match="never assessed"):
+        transition_stage(project, "design", start=True)
+    _skip_ui_approval(project)
     transition_stage(project, "design", start=True)
+
+
+def test_design_start_requires_explicit_ui_disposition(tmp_path: Path) -> None:
+    """G-UI: ui_approval None blocks design; skipped allows; pending blocks."""
+    project = init_project("ui-gate", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _finish_stage(project, "grill_me")
+    # _finish_stage(grill_me) already skipped UI; clear it to simulate forgetful Coordinator
+    state = load_state(project)
+    state["ui_approval"] = None
+    save_state(project, state)
+
+    with pytest.raises(StateError, match="never assessed"):
+        transition_stage(project, "design", start=True)
+
+    state = load_state(project)
+    state["ui_approval"] = {"status": "pending", "updated_at": utc_now_iso()}
+    save_state(project, state)
+    with pytest.raises(StateError, match="G-UI is pending"):
+        transition_stage(project, "design", start=True)
+
+    _skip_ui_approval(project)
+    transition_stage(project, "design", start=True)
+    assert load_state(project)["stages"]["design"]["status"] == "in_progress"
+
+
+def test_loopback_to_spec_resets_ui_approval(tmp_path: Path) -> None:
+    """Critical #2: sdd_audit->spec / grill_me->spec clear ui_approval and invalidate G-UI."""
+    project = init_project("ui-loop-reset", projects_dir=tmp_path)
+    _advance_until(project, "sdd_audit")
+    assert load_state(project)["ui_approval"] is not None
+
+    transition_stage(project, "sdd_audit", loop_to="spec")
+    state = load_state(project)
+    assert state["ui_approval"] is None
+    assert any(
+        e["action"] == "gate_invalidated" and "G-UI" in e["message"]
+        for e in read_events(project)
+    )
+
+    # Re-walk to design: G1 was invalidated; after re-approval design still needs ui skip/require
+    _finish_stage(project, "spec")
+    transition_stage(project, "grill_me", start=True)
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    update_gate(project, "G1", approve=True)
+    with pytest.raises(StateError, match="never assessed"):
+        transition_stage(project, "design", start=True)
+
+    # grill_me->spec also resets a prior disposition
+    _skip_ui_approval(project)
+    transition_stage(project, "grill_me", loop_to="spec")
+    assert load_state(project)["ui_approval"] is None
+    _finish_stage(project, "spec")
+    transition_stage(project, "grill_me", start=True)
+    _write_stage_evidence(project, "grill_me")
+    transition_stage(project, "grill_me", done=True)
+    update_gate(project, "G1", approve=True)
+    with pytest.raises(StateError, match="never assessed"):
+        transition_stage(project, "design", start=True)
+
+
+def test_design_review_loopback_preserves_ui_approval(tmp_path: Path) -> None:
+    """Loopback to design (after grill_me) must not clear ui_approval."""
+    project = init_project("ui-loop-keep", projects_dir=tmp_path)
+    _advance_until(project, "design_review")
+    before = load_state(project)["ui_approval"]
+    assert before is not None
+    transition_stage(project, "design_review", loop_to="design")
+    assert load_state(project)["ui_approval"] == before
+
+
+def test_approved_ui_requires_nonempty_decisions(tmp_path: Path) -> None:
+    """Major #2: approved with empty decisions blocks design."""
+    project = init_project("ui-empty-dec", projects_dir=tmp_path)
+    _advance_until(project, "grill_me")
+    _finish_stage(project, "grill_me")
+    state = load_state(project)
+    state["ui_approval"] = {
+        "status": "approved",
+        "decisions": [],
+        "updated_at": utc_now_iso(),
+    }
+    save_state(project, state)
+    with pytest.raises(StateError, match="decisions list is empty"):
+        transition_stage(project, "design", start=True)
+
+
+def test_ui_skip_rejects_empty_reason(tmp_path: Path) -> None:
+    """Major #2: factory ui skip requires a non-empty --reason."""
+    init_project("ui-skip-reason", projects_dir=tmp_path)
+    res = runner.invoke(
+        app,
+        ["ui", "skip", "ui-skip-reason", "--reason", "   ", "--projects-dir", str(tmp_path)],
+    )
+    assert res.exit_code != 0
+    detail = " ".join(
+        part
+        for part in (
+            res.stderr or "",
+            res.stdout or "",
+            str(res.exception or ""),
+        )
+        if part
+    ).lower()
+    assert "reason" in detail
+
+
+def test_ui_commands_error_exit_and_global_projects_dir(tmp_path: Path) -> None:
+    """Major #2: ui_* prints Error: on FactoryError; honors global --projects-dir."""
+    missing = runner.invoke(
+        app,
+        ["--projects-dir", str(tmp_path), "ui", "status", "no-such-ui-proj"],
+    )
+    assert missing.exit_code == 1
+    err_blob = f"{missing.stderr or ''}{missing.stdout or ''}"
+    assert "Error:" in err_blob
+
+    init_project("ui-global-dir", projects_dir=tmp_path)
+    skip = runner.invoke(
+        app,
+        [
+            "--projects-dir",
+            str(tmp_path),
+            "ui",
+            "skip",
+            "ui-global-dir",
+            "--reason",
+            "API-only MVP",
+        ],
+    )
+    assert skip.exit_code == 0, skip.stdout + (skip.stderr or "")
+    state = load_state(tmp_path / "ui-global-dir")
+    assert state["ui_approval"]["status"] == "skipped"
+    assert state["ui_approval"]["reason"] == "API-only MVP"
+
+
+def test_g3_snapshot_includes_qa_checklist_hash(tmp_path: Path) -> None:
+    """G3 artifact snapshot hashes reports/qa-checklist.md when present."""
+    from factory.cli.state import _gate_snapshot
+
+    project = init_project("g3-checklist-snap", projects_dir=tmp_path, autonomy="autonomous")
+    _advance_until(project, "report")
+    _finish_stage(project, "report")
+    state = load_state(project)
+    snap = _gate_snapshot(project, state, "G3")
+    assert "reports/qa-checklist.md" in snap["artifacts"]
+    assert "reports/final-report.html" in snap["artifacts"]
 
 
 def test_changed_spec_stales_gates_and_spec_loopback_clears_them(tmp_path: Path) -> None:
@@ -458,6 +645,7 @@ def test_autonomous_gate_checks_current_round_blockers(tmp_path: Path) -> None:
     )
     transition_stage(project, "grill_me", done=True)
     update_gate(project, "G1", approve=True)
+    _skip_ui_approval(project)
     transition_stage(project, "design", start=True)
 
 

@@ -2,9 +2,11 @@
 
 Главный принцип SDD: **спецификация — источник истины**. Код, тесты и отчёт выводятся из неё и проверяются против неё. У каждого требования есть ID (`REQ-012`), и этот ID проходит через дизайн, задачи, коммиты, тесты и отчёт.
 
+Narrative stages 0–9 (+3a Design Review) map to `factory/pipeline.yaml` / `STAGES` indexes 0–10 (`intake` … `report`).
+
 ## Общая схема
 
-Ветка 2a и G-UI — [контракт M11](11-ui-approval.md). В CLI уже есть bookkeeping (`factory ui …` + блокировка Design при `pending`); полная галерея, Orca G-UI и lint `ui_ref` — в очереди реализации.
+Ветка 2a и G-UI — [контракт M11](11-ui-approval.md). В CLI уже есть bookkeeping (`factory ui …`); Design блокируется при `ui_approval` = `null` / `pending` / `rejected` / `needs_revision`. Полная галерея, Orca G-UI и lint `ui_ref` — в очереди реализации.
 
 ```mermaid
 flowchart TD
@@ -29,10 +31,11 @@ flowchart TD
     S4 --> S5["5. Implement: TDD, параллельные воркеры"]
     S5 --> S6["6. Code review: кросс-модельное"]
     S6 -->|"changes requested, до 3 раз"| S5
-    S6 --> S7["7. QA: интеграционные и e2e тесты"]
-    S7 -->|"баг-карточки"| S5
+    S6 --> S7["7. QA: checklist-first, manual-ui / lean e2e"]
+    S7 -->|"баг-карточки, max_loops 5"| S5
     S7 --> S8["8. SDD audit: проверка соответствия"]
-    S8 -->|"drift или пробелы"| S5
+    S8 -->|"gaps → implement"| S5
+    S8 -->|"spec-change → spec"| S1
     S8 --> S9["9. Report: отчёт и релиз"]
     S9 --> G3{{"G3: приёмка человеком"}}
 ```
@@ -69,7 +72,7 @@ flowchart TD
 
 ### 2a. UI Designer и G-UI (предложение)
 
-После G1 Coordinator определяет по REQ и AC, появятся ли новые экраны или изменения видимого интерфейса. Для таких изменений [UI Designer](11-ui-approval.md) готовит сравнимые превью. После независимого ревью человек выбирает конкретный вариант и ревизию. До выбора переход к стадии 3 закрыт. Для задач без изменений UI сохраняется прямой переход G1 → 3.
+После G1 Coordinator определяет по REQ и AC, появятся ли новые экраны или изменения видимого интерфейса. Для таких изменений [UI Designer](11-ui-approval.md) готовит сравнимые превью. После независимого ревью человек выбирает конкретный вариант и ревизию. Переход к стадии 3 закрыт, пока `ui_approval` = `null` / `pending` / `rejected` / `needs_revision` (нужны `skipped` или `approved`). Для задач без изменений UI — `uv run factory ui skip <project> --reason "..."` и прямой переход G1 → 3.
 
 Architect ссылается на выбранную ревизию в `03-design.md`, Planner переносит ссылку в UI-задачи. Developer и Reviewer сверяются с ней, QA прикладывает сравнение с реализацией, Auditor проверяет связь с REQ и AC. G2 сохраняет отдельную функцию согласования архитектуры.
 
@@ -89,10 +92,10 @@ Architect ссылается на выбранную ревизию в `03-desig
 - **Выход из стадии:** проверка, что каждый `MUST`-REQ покрыт хотя бы одной задачей и в графе нет циклов.
 
 ### 5. Implement
-- **Кто:** Developer-воркеры. Модели чередуются: Claude / GPT / Gemini.
-- **Как:** каждая ready-задача запускается отдельным воркером в своём git-worktree (`--worktree new-child`). До 4 параллельно.
+- **Кто:** Developer-воркеры. Модели чередуются: Claude / GPT / Gemini / Cursor.
+- **Как:** каждая ready-задача запускается отдельным воркером в своём git-worktree (`--worktree new-child --name <slug>-<id>`, ветка `task/<slug>-<id>`). До 4 параллельно.
 - **TDD:** сначала тесты из AC задачи, потом код. Коммиты в формате `feat(REQ-012): ...`.
-- **Выход:** ветка `task/<id>`, отчёт воркера (`worker_done`): что сделано, какие тесты добавлены, что не получилось.
+- **Выход:** ветка `task/<slug>-<id>`, отчёт воркера (`worker_done`): что сделано, какие тесты добавлены, что не получилось.
 
 ### 6. Code review
 - **Кто:** Reviewer **другого вендора, чем автор** (жёсткое правило).
@@ -103,11 +106,12 @@ Architect ссылается на выбранную ревизию в `03-desig
 
 ### 7. QA
 - **Кто:** QA-агент (Gemini).
-- **Что (checklist-first):**
-  1. Сначала пишет `.sdd/reports/qa-checklist.md` по всем `[MUST]` `AC-xxx.y`, измеримым `NFR-xxx`, негативным кейсам и smoke (шаблон `factory/templates/qa-checklist.md`). Пока чеклист не `ready_for_execution`, новые QA-сюиты и вердикт `pass` запрещены.
-  2. Затем исполняет чеклист: unit/integration на покрытие AC; **e2e (Playwright) — lean**: все smoke-строки + **2–3 главных негативных** проверки (остальные негативы — integration/unit). Заполняет Result/Evidence по каждому `CHK-*`.
-  3. Пишет `.sdd/reports/test-report.md` со ссылками на ID строк чеклиста.
-- **Выход:** `qa-checklist.md` + `test-report.md`. Каждое падение → **баг-карточка** → стадия 5. Auditor на стадии 8 проверяет, что все MUST-строки чеклиста исполнены.
+- **Разделение с Developer:** юнит-тесты **функций/модулей** пишет Developer на Implement. QA **не** покрывает отдельные функции юнитами.
+- **Что (checklist-first, функциональность):**
+  1. Пишет `.sdd/reports/qa-checklist.md` по всем `[MUST]` AC / NFR / smoke / негативам. Методы строк: `manual-ui` | `e2e` | `feature` (black-box сценарий фичи) | `measure` — не `unit`.
+  2. Исполняет чеклист: проходит функциональность **руками через UI** и/или автоматизацией e2e; при API-only — feature-сценарии логики. **E2E lean:** все smoke + **2–3 главных негатива**. Юнит-сьют Developer только наблюдает (счётчики), не расширяет.
+  3. Пишет `.sdd/reports/test-report.md` со ссылками на `CHK-*`.
+- **Выход:** `qa-checklist.md` + `test-report.md`. Падение → баг → стадия 5. Auditor проверяет функциональные доказательства по MUST, не «только unit green».
 
 ### 8. SDD audit (проверка соответствия)
 - **Кто:** Auditor (GPT). Независимая модель, не писавшая код.
@@ -116,7 +120,7 @@ Architect ссылается на выбранную ревизию в `03-desig
   - код и фичи, которых нет в спеке (scope creep);
   - расхождения поведения с AC (drift);
   - нарушения NFR.
-- **Выход:** `.sdd/reports/sdd-audit.md`, вердикт `compliant` / `gaps_found`. Пробелы становятся карточками и уходят в стадию 5.
+- **Выход:** `.sdd/reports/sdd-audit.md`, вердикт `compliant` / `gaps_found`. Пробелы (`gap`) → стадия 5 (`sdd_audit->implement`, max 2); `spec-change` → Analyst / спека (`sdd_audit->spec`, max 2).
 
 ### 9. Report
 - **Кто:** Reporter (Claude) + Coordinator.
@@ -137,7 +141,7 @@ Architect ссылается на выбранную ревизию в `03-desig
 | G3 | После отчёта | Человек принимает | Человек принимает |
 | Эскалация | 3 круга ревью / 2 падения воркера | Человек решает | Человек решает |
 
-Режим задаётся в `factory/pipeline.yaml` (`autonomy: gated | autonomous`).
+Режим задаётся в `factory/pipeline.yaml` (`autonomy.default: gated | autonomous`).
 
 ## Правила возврата (loopbacks)
 
@@ -147,7 +151,8 @@ Architect ссылается на выбранную ревизию в `03-desig
 | UI review / G-UI (проект) | UI Designer | Блокер или запрос правок | После двух возвратов — Needs Human |
 | Design review | Design | Есть блокирующие замечания | 2 раунда |
 | Code review | Implement | `changes_requested` | 3 круга на задачу |
-| QA | Implement | Тест упал | Новая баг-карточка, без лимита, но с алертом при > 5 |
-| SDD audit | Implement / Spec | Gap или drift | 2 полных цикла |
+| QA | Implement | Тест упал | `max_loops: 5` (баг-карточки; escalate / alert beyond) |
+| SDD audit | Implement | Gap / drift in code or tests | 2 полных цикла |
+| SDD audit | Spec | `spec-change` (scope creep / better-than-spec) | 2 полных цикла |
 
 Если в коде найдено поведение, которое лучше спеки, Auditor не правит код молча. Он создаёт **change request к спеке**, и тот проходит через Analyst и человека. Спека остаётся источником истины.

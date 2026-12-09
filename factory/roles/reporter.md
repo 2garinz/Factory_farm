@@ -20,8 +20,8 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
 - `factory/templates/final-report.md`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/reports/final-report.md` (plus HTML export via `uv run factory report` if configured)
-- **Template:** `factory/templates/final-report.md`
+- **Output Path:** `projects/<project>/.sdd/reports/final-report.md` **and** `projects/<project>/.sdd/reports/final-report.html` (required for `factory stage … report --done` / Gate G3)
+- **Template:** `factory/templates/final-report.md`; HTML via `uv run factory report <project>`
 
 ## Step-by-Step Checklist
 1. Run deterministic CLI commands first (Windows PowerShell 5.1 syntax, no `&&`/`||`):
@@ -41,7 +41,7 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
    - **Quality:** test counts, coverage %, and bugs caught at each stage (Lint, Grill-me, Design Review, Code Review, QA, SDD Audit).
    - **Spec Deviations & Accepted Assumptions:** drawn strictly from `01-spec.md` Section 6 & Changelog and `sdd-audit.md`.
    - **Known Limitations & Next Steps:** factual remaining items / v2 scope.
-4. Run `uv run factory report` (or verify HTML generation) so both Markdown and HTML deliverables are ready for Gate `G3`.
+4. Run `uv run factory report <project>` and verify both `final-report.md` and `final-report.html` exist — HTML is required before `report --done` / Gate `G3`.
 
 ## Prohibitions
 - **NEVER hallucinate, estimate, round up, or fill in unrecorded metrics** (durations, costs, token counts, test counts, coverage %). Every number MUST come directly from `factory metrics`, `factory trace`, `test-report.md`, or `state.json`/`events.jsonl`.
@@ -50,7 +50,7 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Final Report Ready for G3" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reports/final-report.md --body-file <report_path>` containing:
-- **Summary:** confirmation that `final-report.md` (and HTML export if enabled) was generated from deterministic CLI outputs and is ready for human acceptance (`G3`).
-- **Files Changed:** `projects/<project>/.sdd/reports/final-report.md` (and HTML path if created).
+- **Summary:** confirmation that `final-report.md` and required `final-report.html` were generated from deterministic CLI outputs and are ready for human acceptance (`G3`).
+- **Files Changed:** `projects/<project>/.sdd/reports/final-report.md`, `projects/<project>/.sdd/reports/final-report.html`.
 - **Checks Run:** exact `factory trace`, `factory metrics`, and `factory report` invocations and key observed totals.
 - **Risks / Open Questions:** any `"N/A"` metrics or known limitations highlighted for Gate `G3`.

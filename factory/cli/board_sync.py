@@ -283,11 +283,36 @@ def _serialize_board_stages(state_stages: dict[str, Any]) -> list[dict[str, Any]
     return result
 
 
-def _serialize_board_gates(state_gates: dict[str, Any]) -> list[dict[str, Any]]:
-    """Convert state.json gates dict into list of gate objects compatible with UI."""
+def _gate_from_ui_approval(ui_approval: dict[str, Any]) -> dict[str, Any]:
+    """Synthesize a board G-UI entry from state.ui_approval bookkeeping."""
+    status = str(ui_approval.get("status") or "pending").lower()
+    note = ui_approval.get("reason") or ui_approval.get("note")
+    decided = ui_approval.get("updated_at") if status in {
+        "skipped",
+        "approved",
+        "rejected",
+    } else None
+    return {
+        "stage": "ui_design",
+        "status": status,
+        "mode": "human",
+        "task_id": None,
+        "orca_gate_id": None,
+        "resolved_at": decided,
+        "note": note,
+    }
+
+
+def _serialize_board_gates(
+    state_gates: dict[str, Any],
+    ui_approval: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Convert state.json gates (+ optional ui_approval → G-UI) into UI gate list."""
     result: list[dict[str, Any]] = []
     for gid in ("G1", "G-UI", "G2", "G3"):
         g = state_gates.get(gid)
+        if gid == "G-UI" and not isinstance(g, dict) and isinstance(ui_approval, dict):
+            g = _gate_from_ui_approval(ui_approval)
         if not isinstance(g, dict):
             continue
         result.append(
@@ -408,7 +433,10 @@ def sync_board(
         "orca_run_id": state.get("orca_run_id"),
         "current_stage": state.get("current_stage"),
         "stages": _serialize_board_stages(state.get("stages") or {}),
-        "gates": _serialize_board_gates(state.get("gates") or {}),
+        "gates": _serialize_board_gates(
+            state.get("gates") or {},
+            state.get("ui_approval") if isinstance(state.get("ui_approval"), dict) else None,
+        ),
         "columns": columns,
         "cards": _serialize_board_cards(cards),
         "reqs": reqs_map,

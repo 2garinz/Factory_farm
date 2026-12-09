@@ -74,7 +74,7 @@ flowchart LR
 - **Orca** — источник истины по исполнению (какие задачи есть, родитель, зависимости, кто запущен, done или failed).
 - **`state.json`** — бизнес-статус фабрики, которого нет в Orca: колонка, круг ревью, вендор автора, гейты (включая **G-UI**, если есть).
 - Колонку вычисляет sync по правилам (например, Orca-задача ready + нет воркера → `Ready`; есть ревью-воркер → `Review`).
-- UI — zero-build ES module (`factory/board/app.js` + `styles.css`); граф рисуется SVG-рёбрами поверх CSS grid узлов (`SDD_FLOW_GRAPH`).
+- UI — zero-build ES module (`factory/board/app.js` + `styles.css`); overview фазы — `SDD_FLOW_PHASES`, drill-down по стадиям/гейтам — `SDD_FLOW_GRAPH` (SVG-рёбра поверх CSS grid).
 
 ## Реализация (факт)
 
@@ -82,7 +82,7 @@ flowchart LR
 |---|---|
 | Sync / snapshot / SSE | `factory/cli/board_sync.py`, `factory board serve\|sync\|export` |
 | Hub launcher | `factory/cli/launcher.py`, `factory start`, `factory/board/hub.html` |
-| Dev Flow + Pipeline graph | `factory/board/app.js` (`SDD_FLOW_GRAPH`, `drawFlowEdges`) |
+| Dev Flow + Pipeline graph | `factory/board/app.js` (`SDD_FLOW_PHASES` overview, `SDD_FLOW_GRAPH` drill-down, `drawFlowEdges`) |
 | Статика / стили | `factory/board/index.html`, `styles.css` |
 
 > [!NOTE]

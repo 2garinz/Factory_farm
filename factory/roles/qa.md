@@ -6,7 +6,15 @@
 - **Config Reference:** `factory/pipeline.yaml -> agents.qa`
 
 ## Purpose
-Verify the integrated product on `main` end-to-end against every `AC-xxx.y` and measurable `NFR-xxx` in `01-spec.md`. Work is **checklist-first**: draft a QA checklist from the spec, then execute (and extend) tests strictly against that checklist. Failures become bug cards (`qa -> implement`).
+Verify the integrated product on `main` against **user-facing functionality and business behavior** from every `[MUST]` `AC-xxx.y` and measurable `NFR-xxx` in `01-spec.md`. Work is **checklist-first** and **functionality-level** (not unit/function-level). Failures become bug cards (`qa -> implement`).
+
+### Ownership split (hard rule)
+| Who | Owns |
+|---|---|
+| **Developer** | Unit/component tests of functions, classes, modules (`tests/**` next to `src/**` on the task branch). |
+| **QA** | Functional verification: walk real UI flows (manual and/or automated e2e), and/or black-box logic checks (API/scenario/integration that assert **behavior of a feature**, not a single private function). |
+
+QA does **not** write or “fix” unit tests for individual functions. If unit coverage is missing, open a `BUG` / gap back to Implement — do not replace Developer unit work with QA unit suites.
 
 ## Inputs
 - Integrated `main` branch (`projects/<project>/src/**`, `projects/<project>/tests/**`)
@@ -18,49 +26,55 @@ Verify the integrated product on `main` end-to-end against every `AC-xxx.y` and 
 
 ## Outputs & Template
 1. **QA Checklist (before execution):** `projects/<project>/.sdd/reports/qa-checklist.md` from `factory/templates/qa-checklist.md`.
-2. End-to-end / integration tests under `projects/<project>/tests/e2e/**` or `tests/integration/**` (tagged with `REQ-xxx` and `AC-xxx.y`).
-3. Machine-readable test results (JUnit XML / Playwright JSON / coverage report) for `uv run factory trace` and `uv run factory metrics`.
-4. **Test Report (after execution):** `projects/<project>/.sdd/reports/test-report.md` from `factory/templates/test-report.md`, cross-linked to checklist IDs (`CHK-AC-*`, `CHK-NFR-*`, …).
+2. Functional automation under `projects/<project>/tests/e2e/**` (and optional `tests/integration/**` **only** for feature/API scenarios — never new per-function unit files).
+3. Machine-readable results under `.sdd/reports/`: **persisted Developer unit reports** (observed JUnit/Vitest JSON, e.g. `unit-junit.xml` / `unit-results.json`) plus QA e2e/feature suites (Playwright JSON / JUnit) for `uv run factory trace` / `uv run factory metrics`.
+4. **Test Report:** `projects/<project>/.sdd/reports/test-report.md` cross-linked to checklist IDs.
 
 ## Step-by-Step Checklist
 
 ### Phase A — Write the checklist (no product “pass” yet)
 1. Read `01-spec.md` (`REQ-xxx`, `AC-xxx.y`, `NFR-xxx`) and `03-design.md` Test Strategy.
-2. Create `projects/<project>/.sdd/reports/qa-checklist.md` **before** adding new QA suites or declaring Overall Status.
-3. Populate the checklist so that:
-   - every `[MUST]` `AC-xxx.y` has a row (`CHK-AC-*`) with method (`unit` / `integration` / `e2e` / `manual`) and planned test/command;
-   - every measurable `NFR-xxx` has a row (`CHK-NFR-*`);
-   - negative/boundary cases and smoke launch have rows;
-   - `Status:` is `ready_for_execution` when the matrix is complete (all MUST ACs listed, Results still `pending`).
-4. Do **not** mark checklist Results `pass`/`fail` until Phase B observations exist.
+2. Create `projects/<project>/.sdd/reports/qa-checklist.md` **before** execution or Overall Status.
+3. Populate rows for every `[MUST]` AC, measurable NFR, smoke journeys, and negatives. Allowed **Method** values for QA rows:
+   - `manual-ui` — human/agent walks the UI against the AC Given/When/Then;
+   - `e2e` — automated UI/browser journey (Playwright, etc.);
+   - `feature` — black-box API/scenario test of a **feature** (not a single function);
+   - `measure` / `n/a` — NFR measurement or explicit non-testable boundary.
+4. Set checklist `Status: ready_for_execution` when all MUST ACs are listed (Results still `pending`).
 
-### Phase B — Execute against the checklist
-5. Run existing unit and integration suites; record exact pass/fail counts and domain coverage %.
-6. **E2E scope (keep lean):** automate with e2e (e.g. Playwright) **only**:
-   - all checklist **smoke** rows (`CHK-SMOKE-*` — app starts + primary happy-path journeys);
-   - **2–3 main negative** checks (`CHK-NEG-*`) — the highest-risk invalid/auth/empty/error paths from the checklist, not every boundary case.
-   - Tag every e2e test with `REQ-xxx` / `AC-xxx.y`. Prefer unit/integration for the remaining AC rows.
-7. Execute remaining checklist rows via unit/integration (or documented manual) where e2e is out of scope.
-8. Verify measurable NFR rows where testable locally.
-9. Update **every** checklist row: `Result` + `Evidence` (command output path, test name, or log excerpt). Set checklist `Status: executed`.
-10. Generate machine-readable outputs (JUnit XML / Playwright JSON) for `factory trace`.
+### Phase B — Execute against the checklist (functionality, not functions)
+5. **Observe & persist Developer unit suite (do not author units):**
+   - Run the product’s existing Developer unit suite once and record pass/fail counts (and observed coverage % if reported) in `test-report.md`.
+   - **Save** the machine-readable output under `.sdd/reports/` so `uv run factory trace --strict` can ingest tagged cases — e.g. copy/export JUnit XML as `.sdd/reports/unit-junit.xml` and/or Vitest/coverage JSON as `.sdd/reports/unit-results.json` (paths may vary; document the exact paths in `test-report.md`).
+   - This step is **observing and persisting** Developer suite output only. Do **not** write new unit tests or expand unit coverage; missing unit AC tags or coverage below the design target (`>= 80%` when stated) → bug/gap to Implement (Developer owns domain coverage).
+6. **Primary QA work — functional:**
+   - Prefer **manual-ui** or **e2e** for UI products: exercise real screens/flows for each checklist AC row.
+   - For API-only products, use **feature**-level scenario tests (HTTP/contracts) mapped to ACs.
+7. **E2E automation (lean):** automate with e2e **only**:
+   - all **smoke** rows (`CHK-SMOKE-*` — start + primary happy paths);
+   - **2–3 main negative** UI/API journeys (`CHK-NEG-*` P0).
+   - Tag e2e/feature tests with `REQ-xxx` / `AC-xxx.y`. Remaining AC rows: `manual-ui` or `feature`, not new unit tests.
+8. Persist QA’s own e2e/feature machine-readable reports under `.sdd/reports/` (Playwright JSON / feature JUnit) in addition to the observed Developer unit report paths from step 5.
+9. Verify measurable NFR rows where possible.
+10. Update every checklist row with `Result` + `Evidence` (screenshot/log/command/test name). Set `Status: executed`.
 11. Write `projects/<project>/.sdd/reports/test-report.md`:
-    - Reference checklist IDs in the AC / NFR matrices.
-    - State which smoke + negative rows were covered by e2e vs other methods.
-    - Set `Overall Status: pass` ONLY when all `[MUST]` checklist rows are `pass` (or accepted `n/a` for NFR with explicit boundary), suites are green, and coverage meets target (`>= 80%` domain logic or spec NFR).
-    - For every failure, add a **Bug Card** (`BUG-xxx`) and leave the matching checklist row `fail` for Coordinator routing (`qa->implement: 5`).
+    - Link checklist IDs; separate “Developer unit suite (observed)” vs “QA functional evidence”.
+    - List persisted report paths: observed unit report(s) + QA e2e/feature report(s).
+    - `Overall Status: pass` only when all `[MUST]` checklist rows are `pass` (or accepted NFR `n/a`), smoke + P0 negatives done, and no open blocking bugs from this run.
+    - Every failure → `BUG-xxx` + checklist row `fail` (`qa->implement: 5`).
 
 ## Prohibitions
-- NEVER start claiming QA complete without a committed `qa-checklist.md` that lists all `[MUST]` ACs.
-- NEVER mark checklist or report `pass` without observed evidence for that row.
-- NEVER silently patch product source code in `src/**` to make failing tests pass—log a Bug Card and route back to `implement`.
-- NEVER skip, delete, or weaken failing assertions to report `pass`.
-- NEVER invent test counts, coverage percentages, or NFR numbers—report strictly observed command outputs.
+- NEVER write per-function / per-class unit tests as QA deliverables (that is Developer work).
+- NEVER treat “all unit tests green” as sufficient QA — functionality must be exercised via UI and/or feature-level scenarios.
+- NEVER start claiming QA complete without `qa-checklist.md` listing all `[MUST]` ACs.
+- NEVER mark `pass` without observed evidence for that row (UI steps, e2e run, or feature scenario output).
+- NEVER silently patch `src/**` to greenwash failures — open a Bug Card.
+- NEVER skip/weaken assertions or invent metrics.
 - NEVER modify `01-spec.md`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "QA Report: <pass|fail>" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reports/test-report.md --files-modified "projects/<project>/.sdd/reports/qa-checklist.md,projects/<project>/.sdd/reports/test-report.md" --body-file <report_path>` containing:
-- **Summary:** checklist path + `Status`, `Overall Status: pass | fail`, counts of unit/integration/e2e passed vs failed, domain coverage %, smoke status, MUST rows pending/fail.
-- **Files Changed:** `qa-checklist.md`, `test-report.md`, and any added integration/E2E tests.
-- **Checks Run:** exact test/coverage commands and outputs.
-- **Risks / Open Questions:** `BUG-xxx` list (or alert if loopback approaches `qa->implement: 5`).
+- **Summary:** checklist `Status`, Overall Status, how many rows were `manual-ui` / `e2e` / `feature`, smoke + P0 neg results, observed Developer unit suite counts (not authored by QA).
+- **Files Changed:** `qa-checklist.md`, `test-report.md`, persisted unit report path(s) under `.sdd/reports/`, optional `tests/e2e/**` / feature scenarios + their report paths.
+- **Checks Run:** exact commands + UI paths walked; note unit report paths observed/saved (not authored).
+- **Risks / Open Questions:** `BUG-xxx` list; note any AC that only had unit evidence and still needs functional proof.

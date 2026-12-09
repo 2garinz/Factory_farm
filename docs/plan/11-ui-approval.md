@@ -1,12 +1,12 @@
 # 11. Выбор интерфейса до разработки
 
-**Статус — контракт M11 в плане и bookkeeping в CLI.** Флоу описан в [02-sdd-flow.md](02-sdd-flow.md); роль — `factory/roles/ui_designer.md`; конфиг — `agents.ui_designer` / `ui_approval` в `factory/pipeline.yaml`. Команды `uv run factory ui skip|require|approve|status` пишут `state.ui_approval`, а `require_ui_approval` блокирует переход к Design при `pending`. Полная галерея, Orca `gate-create` для G-UI, lint `ui_ref` и сверка QA с эталоном — ещё в очереди реализации. Пилоты Coffee Memory / Todo Focus не требуют пересогласования.
+**Статус — контракт M11 в плане и bookkeeping в CLI.** Флоу описан в [02-sdd-flow.md](02-sdd-flow.md); роль — `factory/roles/ui_designer.md`; конфиг — `agents.ui_designer` / `ui_approval` в `factory/pipeline.yaml`. Команды `uv run factory ui skip|require|approve <project>` пишут `state.ui_approval`; `uv run factory ui status <project>` только читает. `require_ui_approval` блокирует Design при `null` / `pending` / `rejected` / `needs_revision`. **`ui_approval: null` не считается пропуском:** после G1 Coordinator обязан явно вызвать `uv run factory ui skip <project> --reason "..."` или `uv run factory ui require <project> ...` — иначе `design --start` падает с `StateError`. Полная галерея, Orca `gate-create` для G-UI, lint `ui_ref` и сверка QA с эталоном — ещё в очереди реализации. Пилоты Coffee Memory / Todo Focus не требуют пересогласования.
 
 ## Что увидит человек
 
 После G1 и до архитектуры Coordinator присылает в Orca ссылку на локальную галерею. Человек открывает два или три варианта одного сценария рядом, переключает состояния и размеры экрана, читает короткую рекомендацию и выбирает вариант прямо в гейте Orca. Доска показывает превью и статус, решение записывает Coordinator по ответу из Orca.
 
-**Пример для Coffee Memory.** На планшете бариста создаёт рецепт по [REQ-004 и AC-004.1–3](../../projects/coffee-memory/.sdd/01-spec.md). Во всех вариантах одинаковые поля, данные и правила валидации. Для сравнения показаны заполненная форма, ошибка обязательного поля и карточка после сохранения.
+**Пример для Coffee Memory.** На планшете бариста создаёт рецепт по REQ-004 и AC-004.1–3 (поля/валидация из утверждённой спеки продукта). Во всех вариантах одинаковые поля, данные и правила валидации. Для сравнения показаны заполненная форма, ошибка обязательного поля и карточка после сохранения.
 
 | Вариант | Что видно на превью | Что стоит проверить |
 |---|---|---|

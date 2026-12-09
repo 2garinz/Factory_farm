@@ -258,6 +258,12 @@ loopbacks:
     trigger: coverage_gap_or_drift
     max_loops: 2
     on_exceed: escalate_to_blocked
+  sdd_audit->spec:
+    from: sdd_audit
+    to: spec
+    trigger: spec_change_or_source_of_truth_drift
+    max_loops: 2
+    on_exceed: escalate_to_blocked
 
 gates:
   G1:

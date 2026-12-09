@@ -8,11 +8,11 @@
 | Grill-me | Interrogator (GPT) | Двусмысленности, противоречия, пропуски в спеке |
 | Design review | Gemini | REQ без места в архитектуре, оверинжиниринг |
 | Plan lint | `factory lint tasks` | MUST-REQ без задачи, циклы в DAG, L-задачи без сабтасков, пересечение `owns` у параллельных задач |
-| TDD в задаче | Developer | Регрессии на уровне юнитов |
-| Кросс-ревью | Reviewer ≠ вендор автора | Логика, безопасность, соответствие AC и design |
+| TDD в задаче | Developer | Юнит/компонент: отдельные функции и модули по AC |
+| Кросс-ревью | Reviewer ≠ вендор автора | Логика, безопасность, осмысленность unit-тестов, AC/design |
 | CI | GitHub Actions: lint, typecheck, unit, coverage | Сломанная сборка после мержа |
-| QA | Gemini: `qa-checklist.md` → прогон; e2e = smoke + 2–3 главных негатива | Пропуски в плане, раздутый/дырявый e2e, integration-баги |
-| SDD audit | Auditor (GPT) | Пробелы в покрытии, неисполненный QA-чеклист, scope creep, drift |
+| QA | Gemini: чеклист → **функциональность** (manual UI / e2e / feature); e2e = smoke + 2–3 негатива; без QA-unit | Пропуск UI-проверок, подмена QA юнитами, дыры в smoke/негативах |
+| SDD audit | Auditor (GPT) | Нет функционального доказательства AC, пустой чеклист, drift, creep |
 
 ## Матрица трассируемости
 

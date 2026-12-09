@@ -2235,6 +2235,7 @@ const SDD_FLOW_GRAPH = {
     { from: 'qa', to: 'implement', kind: 'loop', label: 'bugs' },
     { from: 'sdd_audit', to: 'report' },
     { from: 'sdd_audit', to: 'implement', kind: 'loop', label: 'gaps' },
+    { from: 'sdd_audit', to: 'spec', kind: 'loop', label: 'spec-change' },
     { from: 'report', to: 'G3' },
   ],
 };

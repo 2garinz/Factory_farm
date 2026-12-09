@@ -1,8 +1,9 @@
 """UI approval gate helpers (M11 / G-UI).
 
-Until the full UI Designer flow is implemented, projects without an assessed
-UI requirement pass through. When ``state["ui_approval"]`` records a pending
-or rejected decision, design and later stages stay blocked.
+Coordinator must record an explicit disposition after G1 via
+``factory ui skip <project>`` or ``factory ui require <project>``. When
+``state["ui_approval"]`` is unset (``None``), or records a pending /
+rejected / needs_revision decision, design and later stages stay blocked.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ def _ui_state(state: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def require_ui_approval(project_dir: Path, state: dict[str, Any]) -> None:
-    """Enforce G-UI before design when UI work was marked required.
+    """Enforce explicit G-UI disposition before design.
 
     ``project_dir`` is reserved for future manifest/hash checks against
     ``.sdd/ui/`` artifacts described in ``docs/plan/11-ui-approval.md``.
@@ -27,9 +28,21 @@ def require_ui_approval(project_dir: Path, state: dict[str, Any]) -> None:
     _ = project_dir
     info = _ui_state(state)
     if info is None:
-        return
+        raise StateError(
+            "UI approval was never assessed (ui_approval is null). "
+            "After G1 run `uv run factory ui skip <project> --reason ...` or "
+            "`uv run factory ui require <project> ...` before design."
+        )
     status = str(info.get("status") or "").lower()
-    if status in {"", "skipped", "approved"}:
+    if status == "skipped":
+        return
+    if status == "approved":
+        if not approved_ui_refs(project_dir, state):
+            raise StateError(
+                "ui_approval status is 'approved' but the decisions list is empty. "
+                "Record at least one decision via `uv run factory ui approve "
+                "<project> --group ... --decision ui/decisions/<gate-id>.json`."
+            )
         return
     if status == "pending":
         raise StateError(
@@ -50,7 +63,7 @@ def approved_ui_refs(project_dir: Path, state: dict[str, Any]) -> list[dict[str,
 
     Each item: ``{"group": str, "decision": str}`` where ``decision`` is a
     path fragment (for example ``ui/decisions/<gate-id>.json``) expected in
-    ``03-design.md``. Empty when UI was skipped or not assessed.
+    ``03-design.md``. Empty when UI was skipped or not approved.
     """
     _ = project_dir
     info = _ui_state(state)

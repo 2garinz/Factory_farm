@@ -20,7 +20,7 @@
 | **Planner** | 4 | `antigravity` (Gemini) | Длинный контекст: видит спеку и дизайн целиком | `04-tasks.yaml` |
 | **Developer** | 5 | ротация `claude` / `codex` / `antigravity` / `cursor` | Демо мультимодельности, балансировка лимитов | код, тесты |
 | **Code Reviewer** | 6 | вендор ≠ автор | Правило кросс-ревью | `reviews/<task>-r<N>.md` |
-| **QA Engineer** | 7 | `antigravity` (Gemini) | чеклист по AC → e2e/integration | `reports/qa-checklist.md`, `reports/test-report.md` |
+| **QA Engineer** | 7 | `antigravity` (Gemini) | чеклист → функциональность (UI/e2e/feature), не unit функций | `reports/qa-checklist.md`, `reports/test-report.md` |
 | **SDD Auditor** | 8 | `codex` (GPT) | Независим от Analyst и Architect | `reports/sdd-audit.md` |
 | **Reporter** | 9 | `claude` | Хорошо собирает итоговые документы | `reports/final-report.md` |
 
@@ -51,7 +51,9 @@ author = antigravity -> reviewer = cursor
 author = cursor      -> reviewer = claude
 ```
 
-Это круговая схема из четырёх вендоров (Claude, GPT/Codex, Gemini, Cursor): нагрузка распределяется равномерно.
+Это круговая схема из четырёх вендоров (Claude, GPT/Codex, Gemini, Cursor): нагрузка распределяется равномерно. Карта в `factory/pipeline.yaml` — default SoT.
+
+**Claude unavailable:** Coordinator may run as `cursor`. Edit `factory/pipeline.yaml` to override `agents.analyst` / `agents.architect` / `agents.reporter` and temporarily adjust `cross_review_map` so `cursor` does not require Claude as sole reviewer (e.g. `cursor -> antigravity`). Note: `DEFAULT_VENDOR_ROTATION` / `plan_to_orca` may still include `claude` until those mappings are overridden in `pipeline.yaml`.
 
 ## Контракт воркера
 
@@ -64,7 +66,7 @@ REQS: REQ-007 (AC-007.1, AC-007.2)
 READ: projects/coffee-memory/.sdd/01-spec.md#REQ-007, 03-design.md#recipes-api
 OWN FILES: src/recipes/**, tests/recipes/**
 DO: TDD. Сначала тесты по AC, потом код. Коммит "feat(REQ-007): ..."
-DONE WHEN: тесты по AC зелёные, lint ok, ветка task/T-014 запушена
+DONE WHEN: тесты по AC зелёные, lint ok, ветка task/coffee-memory-T-014 запушена
 REPORT (worker_done): summary, files changed, tests added, risks, open questions
 ```
 

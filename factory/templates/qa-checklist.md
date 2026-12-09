@@ -7,52 +7,54 @@
 - **Date drafted:** {{DATE}}
 - **Status:** draft | ready_for_execution | executed
 
-> Draft this checklist **before** writing or running new QA suites.
-> Every `[MUST]` `AC-xxx.y` and every measurable `NFR-xxx` MUST appear as a row.
-> During execution, fill **Result** / **Evidence** only from observed runs (never invent).
+> Draft **before** execution. Rows verify **functionality** (UI journeys / feature behavior), not individual functions.
+> Unit/function coverage is **Developer** responsibility — QA only records observed unit-suite totals, does not add unit tests.
+> Methods allowed: `manual-ui` | `e2e` | `feature` | `measure` | `n/a`.
+> Pick **one** concrete method per row (do not write `e2e + manual-ui` or `manual-ui / e2e / feature`).
 
 ## 1. Scope
 - **Build under test:** `main` @ {{COMMIT_SHA}}
-- **In scope:** {{SCOPE_IN}}
-- **Out of scope / deferred:** {{SCOPE_OUT}}
+- **In scope (features / journeys):** {{SCOPE_IN}}
+- **Out of scope:** {{SCOPE_OUT}}
+- **Developer unit suite (observed, not authored by QA):** `{{UNIT_CMD}}` → {{UNIT_PASS}}/{{UNIT_TOTAL}}
 
-## 2. AC Checklist (functional)
+## 2. AC Checklist (functional behavior)
 
-| ID | Check ID | REQ | Priority | Given / When / Then (short) | Method | Planned test / command | Result | Evidence |
+| ID | Check ID | REQ | Priority | Given / When / Then (short) | Method | Planned UI path / feature scenario | Result | Evidence |
 |---|---|---|---|---|---|---|---|---|
-| CHK-AC-001 | AC-001.1 | REQ-001 | MUST | {{AC_SUMMARY}} | unit / integration / e2e / manual | `{{PLANNED_TEST}}` | pending / pass / fail / blocked | {{EVIDENCE}} |
+| CHK-AC-001 | AC-001.1 | REQ-001 | MUST | {{AC_SUMMARY}} | e2e | {{PLANNED_JOURNEY}} | pending / pass / fail / blocked | {{EVIDENCE}} |
 
 ## 3. NFR Checklist
 
-| ID | Check ID | Metric / target | Method | Planned command | Result | Evidence |
+| ID | Check ID | Metric / target | Method | Planned check | Result | Evidence |
 |---|---|---|---|---|---|---|
-| CHK-NFR-001 | NFR-001 | {{NFR_TARGET}} | measure / smoke / N/A | `{{PLANNED_CMD}}` | pending / pass / fail / n/a | {{EVIDENCE}} |
+| CHK-NFR-001 | NFR-001 | {{NFR_TARGET}} | measure / n/a | `{{PLANNED_CMD}}` | pending / pass / fail / n/a | {{EVIDENCE}} |
 
-## 4. Negative & Boundary Cases
+## 4. Negative scenarios (functionality)
 
-Mark **2–3 highest-risk** negatives as `Method: e2e` (required e2e coverage). Other negatives → `integration` / `unit` / `manual`.
+Mark **2–3 highest-risk** as `e2e` or `manual-ui` P0. Others may be `feature` / `manual-ui`. Do **not** use unit methods here.
 
-| ID | Scenario | Related AC | Method | E2E priority | Planned test | Result | Evidence |
+| ID | Scenario | Related AC | Method | E2E priority | Planned journey | Result | Evidence |
 |---|---|---|---|---|---|---|---|
-| CHK-NEG-001 | {{NEG_SCENARIO}} | AC-xxx.y | e2e | P0 (must e2e) | `{{PLANNED_TEST}}` | pending / pass / fail / blocked | {{EVIDENCE}} |
-| CHK-NEG-002 | {{NEG_SCENARIO}} | AC-xxx.y | e2e | P0 (must e2e) | `{{PLANNED_TEST}}` | pending / pass / fail / blocked | {{EVIDENCE}} |
-| CHK-NEG-003 | {{NEG_SCENARIO}} | AC-xxx.y | integration | — | `{{PLANNED_TEST}}` | pending / pass / fail / blocked | {{EVIDENCE}} |
+| CHK-NEG-001 | {{NEG_SCENARIO}} | AC-xxx.y | e2e | P0 | {{PLANNED_JOURNEY}} | pending / pass / fail / blocked | {{EVIDENCE}} |
+| CHK-NEG-002 | {{NEG_SCENARIO}} | AC-xxx.y | manual-ui | P0 | {{PLANNED_JOURNEY}} | pending / pass / fail / blocked | {{EVIDENCE}} |
+| CHK-NEG-003 | {{NEG_SCENARIO}} | AC-xxx.y | feature | — | {{PLANNED_JOURNEY}} | pending / pass / fail / blocked | {{EVIDENCE}} |
 
-## 5. Smoke / Launch (all rows → e2e or launch automation)
+## 5. Smoke / primary journeys
 
-| ID | Check | Command / steps | Expected | Method | Result | Evidence |
+| ID | Check | UI / launch steps | Expected | Method | Result | Evidence |
 |---|---|---|---|---|---|---|
-| CHK-SMOKE-001 | App starts healthy | `{{SMOKE_CMD}}` | {{SMOKE_EXPECTED}} | e2e / smoke | pending / pass / fail | {{EVIDENCE}} |
-| CHK-SMOKE-002 | Primary happy path | {{PRIMARY_FLOW}} | {{FLOW_EXPECTED}} | e2e | pending / pass / fail | {{EVIDENCE}} |
+| CHK-SMOKE-001 | App starts healthy | `{{SMOKE_CMD}}` | {{SMOKE_EXPECTED}} | e2e / manual-ui | pending / pass / fail | {{EVIDENCE}} |
+| CHK-SMOKE-002 | Primary happy path | {{PRIMARY_FLOW}} | {{FLOW_EXPECTED}} | e2e / manual-ui | pending / pass / fail | {{EVIDENCE}} |
 
-## 6. Coverage gates (pre-declare)
+## 6. Coverage gates
 
 | Gate | Target | Notes |
 |---|---|---|
-| Domain logic coverage | >= 80% (or spec NFR) | {{COVERAGE_NOTES}} |
-| All `[MUST]` AC rows | Result ≠ pending | Blocking for Overall Status: pass |
-| E2E minimum | All `CHK-SMOKE-*` + 2–3 P0 `CHK-NEG-*` automated in e2e | Do not balloon e2e beyond this without design note |
-| Checklist ↔ report | Every CHK-* referenced in `test-report.md` | Auditor verifies |
+| All `[MUST]` AC rows | Result ≠ pending; method ≠ unit | Functional proof required |
+| E2E / manual-ui minimum | All `CHK-SMOKE-*` + 2–3 P0 `CHK-NEG-*` | Lean browser/UI coverage |
+| No QA unit authorship | QA did not add per-function unit tests | Gaps → bug to Implement |
+| Checklist ↔ report | Every CHK-* in `test-report.md` | Auditor verifies |
 
 ## 7. Execution log
 - **Started:** {{EXEC_STARTED}}

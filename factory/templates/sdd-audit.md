@@ -28,7 +28,16 @@ Verdict: compliant | gaps_found
 |---|---|---|---|---|
 | SC-001 | spec-change | `{{FILES_OR_SYMBOLS}}` | {{SCOPE_CREEP_DESC}} | `add_to_spec` / `remove_code` |
 
-## 5. NFR & Governance Hygiene
+## 5. QA Checklist Functional Audit
+| Check | Expected | Observed | Finding |
+|---|---|---|---|
+| `qa-checklist.md` exists + `Status: executed` | yes | {{CHK_STATUS}} | {{CHK_NOTE}} |
+| Every `[MUST]` AC has `CHK-AC-*` with Result ≠ pending | yes | {{MUST_ROWS}} | {{MUST_NOTE}} |
+| MUST methods are functional (`manual-ui` / `e2e` / `feature`) | no unit-only MUST rows | {{METHOD_AUDIT}} | {{METHOD_NOTE}} |
+| Smoke + 2–3 P0 negatives have UI/e2e / `manual-ui` evidence | yes | {{SMOKE_NEG}} | {{SMOKE_NOTE}} |
+| `test-report.md` links checklist IDs | yes | {{REPORT_LINKS}} | {{REPORT_NOTE}} |
+
+## 6. NFR & Governance Hygiene
 - **NFRs Verified or Accounted:** {{NFR_AUDIT_STATUS}}
 - **Cross-vendor Reviews Verified (`author != reviewer`):** {{CROSS_REVIEW_AUDIT_STATUS}}
 - **Git Commit Trailers (`REQ-xxx`, `Task: T-xxx`):** {{COMMIT_TRAILER_AUDIT_STATUS}}

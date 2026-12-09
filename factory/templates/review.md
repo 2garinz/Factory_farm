@@ -1,4 +1,4 @@
-# Review {{TASK_ID}} round {{ROUND}} — reviewer: {{REVIEWER_VENDOR}}, author: {{AUTHOR_VENDOR}}
+# Review {{TASK_ID}} round {{ROUND}} - reviewer: {{REVIEWER_VENDOR}}, author: {{AUTHOR_VENDOR}}
 
 - **Project:** {{PROJECT_NAME}}
 - **Branch:** {{BRANCH}}

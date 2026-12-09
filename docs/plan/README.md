@@ -2,8 +2,8 @@
 
 **Factory Farm** — автономная фабрика ИИ-агентов. Она ведёт продукт от брифа до готового результата по **Spec-Driven Development (SDD)**: спецификация → допрос (grill-me) → дизайн → декомпозиция → разработка → код-ревью → тесты → проверка соответствия спеке → отчёт.
 
-Агенты не локальные: все запускаются через **Orca** (`orca orchestration`), используются три провайдера:
-**Claude** (`--agent claude`), **GPT** (`--agent codex`), **Google Gemini** (`--agent antigravity`).
+Агенты не локальные: все запускаются через **Orca** (`orca orchestration`), используются четыре провайдера:
+**Claude** (`--agent claude`), **GPT** (`--agent codex`), **Google Gemini** (`--agent antigravity`), **Cursor** (`--agent cursor`).
 
 Цель проекта — портфолио для фриланса: показать, что я умею строить мультиагентные системы с контролем качества, а не просто «попросил ChatGPT написать код».
 
@@ -20,7 +20,7 @@
 |---|---|---|
 | 01 | [01-vision-and-scope.md](01-vision-and-scope.md) | Цели, рамки, критерии успеха, что показываем заказчикам |
 | 02 | [02-sdd-flow.md](02-sdd-flow.md) | **Флоу фабрики по SDD**: стадии, гейты, артефакты, циклы возврата |
-| 03 | [03-agents-and-roles.md](03-agents-and-roles.md) | Роли агентов, распределение по Claude / GPT / Gemini, кросс-модельное ревью |
+| 03 | [03-agents-and-roles.md](03-agents-and-roles.md) | Роли агентов, распределение по Claude / GPT / Gemini / Cursor, кросс-модельное ревью |
 | 04 | [04-orca-orchestration.md](04-orca-orchestration.md) | Как это реализуется на Orca: Run, Task DAG, воркеры, гейты, сообщения |
 | 05 | [05-kanban-board.md](05-kanban-board.md) | Dev Flow graph + Columns, Pipeline, карточки, sync/SSE |
 | 06 | [06-artifacts-and-templates.md](06-artifacts-and-templates.md) | Структура репозитория, шаблоны spec / questions / design / tasks / review / report |
@@ -54,7 +54,8 @@ flowchart TD
     R --> T[Тесты / QA]
     T -->|баги| I
     T --> V[Проверка SDD]
-    V -->|расхождения| I
+    V -->|gaps| I
+    V -->|spec-change| S
     V --> F[Отчёт]
     F --> H2{{"Гейт G3: приёмка"}}
     H2 -->|Принято| L[Релиз]

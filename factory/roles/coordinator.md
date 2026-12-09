@@ -35,7 +35,7 @@ Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and che
 7. `uv run factory dispatch <project> --task <task_id> [--max-parallel 4] [--retry-of <dispatch_id>] [--live | --dry-run]` — Enforce `max_parallel_workers`, render spec, start/retry worker via Orca (`worker_dispatched` / `worker_retried`), and update card state.
 8. `uv run factory orca send|ask|reply|worker-read <project> ...` — Wrap Orca messaging/transcripts (`--body-file`, `--environment local --json`) and append `orca_sent` / `orca_asked` / `orca_replied` / `orca_worker_read` events to `events.jsonl`.
 9. `uv run factory pick-reviewer <project> --task <task_id>` — Deterministically select `reviewer_vendor != author_vendor` via `cross_review_map` (`claude -> codex -> antigravity -> cursor -> claude`).
-10. `uv run factory worktree create|commit|list <project> ...` — Provision isolated `.factory/worktrees/<project>-<task_id>` worktrees, enforce `owns` globs on commit with agent attribution (`Factory Developer (<vendor>)`), and emit git trailers.
+10. `uv run factory worktree create|commit|list <project> ...` — Provision isolated `.factory/worktrees/<slug>-<task_id>` worktrees (branch `task/<slug>-<task_id>`), enforce `owns` globs on commit with agent attribution (`Factory Developer (<vendor>)`), and emit git trailers.
 11. `uv run factory merge <project> <task_id> [--target main] [--cleanup/--no-cleanup]` — Enforce cross-vendor approval (`verdict == "approve"` and `reviewer_vendor != author_vendor`), execute `--no-ff` merge with `Factory Integrator (coordinator)` attribution and trailers, remove the worktree/branch, and move the card to `done`.
 12. `uv run factory card ...` — Create or update Kanban cards (`epic`, `task`, `subtask`, `bug`, `gap`, `spec-change`), columns, review rounds, and artifacts in `state.json`. On QA stage, ensure workers produce `reports/qa-checklist.md` **before** execution and `reports/test-report.md` after (checklist-first).
 13. `uv run factory event ...` — Append structured lifecycle events (`stage`, `card`, `agent`, `action`, `ts`) to `events.jsonl`.
@@ -59,15 +59,18 @@ Always include `--environment local --json` on every Orca command and pass multi
    orca orchestration task-list --environment local --ready --json
    ```
 4. **Launch Workers (respect `max_parallel_workers: 4`):**
-   - Single-worktree stage roles (`analyst`, `interrogator`, `architect`, `design_reviewer`, `planner`, `qa`, `auditor`, `reporter`):
+   - **Prefer factory wrappers for Implement / Review** so worktrees go through `ensure_task_worktree` (do **not** bypass with raw `orca worker-start --worktree new-child` for product tasks):
      ```powershell
-     orca orchestration worker-start --environment local --json --spec-file .factory/tmp/<role>.md --task-title "<Stage>: <Project>" --worktree current --agent <agent>
+     uv run factory worktree create <project> <T-id>
+     uv run factory dispatch <project> --task <T-id>
+     uv run factory pick-reviewer <project> --task <T-id>
      ```
-   - Parallel Developer tasks (`implement`): use isolated child worktree and vendor rotation `[claude, codex, antigravity, cursor]`:
+   - Stage roles (`analyst`, `interrogator`, `ui_designer`, `architect`, `design_reviewer`, `planner`, `qa`, `auditor`, `reporter`) may use `worker-start --worktree current` after rendering a spec:
      ```powershell
-     orca orchestration worker-start --environment local --json --task <orca_task_id> --worktree new-child --name task-<T-id> --agent <rotated_vendor>
+     uv run factory spec-file <project> --role <role>
+     orca orchestration worker-start --environment local --json --spec-file projects/<project>/.sdd/specs/<role>.md --task-title "<Stage>: <Project>" --worktree current --agent <agent>
      ```
-   - Cross-vendor Reviewer (`code_review`): pick vendor with `uv run factory pick-reviewer <T-id>` and launch with `--worktree current` (or review target worktree read-only).
+   - Cross-vendor Reviewer (`code_review`): pick vendor with `uv run factory pick-reviewer <project> --task <T-id>` and launch with `--worktree current` (or review target worktree read-only) — still prefer factory dispatch/helpers over ad-hoc worker-start that skips worktree bookkeeping.
    - Note: Pass `--model <id> --effort <level>` only when `model` in `factory/pipeline.yaml` is non-null (`--effort` requires `--model`).
 5. **Human Decision Gates (`G1`, `G-UI`, `G2`, `G3`) & Escalations:**
    - Check `autonomy.default` (`gated` vs `autonomous`) and `gates.<G>.behavior` in `factory/pipeline.yaml`.
@@ -75,7 +78,7 @@ Always include `--environment local --json` on every Orca command and pass multi
      ```powershell
      orca orchestration gate-create --environment local --json --task <orca_task_id> --question "<clear prompt>" --options '["approve","answers-provided","reject"]'
      ```
-   - **After G1 — UI branch (M11):** If REQ/AC imply new or changed visible UI, set pending via `uv run factory ui require --note "<screen groups>"`, dispatch `ui_designer` (`codex`, owns `.sdd/ui/r<N>/**` only), then cross-vendor UI review (`antigravity` by default). After review, create **G-UI** with a link to `.sdd/ui/r<N>/index.html` and options like `Approve A` / `Approve B` / `Request changes` / `Reject all`. On resolve, record `uv run factory ui approve --group <id> --decision ui/decisions/<gate-id>.json`. If no UI change, `uv run factory ui skip --reason "<why>"` before `design --start`. Never start Design while `ui_approval.status` is `pending`.
+   - **After G1 — UI branch (M11):** If REQ/AC imply new or changed visible UI, set pending via `uv run factory ui require <project> --note "<screen groups>"`, dispatch `ui_designer` (`codex`, owns `.sdd/ui/r<N>/**` only), then cross-vendor UI review (`antigravity` by default). After review, create **G-UI** with a link to `.sdd/ui/r<N>/index.html` and options like `Approve A` / `Approve B` / `Request changes` / `Reject all`. On resolve, record `uv run factory ui approve <project> --group <id> --decision ui/decisions/<gate-id>.json`. If no UI change, `uv run factory ui skip <project> --reason "<why>"` before `design --start`. Check with `uv run factory ui status <project>`. Never start Design while `ui_approval` is `null` or `status` is `pending` / `rejected` / `needs_revision` (only `skipped` or `approved` unlock Design).
 6. **Send Follow-ups & Answer Worker Questions (`uv run factory orca ...`):**
    - Prefer `uv run factory orca send|ask|reply|worker-read` so every message is passed via `--body-file` and logged to `events.jsonl`.
    - Send review feedback back to the author worker:
@@ -96,10 +99,10 @@ Always include `--environment local --json` on every Orca command and pass multi
 8. **Budget, Concurrency & Loopback Guardrails:**
    - Enforce `max_parallel_workers: 4` via `uv run factory dispatch`; retry failed dispatches with `--retry-of <dispatch_id>`.
    - Run `uv run factory metrics` after stages; warn at `budget_warn_usd` and pause for human approval at `budget_limit_usd`.
-   - Enforce loopback caps (`grill_me->spec: 3`, `design_review->design: 2`, `code_review->implement: 3`, `qa->implement: 5`, `sdd_audit->implement: 2`); escalate exceeded tasks to column `blocked`.
+   - Enforce loopback caps (`grill_me->spec: 3`, `design_review->design: 2`, `code_review->implement: 3`, `qa->implement: 5`, `sdd_audit->implement: 2`, `sdd_audit->spec: 2`); escalate exceeded tasks to column `blocked`.
 9. **Worktree, Merge & Release Tag Protocol:**
-   - Provision isolated worktrees with `uv run factory worktree create <project> <task_id>` and validate/commit task changes via `uv run factory worktree commit <project> <task_id> --summary "<text>"` (enforces `owns` globs and non-human agent author attribution).
-   - Only merge after `reviewer` returns `Verdict: approve` (`author_vendor != reviewer_vendor`), using:
+   - Provision isolated worktrees with `uv run factory worktree create <project> <task_id>` and validate/commit task changes via `uv run factory worktree commit <project> <task_id> --summary "<text>"` (enforces `owns` globs and non-human agent author attribution; records `commit_sha` in state). Do **not** use bare/plain `git commit` for task delivery — Developers and Coordinator must use `factory worktree commit` so merge can verify the reviewed SHA.
+   - Only merge after `reviewer` returns `Verdict: approve` (`author_vendor != reviewer_vendor`) with matching `- **Branch:**` and full `- **Commit:**` SHA in the review header, using:
      ```powershell
      uv run factory merge <project> <task_id> --target main
      ```

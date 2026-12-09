@@ -10,24 +10,24 @@ Overall Status: pass | fail
 
 ## 1. Summary
 - **Checklist MUST rows:** {{CHK_MUST_PASS}} pass / {{CHK_MUST_FAIL}} fail / {{CHK_MUST_PENDING}} pending
-- **Total Tests:** {{TOTAL_TESTS}}
-- **Passed:** {{PASSED_TESTS}}
-- **Failed:** {{FAILED_TESTS}}
-- **Skipped:** {{SKIPPED_TESTS}}
-- **Domain Logic Coverage:** {{COVERAGE_PERCENT}}%
+- **QA methods used:** manual-ui {{N_MANUAL}} / e2e {{N_E2E}} / feature {{N_FEATURE}}
+- **Developer unit suite (observed only):** {{UNIT_PASS}}/{{UNIT_TOTAL}} via `{{UNIT_CMD}}`
+- **QA functional tests run:** {{TOTAL_TESTS}} (pass {{PASSED_TESTS}} / fail {{FAILED_TESTS}} / skip {{SKIPPED_TESTS}})
+- **Domain Logic Coverage (Developer):** {{COVERAGE_PERCENT}}%
 - **Smoke Launch:** {{SMOKE_STATUS}}
 
-## 2. Test Suites
-| Suite | Command | Passed | Failed | Skipped | Duration | Artifact |
-|---|---|---|---|---|---|---|
-| Unit | `{{UNIT_CMD}}` | {{UNIT_PASS}} | {{UNIT_FAIL}} | {{UNIT_SKIP}} | {{UNIT_DURATION}} | `{{UNIT_REPORT_PATH}}` |
-| Integration | `{{INT_CMD}}` | {{INT_PASS}} | {{INT_FAIL}} | {{INT_SKIP}} | {{INT_DURATION}} | `{{INT_REPORT_PATH}}` |
-| E2E (Playwright) | `{{E2E_CMD}}` | {{E2E_PASS}} | {{E2E_FAIL}} | {{E2E_SKIP}} | {{E2E_DURATION}} | `{{E2E_REPORT_PATH}}` |
+## 2. Suites
+| Suite | Owner | Command | Passed | Failed | Skipped | Duration | Artifact |
+|---|---|---|---|---|---|---|---|
+| Unit / component | Developer | `{{UNIT_CMD}}` | {{UNIT_PASS}} | {{UNIT_FAIL}} | {{UNIT_SKIP}} | {{UNIT_DURATION}} | `{{UNIT_REPORT_PATH}}` |
+| Feature / API scenario | QA (optional) | `{{FEATURE_CMD}}` | {{FEATURE_PASS}} | {{FEATURE_FAIL}} | {{FEATURE_SKIP}} | {{FEATURE_DURATION}} | `{{FEATURE_REPORT_PATH}}` |
+| E2E (Playwright / UI) | QA | `{{E2E_CMD}}` | {{E2E_PASS}} | {{E2E_FAIL}} | {{E2E_SKIP}} | {{E2E_DURATION}} | `{{E2E_REPORT_PATH}}` |
+| Manual UI walks | QA | (checklist steps) | — | — | — | — | screenshots / notes |
 
-## 3. AC Verification Matrix (from checklist)
-| Checklist ID | AC ID | REQ ID | Test Case | Suite | Result | Evidence |
+## 3. AC Verification Matrix (from checklist — functional)
+| Checklist ID | AC ID | REQ ID | Method | Journey / scenario | Result | Evidence |
 |---|---|---|---|---|---|---|
-| CHK-AC-001 | AC-001.1 | REQ-001 | `{{TEST_CASE_REF}}` | Unit / E2E | ✅ / ❌ | {{EVIDENCE}} |
+| CHK-AC-001 | AC-001.1 | REQ-001 | manual-ui / e2e / feature | `{{TEST_CASE_REF}}` | ✅ / ❌ | {{EVIDENCE}} |
 
 ## 4. NFR Verification (from checklist)
 | Checklist ID | NFR ID | Target Metric | Measured Result | Status | Notes |

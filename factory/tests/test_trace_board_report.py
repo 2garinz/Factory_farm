@@ -346,6 +346,21 @@ def test_board_sync_metrics_and_export_snapshot(tmp_path: Path) -> None:
     assert isinstance(board["stages"], list) and len(board["stages"]) == 11
     assert isinstance(board["gates"], list) and len(board["gates"]) == 3
 
+    # ui_approval synthesizes G-UI into the board gates list
+    st = load_state(proj_dir)
+    st["ui_approval"] = {
+        "status": "skipped",
+        "reason": "board sync G-UI exposure",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    save_state(proj_dir, st)
+    board_with_gui = sync_board(proj_dir)
+    gate_ids = [g["id"] for g in board_with_gui["gates"]]
+    assert gate_ids == ["G1", "G-UI", "G2", "G3"]
+    gui = next(g for g in board_with_gui["gates"] if g["id"] == "G-UI")
+    assert gui["status"] == "skipped"
+    assert "board sync G-UI" in (gui.get("note") or "")
+
     m = board["metrics"]
     assert m["total_cards"] == 3
     assert m["done_cards"] == 1

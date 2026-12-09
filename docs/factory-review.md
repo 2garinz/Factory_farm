@@ -21,7 +21,7 @@
 | 2 | Worktree: Orca `new-child` и `factory worktree create` — разные имена/пути; dispatch не вызывает factory worktree | `orca_client.py` vs `git_ops.py` |
 | 3 | Reviewer dispatch по умолчанию тоже `new-child`, playbook требует `current` | `orca_client.py` / `coordinator.md` |
 | 4 | Live-гейты пилотов без Orca gate ID — локальный `--approve` обходит `gate-create` | `projects/*/ .sdd/state.json` → `orca_gate_id: null` |
-| 5 | M11: без `factory ui skip` / approve новый прогон с `ui_approval.status=pending` не пустит в Design; полный G-UI runtime ещё не готов | [11-ui-approval.md](plan/11-ui-approval.md), `factory/cli/ui_approval.py` |
+| 5 | M11: без `factory ui skip <project>` / `approve <project>` новый прогон с `ui_approval.status=pending` не пустит в Design; полный G-UI runtime ещё не готов | [11-ui-approval.md](plan/11-ui-approval.md), `factory/cli/ui_approval.py` |
 
 ## P2 — достоверность процесса
 
