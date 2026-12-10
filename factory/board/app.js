@@ -1963,13 +1963,12 @@ function renderPhaseOverview(filteredCards, stagesById, gatesById, currentStage)
 
 function renderPhaseDrilldown(phase, filteredCards, stagesById, gatesById, currentStage) {
   const byNode = groupCardsByStage(filteredCards, currentStage);
-  const detailNodes = phase.stages
-    .map((sid, idx) => {
-      const base = SDD_FLOW_GRAPH.nodes.find((n) => n.id === sid);
-      if (!base) return null;
-      return { ...base, col: idx, row: 0 };
-    })
-    .filter(Boolean);
+  const stages = SDD_FLOW_GRAPH.nodes.filter((node) => phase.stages.includes(node.id));
+  const columns = [...new Set(stages.map((node) => node.col))].sort((a, b) => a - b);
+  const rows = [...new Set(stages.map((node) => node.row))].sort((a, b) => a - b);
+  const detailNodes = stages.map((node) => ({
+    ...node, col: columns.indexOf(node.col), row: rows.indexOf(node.row),
+  }));
 
   const nodesHtml = detailNodes.map((node) => {
     const info = flowNodeStatus(node, stagesById, gatesById, currentStage);
@@ -1982,7 +1981,7 @@ function renderPhaseDrilldown(phase, filteredCards, stagesById, gatesById, curre
     return `
       <article class="graph-node flow-node ${kindCls} ${statusCls}"
         data-graph-node="${escapeHtml(node.id)}"
-        style="grid-column: ${node.col + 1}; grid-row: 1;">
+        style="grid-column: ${node.col + 1}; grid-row: ${node.row + 1};">
         <div class="graph-node-top">
           <span class="graph-node-id">${escapeHtml(node.id)}</span>
           <span class="node-card-count">${cards.length}</span>
@@ -1994,7 +1993,7 @@ function renderPhaseDrilldown(phase, filteredCards, stagesById, gatesById, curre
     `;
   }).join('');
 
-  const maxCol = Math.max(detailNodes.length - 1, 0);
+  const maxCol = columns.length - 1;
 
   return `
     <div class="flow-drill-bar">
@@ -2176,7 +2175,7 @@ const SDD_FLOW_PHASES = {
   ],
   edges: [
     { from: 'phase_spec', to: 'phase_ui', label: 'UI yes' },
-    { from: 'phase_spec', to: 'phase_design', label: 'UI no', kind: 'skip' },
+    { from: 'phase_spec', to: 'phase_design', route: 'above', label: 'UI no', kind: 'skip' },
     { from: 'phase_ui', to: 'phase_design', label: 'approved' },
     { from: 'phase_design', to: 'phase_build' },
   ],
@@ -2189,53 +2188,53 @@ const SDD_FLOW_GRAPH = {
     { id: 'spec', kind: 'stage', col: 1, row: 0, title: '1. Spec' },
     { id: 'grill_me', kind: 'stage', col: 2, row: 0, title: '2. Grill-me' },
     { id: 'G1', kind: 'gate', col: 3, row: 0, title: 'G1: Spec Approved' },
-    { id: 'ui_check', kind: 'decision', col: 4, row: 0, title: 'UI touched?' },
-    { id: 'design', kind: 'stage', col: 5, row: 0, title: '3. Design' },
-    { id: 'design_review', kind: 'stage', col: 6, row: 0, title: '3a. Design Review' },
-    { id: 'G2', kind: 'gate', col: 7, row: 0, title: 'G2: Design Approved' },
+    { id: 'ui_check', kind: 'decision', col: 3, row: 1, title: 'UI touched?' },
+    { id: 'design', kind: 'stage', col: 1, row: 3, title: '3. Design' },
+    { id: 'design_review', kind: 'stage', col: 2, row: 3, title: '3a. Design Review' },
+    { id: 'G2', kind: 'gate', col: 3, row: 3, title: 'G2: Design Approved' },
 
     { id: 'human_hq', kind: 'human', col: 2, row: 1, title: 'Human answers' },
-    { id: 'ui_design', kind: 'stage', col: 4, row: 1, title: '2a. UI Designer', stageId: 'ui_design' },
-    { id: 'ui_review', kind: 'stage', col: 5, row: 1, title: 'UI Review', stageId: 'ui_review' },
-    { id: 'G-UI', kind: 'gate', col: 6, row: 1, title: 'G-UI: Variant pick' },
-    { id: 'needs_human', kind: 'sink', col: 7, row: 1, title: 'Needs Human' },
+    { id: 'ui_design', kind: 'stage', col: 3, row: 2, title: '2a. UI Designer', stageId: 'ui_design' },
+    { id: 'ui_review', kind: 'stage', col: 2, row: 2, title: 'UI Review', stageId: 'ui_review' },
+    { id: 'G-UI', kind: 'gate', col: 1, row: 2, title: 'G-UI: Variant pick' },
+    { id: 'needs_human', kind: 'sink', col: 0, row: 2, title: 'Needs Human' },
 
-    { id: 'decompose', kind: 'stage', col: 0, row: 2, title: '4. Decompose' },
-    { id: 'implement', kind: 'stage', col: 1, row: 2, title: '5. Implement' },
-    { id: 'code_review', kind: 'stage', col: 2, row: 2, title: '6. Code Review' },
-    { id: 'qa', kind: 'stage', col: 3, row: 2, title: '7. QA' },
-    { id: 'sdd_audit', kind: 'stage', col: 4, row: 2, title: '8. SDD Audit' },
-    { id: 'report', kind: 'stage', col: 5, row: 2, title: '9. Report' },
-    { id: 'G3', kind: 'gate', col: 6, row: 2, title: 'G3: Release' },
+    { id: 'decompose', kind: 'stage', col: 3, row: 4, title: '4. Decompose' },
+    { id: 'implement', kind: 'stage', col: 2, row: 4, title: '5. Implement' },
+    { id: 'code_review', kind: 'stage', col: 1, row: 4, title: '6. Code Review' },
+    { id: 'qa', kind: 'stage', col: 0, row: 4, title: '7. QA' },
+    { id: 'sdd_audit', kind: 'stage', col: 0, row: 5, title: '8. SDD Audit' },
+    { id: 'report', kind: 'stage', col: 1, row: 5, title: '9. Report' },
+    { id: 'G3', kind: 'gate', col: 2, row: 5, title: 'G3: Release' },
   ],
   edges: [
     { from: 'intake', to: 'spec' },
     { from: 'spec', to: 'grill_me' },
     { from: 'grill_me', to: 'G1', label: 'no blockers' },
     { from: 'grill_me', to: 'human_hq', kind: 'loop', label: 'questions' },
-    { from: 'human_hq', to: 'spec', kind: 'loop', label: 'answers' },
+    { from: 'human_hq', to: 'spec', kind: 'loop', route: 'across-up', label: 'answers' },
     { from: 'G1', to: 'ui_check' },
-    { from: 'ui_check', to: 'design', label: 'No' },
+    { from: 'ui_check', to: 'design', route: 'bypass', label: 'No' },
     { from: 'ui_check', to: 'ui_design', route: 'down', label: 'Yes' },
     { from: 'ui_design', to: 'ui_review' },
-    { from: 'ui_review', to: 'ui_design', kind: 'loop', label: 'notes' },
+    { from: 'ui_review', to: 'ui_design', kind: 'loop', route: 'above', label: 'notes' },
     { from: 'ui_review', to: 'G-UI' },
-    { from: 'G-UI', to: 'ui_design', kind: 'loop', label: 'rework' },
+    { from: 'G-UI', to: 'ui_design', kind: 'loop', route: 'above', lane: 1, label: 'rework' },
     { from: 'G-UI', to: 'design', label: 'approved' },
     { from: 'G-UI', to: 'needs_human', label: 'reject' },
     { from: 'design', to: 'design_review' },
     { from: 'design_review', to: 'G2' },
-    { from: 'design_review', to: 'design', kind: 'loop', label: 'changes' },
+    { from: 'design_review', to: 'design', kind: 'loop', route: 'above', label: 'changes' },
     { from: 'G2', to: 'decompose', route: 'down' },
     { from: 'decompose', to: 'implement' },
     { from: 'implement', to: 'code_review' },
     { from: 'code_review', to: 'qa' },
-    { from: 'code_review', to: 'implement', kind: 'loop', label: 'CR' },
+    { from: 'code_review', to: 'implement', kind: 'loop', route: 'above', label: 'revise' },
     { from: 'qa', to: 'sdd_audit' },
-    { from: 'qa', to: 'implement', kind: 'loop', label: 'bugs' },
+    { from: 'qa', to: 'implement', kind: 'loop', route: 'above', lane: 1, label: 'bugs' },
     { from: 'sdd_audit', to: 'report' },
-    { from: 'sdd_audit', to: 'implement', kind: 'loop', label: 'gaps' },
-    { from: 'sdd_audit', to: 'spec', kind: 'loop', label: 'spec-change' },
+    { from: 'sdd_audit', to: 'implement', kind: 'loop', route: 'between', label: 'gaps' },
+    { from: 'sdd_audit', to: 'spec', kind: 'loop', route: 'outside', label: 'spec-change' },
     { from: 'report', to: 'G3' },
   ],
 };
@@ -2328,10 +2327,9 @@ function drawFlowEdges(graphId, svgId, edgeSet = SDD_FLOW_GRAPH.edges) {
   const nodes = graph?.querySelector('.pipeline-nodes');
   if (!graph || !canvas || !svg || !nodes) return;
 
-  const width = Math.max(nodes.scrollWidth, canvas.clientWidth, 1);
-  const height = Math.max(nodes.scrollHeight, canvas.clientHeight, 1);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
@@ -2355,63 +2353,57 @@ function drawFlowEdges(graphId, svgId, edgeSet = SDD_FLOW_GRAPH.edges) {
     };
   };
 
-  const edgePoint = (box, toward) => {
-    const dx = toward.x - box.x;
-    const dy = toward.y - box.y;
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      return dx >= 0
-        ? { x: box.right, y: box.y }
-        : { x: box.left, y: box.y };
-    }
-    return dy >= 0
-      ? { x: box.x, y: box.bottom }
-      : { x: box.x, y: box.top };
-  };
-
   const parts = [];
   for (const edge of edgeSet) {
     const a = centerOf(edge.from);
     const b = centerOf(edge.to);
     if (!a || !b) continue;
-    const start = edgePoint(a, b);
-    const end = edgePoint(b, a);
-    const isLoop = edge.kind === 'loop';
-    const isSkip = edge.kind === 'skip';
-    const cls = (isLoop || isSkip) ? 'pipeline-edge is-loop' : 'pipeline-edge';
-    let d;
-    if (isLoop || isSkip) {
-      const lift = Math.max(36, Math.abs(a.x - b.x) * 0.22);
-      const midX = (start.x + end.x) / 2;
-      const midY = isSkip
-        ? Math.max(start.y, end.y) + lift
-        : Math.min(start.y, end.y) - lift;
-      d = `M ${start.x} ${start.y} Q ${midX} ${midY} ${end.x} ${end.y}`;
-    } else if (edge.route === 'down') {
-      const midY = (start.y + end.y) / 2;
-      d = `M ${start.x} ${start.y} C ${start.x} ${midY}, ${end.x} ${midY}, ${end.x} ${end.y}`;
+    const loop = edge.kind === 'loop' || edge.kind === 'skip';
+    let points;
+    let labelSegment = 0;
+    if (edge.route === 'above') {
+      const rail = Math.min(a.top, b.top) - 24 - (edge.lane || 0) * 24;
+      const offset = 18 + (edge.lane || 0) * 18;
+      points = [[a.x + offset, a.top], [a.x + offset, rail], [b.x + offset, rail], [b.x + offset, b.top]];
+      labelSegment = 1;
+    } else if (edge.route === 'outside') {
+      points = [[a.left, a.y], [14, a.y], [14, 18], [b.x, 18], [b.x, b.top]];
+      labelSegment = 2;
+    } else if (edge.route === 'bypass') {
+      const rail = a.right + 32;
+      const entryY = b.top - 64;
+      points = [[a.right, a.y], [rail, a.y], [rail, entryY], [b.x - 30, entryY], [b.x - 30, b.top]];
+      labelSegment = 2;
+    } else if (edge.route === 'between') {
+      const rail = (a.top + b.bottom) / 2;
+      points = [[a.x + 30, a.top], [a.x + 30, rail], [b.x, rail], [b.x, b.bottom]];
+      labelSegment = 1;
+    } else if (edge.route === 'across-up') {
+      points = [[a.left, a.y], [b.x, a.y], [b.x, b.bottom]];
+    } else if (Math.abs(a.x - b.x) < 1) {
+      const down = b.y > a.y;
+      points = [[a.x, down ? a.bottom : a.top], [b.x, down ? b.top : b.bottom]];
     } else {
-      const midX = (start.x + end.x) / 2;
-      d = `M ${start.x} ${start.y} C ${midX} ${start.y}, ${midX} ${end.y}, ${end.x} ${end.y}`;
+      const right = b.x > a.x;
+      points = [[right ? a.right : a.left, a.y], [right ? b.left : b.right, b.y]];
     }
-    parts.push(`<path class="${cls}" d="${d}" marker-end="url(#${markerPrefix}arrow${(isLoop || isSkip) ? '-loop' : ''})" />`);
+    const path = points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ');
+    const cls = loop ? 'pipeline-edge is-loop' : 'pipeline-edge';
+    parts.push(`<path class="${cls}" d="${path}" marker-end="url(#${markerPrefix}arrow${loop ? '-loop' : ''})" />`);
     if (edge.label) {
-      const lx = (start.x + end.x) / 2;
-      const ly = isSkip
-        ? Math.max(start.y, end.y) + Math.max(28, Math.abs(a.x - b.x) * 0.18)
-        : isLoop
-          ? Math.min(start.y, end.y) - Math.max(28, Math.abs(a.x - b.x) * 0.18)
-          : (start.y + end.y) / 2 - 8;
-      parts.push(
-        `<text class="pipeline-edge-label" x="${lx}" y="${ly}" text-anchor="middle">${escapeHtml(edge.label)}</text>`,
-      );
+      const [[x1, y1], [x2, y2]] = points.slice(labelSegment, labelSegment + 2);
+      const vertical = x1 === x2;
+      const x = (x1 + x2) / 2 + (vertical ? 8 : 0);
+      const y = (y1 + y2) / 2 - (vertical ? 0 : 7);
+      parts.push(`<text class="pipeline-edge-label" x="${x}" y="${y}" text-anchor="${vertical ? 'start' : 'middle'}">${escapeHtml(edge.label)}</text>`);
     }
   }
   svg.innerHTML = `
     <defs>
-      <marker id="${markerPrefix}arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <marker id="${markerPrefix}arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
         <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(148,163,184,0.85)"></path>
       </marker>
-      <marker id="${markerPrefix}arrow-loop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <marker id="${markerPrefix}arrow-loop" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
         <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(245,158,11,0.9)"></path>
       </marker>
     </defs>
