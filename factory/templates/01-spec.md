@@ -2,7 +2,7 @@
 
 - **Project:** {{PROJECT_NAME}}
 - **Date:** {{DATE}}
-- **Author:** Analyst (`claude`)
+- **Author:** Analyst (`{{ANALYST_VENDOR}}`)
 
 ## 1. Контекст и цели
 {{CONTEXT_AND_GOALS}}
@@ -34,4 +34,4 @@
 ## 8. Changelog
 | Round | Date | Author | Summary |
 |---|---|---|---|
-| 0 | {{DATE}} | claude | Initial specification draft from 00-brief.md |
+| 0 | {{DATE}} | {{ANALYST_VENDOR}} | Initial specification draft from 00-brief.md |

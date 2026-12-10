@@ -11,7 +11,11 @@ from typing import Any
 
 from factory.cli.linters import matches_glob
 from factory.cli.models import VALID_VENDORS, StateError, ValidationError, utc_now_iso
-from factory.cli.specs_and_reviews import _find_task_in_yaml, verify_review_approval
+from factory.cli.specs_and_reviews import (
+    _find_task_in_yaml,
+    resolve_role_agent,
+    verify_review_approval,
+)
 from factory.cli.state import append_event, load_state, save_state, state_file_path
 
 _TEST_OUTPUT_LIMIT = 2000
@@ -676,7 +680,7 @@ def commit_task_worktree(
     vendor = (
         card.get("author_vendor")
         or (card.get("agent") or {}).get("vendor")
-        or "claude"
+        or resolve_role_agent("developer")
     )
     author_name = f"Factory Developer ({vendor})"
     author_email = f"{vendor}-dev@factory-farm.ai"

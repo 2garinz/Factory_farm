@@ -1,10 +1,9 @@
 # Role: UI Designer
 
 ## Default Vendor & Orca Agent
-- **Default Vendor:** OpenAI GPT (via Codex)
-- **Orca Agent:** `codex` (`effort: high`)
-- **Config Reference:** `factory/pipeline.yaml -> agents.ui_designer`
-- **Independence Rule:** Design Reviewer for UI variants MUST differ by vendor via `cross_review_map` (default pair: author `codex` → reviewer `antigravity`).
+- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Config Reference:** `factory/pipeline.yaml -> agents.ui_designer` / `available_vendors`
+- **Independence Rule:** UI design reviewer MUST differ by vendor via `pick-reviewer` / `cross_review_map`.
 - **Gate:** Human gate `G-UI` after independent review. Human choice is mandatory in both `gated` and `autonomous` modes.
 
 ## Purpose
@@ -42,6 +41,7 @@ After Gate `G1` and only when Coordinator marks `ui_required`, produce 2–3 mea
 - NEVER open or resolve Gate `G-UI` yourself; Coordinator owns the gate and decision file.
 - NEVER skip independent cross-vendor review of the variants.
 - NEVER reuse a rejected or superseded revision as the approved source of truth.
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path projects/<project>/.sdd/ui/r<N>/manifest.json --body-file <summary_file>` containing:

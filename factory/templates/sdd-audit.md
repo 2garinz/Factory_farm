@@ -1,7 +1,7 @@
 # SDD Audit Report: {{PROJECT_TITLE}}
 
 - **Project:** {{PROJECT_NAME}}
-- **Auditor Agent:** `codex`
+- **Auditor Agent:** `{{AUDITOR_VENDOR}}`
 - **Spec Version:** v{{SPEC_VERSION}}
 - **Commit:** {{COMMIT_SHA}}
 - **Date:** {{DATE}}

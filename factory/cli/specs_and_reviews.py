@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from factory.cli.models import (
-    CIRCULAR_REVIEW_MAP,
+    DEFAULT_VENDOR_ROTATION,
     PACKAGE_ROOT,
     VALID_VENDORS,
     StateError,
@@ -25,6 +30,23 @@ from factory.cli.state import (
     state_file_path,
 )
 
+
+DEFAULT_ORCA_WINDOWS_PATH = Path(
+    r"C:\Users\2gari\AppData\Local\Programs\orca\resources\bin\orca.exe"
+)
+
+ROLE_MUST_DIFFER_FROM: dict[str, tuple[str, ...]] = {
+    "interrogator": ("analyst",),
+    "design_reviewer": ("architect", "analyst"),
+    "auditor": ("analyst", "architect", "reporter"),
+    "ui_reviewer": ("ui_designer",),
+}
+
+HUB_COMMUNICATION_RULE = (
+    "- **Hub communication only:** Communicate ONLY with the Coordinator via "
+    "`orca orchestration ask` / `worker_done`. NEVER ask the human to message this "
+    "worker chat directly; Coordinator handles all human replies and gates."
+)
 
 DEFAULT_ROLE_HINTS: dict[str, str] = {
     "coordinator": "Manage SDD stage progression, Orca DAG orchestration, gates, and state.json sync.",
@@ -99,38 +121,609 @@ def verify_review_approval(
     return report
 
 
-def get_cross_review_map() -> dict[str, str]:
-    """Load cross_review_map from pipeline.yaml (SSOT), else CIRCULAR_REVIEW_MAP."""
+def _normalize_vendor_set(vendors: Iterable[str]) -> set[str]:
+    return {
+        v.strip().lower()
+        for v in vendors
+        if isinstance(v, str) and v.strip()
+    }
+
+
+def _find_orca_binary_for_probe(orca_bin: str | None = None) -> str | None:
+    if orca_bin and orca_bin.strip():
+        return orca_bin.strip()
+    env_cmd = os.environ.get("ORCA_CLI_COMMAND", "").strip()
+    if env_cmd:
+        return env_cmd
+    which_cmd = shutil.which("orca")
+    if which_cmd:
+        return which_cmd
+    if DEFAULT_ORCA_WINDOWS_PATH.is_file():
+        return str(DEFAULT_ORCA_WINDOWS_PATH)
+    return None
+
+
+def _extract_used_percent(entry: dict[str, Any]) -> float | None:
+    percents: list[float] = []
+    for key in ("session", "weekly", "monthly"):
+        window = entry.get(key)
+        if isinstance(window, dict):
+            val = window.get("usedPercent")
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                percents.append(float(val))
+    return max(percents) if percents else None
+
+
+def _parse_json_lenient(stdout: str) -> Any:
+    try:
+        return json.loads(stdout)
+    except json.JSONDecodeError:
+        for line in reversed(stdout.splitlines()):
+            line = line.strip()
+            if line.startswith(("{", "[")):
+                try:
+                    return json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+        raise
+
+
+def probe_orca_vendors(
+    orca_bin: str | None = None,
+    *,
+    timeout: float = 8.0,
+) -> dict[str, Any]:
+    """Probe live Orca account status via `orca account list --json`. Never raises."""
+    binary = _find_orca_binary_for_probe(orca_bin)
+    if not binary:
+        return {
+            "probe_ok": False,
+            "error": "Orca CLI binary not found",
+            "vendors": {},
+        }
+
+    try:
+        proc = subprocess.run(
+            [binary, "account", "list", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "probe_ok": False,
+            "error": f"Failed to run Orca account probe: {exc}",
+            "vendors": {},
+        }
+
+    stdout = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
+    if proc.returncode != 0:
+        detail = stderr or stdout or f"exit code {proc.returncode}"
+        return {
+            "probe_ok": False,
+            "error": f"orca account list failed: {detail}",
+            "vendors": {},
+        }
+    if not stdout:
+        return {
+            "probe_ok": False,
+            "error": "Empty output from orca account list",
+            "vendors": {},
+        }
+
+    try:
+        payload = _parse_json_lenient(stdout)
+    except json.JSONDecodeError as exc:
+        return {
+            "probe_ok": False,
+            "error": f"Invalid JSON from orca account list: {exc}",
+            "vendors": {},
+        }
+
+    if not isinstance(payload, dict):
+        return {
+            "probe_ok": False,
+            "error": f"Expected JSON object from orca account list, got {type(payload).__name__}",
+            "vendors": {},
+        }
+    if payload.get("ok") is False:
+        return {
+            "probe_ok": False,
+            "error": str(payload.get("error") or "orca account list returned ok=false"),
+            "vendors": {},
+        }
+
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return {
+            "probe_ok": False,
+            "error": "Missing result object in orca account list payload",
+            "vendors": {},
+        }
+    rate_limits = result.get("rateLimits")
+    if not isinstance(rate_limits, dict):
+        return {
+            "probe_ok": False,
+            "error": "Missing rateLimits in orca account list payload",
+            "vendors": {},
+        }
+
+    ordered_vendors = tuple(
+        dict.fromkeys([*DEFAULT_VENDOR_ROTATION, *sorted(VALID_VENDORS)])
+    )
+    vendors: dict[str, dict[str, Any]] = {}
+    agy_info = result.get("antigravity")
+
+    for vendor in ordered_vendors:
+        entry = rate_limits.get(vendor)
+        used_percent = _extract_used_percent(entry) if isinstance(entry, dict) else None
+
+        if (
+            vendor == "antigravity"
+            and isinstance(agy_info, dict)
+            and agy_info.get("chatAgySignedOut") is True
+        ):
+            vendors[vendor] = {
+                "available": False,
+                "status": "signed_out",
+                "reason": "Antigravity is signed out",
+                "used_percent": used_percent,
+            }
+            continue
+
+        if vendor == "cursor" and rate_limits.get("cursorAuthConfigured") is False:
+            vendors[vendor] = {
+                "available": False,
+                "status": "signed_out",
+                "reason": "Cursor auth not configured",
+                "used_percent": used_percent,
+            }
+            continue
+
+        if not isinstance(entry, dict):
+            vendors[vendor] = {
+                "available": True,
+                "status": "unknown",
+                "reason": None,
+                "used_percent": None,
+            }
+            continue
+
+        status = str(entry.get("status") or "").strip().lower()
+        if status != "ok":
+            meta = (
+                entry.get("usageMetadata")
+                if isinstance(entry.get("usageMetadata"), dict)
+                else {}
+            )
+            reason = (
+                entry.get("error")
+                or meta.get("failureKind")
+                or f"status={status or 'unknown'}"
+            )
+            normalized_status = (
+                status
+                if status in {"unavailable", "signed_out", "quota_exhausted"}
+                else "unavailable"
+            )
+            vendors[vendor] = {
+                "available": False,
+                "status": normalized_status,
+                "reason": str(reason),
+                "used_percent": used_percent,
+            }
+        elif used_percent is not None and used_percent >= 100:
+            vendors[vendor] = {
+                "available": False,
+                "status": "quota_exhausted",
+                "reason": f"quota exhausted ({used_percent:.0f}%)",
+                "used_percent": used_percent,
+            }
+        else:
+            vendors[vendor] = {
+                "available": True,
+                "status": "ok",
+                "reason": None,
+                "used_percent": used_percent,
+            }
+
+    return {
+        "probe_ok": True,
+        "error": None,
+        "vendors": vendors,
+    }
+
+
+def _resolve_probe_result(
+    probe: bool,
+    probe_result: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if probe_result is not None:
+        return probe_result
+    if probe:
+        return probe_orca_vendors()
+    return None
+
+
+def _dedupe_vendors(vendors: list[str]) -> tuple[str, ...]:
+    """Keep first occurrence of each VALID vendor name (order = priority)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in vendors:
+        if not isinstance(raw, str):
+            continue
+        name = raw.strip().lower()
+        if name not in VALID_VENDORS or name in seen:
+            continue
+        seen.add(name)
+        out.append(name)
+    return tuple(out)
+
+
+def _ring_review_map(vendors: tuple[str, ...]) -> dict[str, str]:
+    """Build author→next-vendor map for a priority-ordered available pool."""
+    if len(vendors) < 2:
+        raise ValidationError(
+            "Cross-vendor review needs at least 2 entries in available_vendors "
+            f"(got {list(vendors)}). Check `orca account list` or edit factory/pipeline.yaml."
+        )
+    return {vendors[i]: vendors[(i + 1) % len(vendors)] for i in range(len(vendors))}
+
+
+def _get_yaml_available_vendors() -> tuple[str, ...]:
+    """Return raw priority-ordered Orca agents from pipeline.yaml (before probe/exclusions)."""
+    cfg = load_pipeline_config()
+    raw = cfg.get("available_vendors")
+    if isinstance(raw, list) and raw:
+        vendors = _dedupe_vendors(list(raw))
+        if vendors:
+            return vendors
+
+    collected: list[str] = []
+    rotation = cfg.get("developer_rotation")
+    if isinstance(rotation, list):
+        collected.extend(str(v) for v in rotation)
+    agents = cfg.get("agents")
+    if isinstance(agents, dict):
+        for role_cfg in agents.values():
+            if not isinstance(role_cfg, dict):
+                continue
+            agent = role_cfg.get("agent")
+            if isinstance(agent, str):
+                collected.append(agent)
+            rot = role_cfg.get("rotation")
+            if isinstance(rot, list):
+                collected.extend(str(v) for v in rot)
+    vendors = _dedupe_vendors(collected)
+    return vendors if vendors else tuple(DEFAULT_VENDOR_ROTATION)
+
+
+def get_available_vendors(
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> tuple[str, ...]:
+    """Return priority-ordered Orca agents that may be dispatched (pipeline SSOT + optional live probe)."""
+    vendors = _get_yaml_available_vendors()
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    if resolved_probe and resolved_probe.get("probe_ok"):
+        probed_vendors = resolved_probe.get("vendors") or {}
+        vendors = tuple(
+            v for v in vendors
+            if probed_vendors.get(v, {}).get("available", True)
+        )
+    excluded_set = _normalize_vendor_set(excluded)
+    if excluded_set:
+        vendors = tuple(v for v in vendors if v not in excluded_set)
+    return vendors
+
+
+def get_developer_rotation(
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> tuple[str, ...]:
+    """Developer round-robin order: YAML rotation ∩ available, else available."""
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    available_set = set(available)
+    cfg = load_pipeline_config()
+    raw = cfg.get("developer_rotation")
+    if not isinstance(raw, list):
+        agents = cfg.get("agents")
+        if isinstance(agents, dict):
+            role_cfg = agents.get("developer")
+            if isinstance(role_cfg, dict):
+                raw = role_cfg.get("rotation")
+    if isinstance(raw, list):
+        filtered = _dedupe_vendors([v for v in raw if str(v).strip().lower() in available_set])
+        if filtered:
+            return filtered
+    return available
+
+
+def assert_vendor_available(
+    vendor: str,
+    *,
+    what: str = "vendor",
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> str:
+    """Normalize and require vendor ∈ available_vendors."""
+    normalized = vendor.strip().lower()
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    if normalized not in available:
+        extra_parts: list[str] = []
+        excluded_list = sorted(_normalize_vendor_set(excluded))
+        if excluded_list:
+            extra_parts.append(f"excluded={excluded_list}")
+        if resolved_probe and resolved_probe.get("probe_ok"):
+            info = (resolved_probe.get("vendors") or {}).get(normalized)
+            if isinstance(info, dict) and not info.get("available", True):
+                reason = info.get("reason") or info.get("status")
+                extra_parts.append(f"probe={info.get('status')} ({reason})")
+        extra = f" [{'; '.join(extra_parts)}]" if extra_parts else ""
+        if not available:
+            raise ValidationError(
+                f"Unavailable {what} '{vendor}': no available Orca vendors remain{extra}. "
+                "Check `orca account list` or edit factory/pipeline.yaml -> available_vendors."
+            )
+        raise ValidationError(
+            f"Unavailable {what} '{vendor}'{extra}. Launch only: {', '.join(available)}. "
+            "Edit factory/pipeline.yaml -> available_vendors."
+        )
+    return normalized
+
+
+def resolve_role_agent(
+    role: str,
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    avoid_vendors: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> str:
+    """Pick an available agent for a stage role, enforcing independence constraints."""
+    clean_role = role.strip().lower()
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    if not available:
+        excluded_list = sorted(_normalize_vendor_set(excluded))
+        raise ValidationError(
+            f"No available Orca vendors remain for role '{clean_role}' "
+            f"(excluded={excluded_list}). Check `orca account list` or edit factory/pipeline.yaml."
+        )
+
+    if clean_role == "developer":
+        rotation = get_developer_rotation(
+            probe=False, excluded=excluded, probe_result=resolved_probe
+        )
+        forbidden_set = _normalize_vendor_set(avoid_vendors)
+        if forbidden_set:
+            for candidate in rotation:
+                if candidate not in forbidden_set:
+                    return candidate
+            raise ValidationError(
+                f"Role 'developer' needs an available vendor distinct from "
+                f"{sorted(forbidden_set)} (available={list(available)})."
+            )
+        return rotation[0]
+
+    forbidden_order: list[str] = []
+    forbidden_set: set[str] = set()
+    for raw_v in avoid_vendors:
+        if isinstance(raw_v, str) and raw_v.strip():
+            norm = raw_v.strip().lower()
+            if norm not in forbidden_set:
+                forbidden_set.add(norm)
+                forbidden_order.append(norm)
+    for dep_role in ROLE_MUST_DIFFER_FROM.get(clean_role, ()):
+        dep_vendor = resolve_role_agent(
+            dep_role,
+            probe=False,
+            excluded=excluded,
+            probe_result=resolved_probe,
+        )
+        if dep_vendor not in forbidden_set:
+            forbidden_set.add(dep_vendor)
+            forbidden_order.append(dep_vendor)
+
+    cfg = load_pipeline_config()
+    agents = cfg.get("agents")
+    preferred: str | None = None
+    if isinstance(agents, dict):
+        role_cfg = agents.get(clean_role)
+        if isinstance(role_cfg, dict):
+            raw_agent = role_cfg.get("agent")
+            if isinstance(raw_agent, str) and raw_agent.strip():
+                preferred = raw_agent.strip().lower()
+
+    if preferred and preferred in available and preferred not in forbidden_set:
+        return preferred
+
+    if forbidden_set:
+        if len(available) >= 2:
+            review_map = get_cross_review_map(
+                probe=False, excluded=excluded, probe_result=resolved_probe
+            )
+            mapped = review_map.get(forbidden_order[0])
+            if mapped and mapped in available and mapped not in forbidden_set:
+                return mapped
+        for candidate in available:
+            if candidate not in forbidden_set:
+                return candidate
+        raise ValidationError(
+            f"Independent role '{clean_role}' needs an available vendor distinct from "
+            f"{sorted(forbidden_set)} (available={list(available)}). "
+            "Check `orca account list` or edit factory/pipeline.yaml -> available_vendors."
+        )
+
+    return available[0]
+
+
+def summarize_vendor_pool(
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+) -> dict[str, Any]:
+    """Snapshot used by `factory vendors` and Coordinator preflight."""
+    probe_result = probe_orca_vendors() if probe else None
+    seen_excl: set[str] = set()
+    excluded_ordered: list[str] = []
+    for raw_v in excluded:
+        if isinstance(raw_v, str) and raw_v.strip():
+            norm = raw_v.strip().lower()
+            if norm not in seen_excl:
+                seen_excl.add(norm)
+                excluded_ordered.append(norm)
+
+    available = list(
+        get_available_vendors(
+            probe=False, excluded=excluded_ordered, probe_result=probe_result
+        )
+    )
+    rotation = list(
+        get_developer_rotation(
+            probe=False, excluded=excluded_ordered, probe_result=probe_result
+        )
+    )
+    warnings: list[str] = []
+    try:
+        cross_review_map = get_cross_review_map(
+            probe=False, excluded=excluded_ordered, probe_result=probe_result
+        )
+    except ValidationError as exc:
+        cross_review_map = {}
+        warnings.append(str(exc))
+
+    cfg = load_pipeline_config()
+    agents_cfg = cfg.get("agents") if isinstance(cfg.get("agents"), dict) else {}
+    roles: dict[str, str] = {}
+    if isinstance(agents_cfg, dict):
+        for role_name in agents_cfg:
+            if isinstance(role_name, str):
+                try:
+                    roles[role_name] = resolve_role_agent(
+                        role_name,
+                        probe=False,
+                        excluded=excluded_ordered,
+                        probe_result=probe_result,
+                    )
+                except ValidationError as exc:
+                    roles[role_name] = "unavailable"
+                    warnings.append(str(exc))
+
+    summary: dict[str, Any] = {
+        "probed": bool(probe_result and probe_result.get("probe_ok")),
+        "probe_error": probe_result.get("error") if probe_result else None,
+        "excluded_vendors": excluded_ordered,
+        "available_vendors": available,
+        "developer_rotation": rotation,
+        "cross_review_map": cross_review_map,
+        "roles": roles,
+    }
+    if probe:
+        summary["probe_vendors"] = (
+            dict(probe_result.get("vendors") or {}) if probe_result else {}
+        )
+    if warnings:
+        summary["warnings"] = warnings
+    return summary
+
+
+def get_cross_review_map(
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    """Cross-vendor map restricted to available_vendors (YAML preference, then ring)."""
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    ring = _ring_review_map(available)
+    available_set = set(available)
+
     cfg = load_pipeline_config()
     raw = cfg.get("cross_review_map")
     if not isinstance(raw, dict):
         policy = cfg.get("review_policy")
         raw = policy.get("cross_review_map") if isinstance(policy, dict) else None
-    if not isinstance(raw, dict) or not raw:
-        return dict(CIRCULAR_REVIEW_MAP)
+    if not isinstance(raw, dict):
+        reviewer_cfg = None
+        agents = cfg.get("agents")
+        if isinstance(agents, dict):
+            reviewer_cfg = agents.get("reviewer")
+        if isinstance(reviewer_cfg, dict):
+            raw = reviewer_cfg.get("cross_review_map")
 
-    normalized: dict[str, str] = {}
-    for key, value in raw.items():
-        if not isinstance(key, str) or not isinstance(value, str):
-            return dict(CIRCULAR_REVIEW_MAP)
-        author = key.strip().lower()
-        reviewer = value.strip().lower()
-        if author not in VALID_VENDORS or reviewer not in VALID_VENDORS or author == reviewer:
-            return dict(CIRCULAR_REVIEW_MAP)
-        normalized[author] = reviewer
-    return normalized if normalized else dict(CIRCULAR_REVIEW_MAP)
+    preferred: dict[str, str] = {}
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                continue
+            author = key.strip().lower()
+            reviewer = value.strip().lower()
+            if (
+                author in available_set
+                and reviewer in available_set
+                and author != reviewer
+            ):
+                preferred[author] = reviewer
+
+    result = dict(ring)
+    result.update(preferred)
+    # Drop any edge that somehow left the available pool.
+    return {
+        author: reviewer
+        for author, reviewer in result.items()
+        if author in available_set and reviewer in available_set and author != reviewer
+    }
 
 
-def pick_reviewer(author_vendor: str) -> str:
-    """Return a distinct reviewer vendor for a given author via cross_review_map."""
-    normalized = author_vendor.strip().lower()
-    review_map = get_cross_review_map()
-    if normalized not in review_map:
+def pick_reviewer(
+    author_vendor: str,
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> str:
+    """Return a distinct available reviewer vendor for a given author."""
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    normalized = assert_vendor_available(
+        author_vendor,
+        what="author vendor",
+        probe=False,
+        excluded=excluded,
+        probe_result=resolved_probe,
+    )
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    review_map = get_cross_review_map(
+        probe=False, excluded=excluded, probe_result=resolved_probe
+    )
+    reviewer = review_map.get(normalized)
+    if not reviewer or reviewer == normalized or reviewer not in available:
         raise ValidationError(
-            f"Unknown vendor '{author_vendor}'. Expected one of: {', '.join(VALID_VENDORS)}"
+            f"No available cross-vendor reviewer for '{author_vendor}'. "
+            f"Map={review_map}; available={list(available)}."
         )
-    reviewer = review_map[normalized]
-    assert reviewer != normalized
     return reviewer
 
 
@@ -205,10 +798,11 @@ def pick_reviewer_for_task(
 
     review_dispatch = card.get("review_dispatch") if isinstance(card, dict) else None
     reviewer = pick_reviewer(resolved_author)
+    available = set(get_available_vendors())
     if (
         isinstance(review_dispatch, dict)
         and review_dispatch.get("author_vendor") == resolved_author
-        and review_dispatch.get("reviewer_vendor") in VALID_VENDORS
+        and review_dispatch.get("reviewer_vendor") in available
         and review_dispatch["reviewer_vendor"] != resolved_author
     ):
         reviewer = review_dispatch["reviewer_vendor"]
@@ -229,23 +823,16 @@ def pick_reviewer_for_task(
     return reviewer
 
 
-def _default_vendor_for_role(role: str) -> str | None:
-    """Look up default vendor for a role from factory/pipeline.yaml if configured."""
-    cfg = load_pipeline_config()
-    agents = cfg.get("agents")
-    if isinstance(agents, dict):
-        role_cfg = agents.get(role)
-        if isinstance(role_cfg, dict) and isinstance(role_cfg.get("agent"), str):
-            return role_cfg["agent"]
-    return None
-
-
 def render_worker_spec(
     project_dir: Path,
     role: str,
     task_id: str | None = None,
     vendor: str | None = None,
     output_path: Path | None = None,
+    *,
+    probe: bool = False,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
 ) -> Path:
     """Render a self-contained worker spec combining role instructions and task context."""
     clean_role = role.strip().lower()
@@ -273,14 +860,62 @@ def render_worker_spec(
                     f"Task '{task_id}' not found in state.json or .sdd/04-tasks.yaml"
                 )
 
-    resolved_vendor = (
-        vendor
-        or task_info.get("author_vendor")
-        or _default_vendor_for_role(clean_role)
-        or "unspecified"
+    resolved_probe = _resolve_probe_result(probe, probe_result)
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=resolved_probe
     )
-    if clean_role == "reviewer" and not vendor and task_info.get("reviewer_vendor"):
-        resolved_vendor = task_info["reviewer_vendor"]
+
+    resolved_vendor = vendor
+    if clean_role == "reviewer":
+        raw_author = task_info.get("author_vendor")
+        author_vendor = (
+            raw_author.strip().lower()
+            if isinstance(raw_author, str) and raw_author.strip()
+            else None
+        )
+        if not resolved_vendor and task_info.get("reviewer_vendor"):
+            resolved_vendor = task_info["reviewer_vendor"]
+        candidate_ok = False
+        if isinstance(resolved_vendor, str) and resolved_vendor.strip():
+            norm_cand = resolved_vendor.strip().lower()
+            if norm_cand in available and norm_cand != author_vendor:
+                resolved_vendor = norm_cand
+                candidate_ok = True
+        if not candidate_ok:
+            if author_vendor and author_vendor in available:
+                resolved_vendor = pick_reviewer(
+                    author_vendor,
+                    probe=False,
+                    excluded=excluded,
+                    probe_result=resolved_probe,
+                )
+            else:
+                distinct = [v for v in available if v != author_vendor]
+                if not distinct:
+                    raise ValidationError(
+                        f"No available cross-vendor reviewer distinct from author '{author_vendor}' "
+                        f"(available={list(available)})."
+                    )
+                resolved_vendor = distinct[0]
+    else:
+        if not resolved_vendor and clean_role == "developer" and task_info.get("author_vendor"):
+            resolved_vendor = task_info["author_vendor"]
+        if not resolved_vendor:
+            resolved_vendor = resolve_role_agent(
+                clean_role, probe=False, excluded=excluded, probe_result=resolved_probe
+            )
+        # Clamp explicit overrides to the available pool when possible.
+        try:
+            resolved_vendor = assert_vendor_available(
+                str(resolved_vendor),
+                probe=False,
+                excluded=excluded,
+                probe_result=resolved_probe,
+            )
+        except ValidationError:
+            resolved_vendor = resolve_role_agent(
+                clean_role, probe=False, excluded=excluded, probe_result=resolved_probe
+            )
 
     role_prompt_path = PACKAGE_ROOT / "roles" / f"{clean_role}.md"
     if role_prompt_path.is_file():
@@ -331,6 +966,10 @@ def render_worker_spec(
     lines.append(f"- **READ:** {', '.join(read_refs)}")
     lines.extend(
         [
+            "",
+            "## Execution Rules",
+            "",
+            HUB_COMMUNICATION_RULE,
             "",
             "---",
             "",

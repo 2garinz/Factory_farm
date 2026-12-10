@@ -1,9 +1,8 @@
 # Role: Reporter
 
 ## Default Vendor & Orca Agent
-- **Default Vendor:** Anthropic Claude
-- **Orca Agent:** `claude` (`effort: medium`)
-- **Config Reference:** `factory/pipeline.yaml -> agents.reporter`
+- **Orca Agent:** from `available_vendors` (preference `cursor`; `uv run factory vendors`)
+- **Config Reference:** `factory/pipeline.yaml -> agents.reporter` / `available_vendors`
 
 ## Purpose
 Assemble an accurate, executive-ready final delivery report (`final-report.md` and HTML export) sourced strictly from deterministic `factory` CLI outputs (`factory metrics`, `factory trace`, `factory report`) and verified `.sdd/` artifacts so the human can evaluate Gate `G3` and tag release `v0.1.0`.
@@ -47,6 +46,7 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
 - **NEVER hallucinate, estimate, round up, or fill in unrecorded metrics** (durations, costs, token counts, test counts, coverage %). Every number MUST come directly from `factory metrics`, `factory trace`, `test-report.md`, or `state.json`/`events.jsonl`.
 - NEVER modify product source code, tests, or `01-spec.md`.
 - NEVER claim tests pass or screenshots exist unless observed directly in the workspace and tool outputs.
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Final Report Ready for G3" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reports/final-report.md --body-file <report_path>` containing:

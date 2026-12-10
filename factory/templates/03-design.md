@@ -2,7 +2,7 @@
 
 - **Project:** {{PROJECT_NAME}}
 - **Spec Version:** v{{SPEC_VERSION}}
-- **Architect:** `claude`
+- **Architect:** `{{ARCHITECT_VENDOR}}`
 - **Date:** {{DATE}}
 
 ## 1. Tech Stack

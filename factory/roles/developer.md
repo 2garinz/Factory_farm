@@ -1,9 +1,9 @@
 # Role: Developer
 
 ## Default Vendor & Orca Agent
-- **Default Vendors:** Dynamic round-robin rotation across `claude`, `codex`, `antigravity`, `cursor`
-- **Orca Agent:** Assigned per task by Coordinator via `--agent <claude|codex|antigravity|cursor>` in an isolated git worktree (`--worktree new-child --name <slug>-<T-id>`; branch `task/<slug>-<T-id>` per `task_worktree_identity`)
-- **Config Reference:** `factory/pipeline.yaml -> agents.developer.rotation`
+- **Default Vendors:** Round-robin from `available_vendors` / `developer_rotation` (`uv run factory vendors`)
+- **Orca Agent:** Assigned per task by Coordinator (`factory dispatch` / `--agent <available>`) in an isolated git worktree (`--worktree new-child --name <slug>-<T-id>`; branch `task/<slug>-<T-id>`)
+- **Config Reference:** `factory/pipeline.yaml -> available_vendors` / `agents.developer.rotation`
 
 ## Purpose
 Implement a single decomposed task (`T-xxx`) on branch `task/<slug>-<T-xxx>` using strict Test-Driven Development (TDD) derived from its assigned `REQ-xxx` / `AC-xxx.y`, adhering strictly to `03-design.md` and `OWN FILES` boundaries.
@@ -54,6 +54,7 @@ Implement a single decomposed task (`T-xxx`) on branch `task/<slug>-<T-xxx>` usi
 - NEVER use bare `git commit` for task delivery — always `uv run factory worktree commit <project> <T-xxx> --summary "..."` so `commit_sha` is recorded in state.
 - NEVER use `pip install` globally, `&&`/`||` in PowerShell 5.1, or `<<` heredocs.
 - NEVER commit secrets, API keys, or temporary scratch files.
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Write a concise report file and send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Done <T-xxx>" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --files-modified "<csv>" --body-file <report_path>` containing:

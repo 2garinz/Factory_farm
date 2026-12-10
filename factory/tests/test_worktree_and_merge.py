@@ -258,7 +258,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
         app, ["pick-reviewer", "demo", "--task", "T-001", "--projects-dir", str(projects_dir)]
     )
     assert r_pick.exit_code == 0
-    assert r_pick.stdout.strip() == "antigravity"
+    assert r_pick.stdout.strip() == "cursor"
 
     with pytest.raises(StateError, match="missing a code review report"):
         merge_task(proj_dir, "T-001")
@@ -284,7 +284,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     save_state(proj_dir, recorded)
     with pytest.raises(StateError, match="recorded review dispatch"):
         merge_task(proj_dir, "T-001")
-    review_dispatch["reviewer_vendor"] = "antigravity"
+    review_dispatch["reviewer_vendor"] = "cursor"
     save_state(proj_dir, recorded)
 
     r_merge = runner.invoke(
@@ -297,7 +297,7 @@ def test_worktree_create_commit_owns_and_merge_lifecycle(tmp_path: Path) -> None
     assert len(parents) == 3  # commit + 2 parents => --no-ff
     merge_meta = _git(["log", "-1", "--format=%an|%ae|%cn|%ce|%B"], proj_dir)
     assert "Factory Integrator (coordinator)|coordinator@factory-farm.ai|" in merge_meta
-    assert "Reviewer-Vendor: antigravity" in merge_meta
+    assert "Reviewer-Vendor: cursor" in merge_meta
     assert "Author-Vendor: codex" in merge_meta
     assert "REQ: REQ-001" in merge_meta
     assert "Task: T-001" in merge_meta

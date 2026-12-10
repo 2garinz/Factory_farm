@@ -6,7 +6,7 @@ Orca уже даёт почти всё, что нужно для оркестр�
 |---|---|
 | Прогон одного продукта | **Run**: `orca orchestration run-create --objective ...` |
 | Задачи, сабтаски, зависимости | **Task DAG**: `task-create --spec ... --parent <id> --deps '[...]'` |
-| Запуск агента нужного вендора | `worker-start --task <id> --agent claude\|codex\|antigravity\|cursor --model ... --effort ...` |
+| Запуск агента из пула | `worker-start --task <id> --agent <available> …` — только из рабочего пула `available_vendors` (`uv run factory vendors` с live-пробой `orca account list --json` и runtime fallback через `state.degraded_vendors`) |
 | Изоляция параллельной разработки | `--worktree new-child --name <slug>-<id>` (ветка `task/<slug>-<id>`, отдельный git worktree) |
 | Вопросы воркера к координатору | `ask` / `reply`, Orca сам будит адресата |
 | Возврат на доработку | `send` воркеру (переоткрывает закрытого) |
@@ -21,21 +21,25 @@ Orca уже даёт почти всё, что нужно для оркестр�
 
 ```mermaid
 flowchart TB
-    Human(["Человек"]) <-->|"бриф, ответы, гейты G1/G-UI/G2/G3"| Coord
+    Human(["Человек"]) <-->|"только бриф / ответы / гейты"| Coord
     subgraph Orca
-        Coord["Coordinator: Claude-чат + playbook"]
-        Coord -->|"worker-start"| W1["Analyst: claude"]
-        Coord -->|"worker-start"| W2["Interrogator: codex"]
-        Coord -->|"worker-start"| WU["UI Designer: codex · только если UI"]
-        Coord -->|"worker-start"| W3["Dev x N: claude / codex / antigravity / cursor"]
-        Coord -->|"worker-start"| W4["Reviewer / QA / Auditor"]
-        W1 & W2 & WU & W3 & W4 -->|"worker_done, ask"| Coord
+        Coord["Coordinator hub + playbook"]
+        Coord -->|"worker-start from available_vendors"| W1["Analyst / Interrogator / UI"]
+        Coord -->|"dispatch"| W3["Dev x N from pool"]
+        Coord -->|"pick-reviewer + dispatch"| W4["Reviewer / QA / Auditor"]
+        W1 & W3 & W4 -->|"worker_done, ask"| Coord
     end
-    Coord <-->|"вызовы"| CLI["factory CLI: state, lint, ui, checks, sync"]
+    Coord <-->|"вызовы"| CLI["factory CLI: vendors, state, lint, dispatch"]
     CLI --> State[("state.json + .sdd/* + ui/")]
     CLI -->|"task-list --json"| Orca
     State --> Board["Board UI (Dev Flow / Columns)"]
 ```
+
+Человек **не** общается с воркерами напрямую — все ответы, вопросы и гейты идут через Coordinator (единый хаб; это правило также автоматически вшивается в каждый отрендеренный `worker-spec.md`).
+
+Авто-выбор вендоров работает в два уровня:
+1. **Preflight-проба:** `uv run factory vendors` (по умолчанию live-проба; `--no-probe` — статический YAML), `plan-to-orca --live` и `dispatch --live` вызывают `orca account list --json` и исключают разлогиненных, недоступных и упёршихся в 100%-квоту вендоров (с сохранением приоритета YAML; при offline/dry-run — мягкий откат к YAML).
+2. **Runtime fallback:** в `dispatch --live` (без явного `--agent`) при `OrcaError` на `worker-start` сбойный вендор попадает в `state.degraded_vendors` (событие `vendor_fallback`), и задача автоматически перезапускается на следующем рабочем вендоре со строгим соблюдением независимости (`reviewer != author`, `interrogator != analyst`, `design_reviewer != architect/analyst`, `auditor != analyst/architect/reporter`).
 
 После G1 Coordinator либо помечает UI как `skipped` (`uv run factory ui skip <project> --reason "..."`), либо запускает UI Designer и после кросс-ревью создаёт гейт **G-UI** (`gate-create`) со ссылкой на `.sdd/ui/r<N>/index.html`. Выбор человека обязателен и в `autonomous`. Контракт — [11-ui-approval.md](11-ui-approval.md).
 
@@ -62,13 +66,16 @@ factory init coffee-memory
 orca orchestration run-create --environment local --objective "Coffee Memory MVP по SDD"
 
 # 1. Spec (PowerShell-friendly; no shell redirection of multiline specs)
+uv run factory vendors
 uv run factory spec-file coffee-memory --role analyst
-orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/analyst.md --task-title "Spec: Coffee Memory" --worktree current --agent claude
+# --agent = resolved working agent from available_vendors (see factory vendors -> roles.analyst)
+orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/analyst.md --task-title "Spec: Coffee Memory" --worktree current --agent <resolved-analyst-vendor>
 # ... worker_done -> uv run factory lint spec coffee-memory
 
 # 2. Grill-me
 uv run factory spec-file coffee-memory --role interrogator
-orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/interrogator.md --task-title "Grill-me: Coffee Memory" --worktree current --agent codex
+# --agent = resolved working agent != analyst (see factory vendors -> roles.interrogator)
+orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/interrogator.md --task-title "Grill-me: Coffee Memory" --worktree current --agent <resolved-interrogator-vendor>
 orca orchestration gate-create --environment local --json --task <spec-task> --question "Ответьте на вопросы в 02-questions.md и утвердите спеку" --options '["approve","answers-provided","reject"]'
 
 # 4. Decompose -> DAG

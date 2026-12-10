@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 from collections import deque
+from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Protocol
@@ -17,14 +18,21 @@ import yaml
 
 from factory.cli.models import (
     DEFAULT_VENDOR_ROTATION,
-    VALID_VENDORS,
     OrcaError,
     StateError,
     ValidationError,
     utc_now_iso,
 )
 from factory.cli.git_ops import ensure_task_worktree, task_worktree_identity
-from factory.cli.specs_and_reviews import pick_reviewer, render_worker_spec
+from factory.cli.specs_and_reviews import (
+    assert_vendor_available,
+    get_available_vendors,
+    get_developer_rotation,
+    pick_reviewer,
+    probe_orca_vendors,
+    render_worker_spec,
+    resolve_role_agent,
+)
 from factory.cli.state import (
     _default_card,
     append_event,
@@ -73,7 +81,7 @@ class OrcaClientProtocol(Protocol):
         self,
         task_id: str | None = None,
         spec_file: Path | str | None = None,
-        agent: str = "claude",
+        agent: str | None = None,
         worktree: str | None = None,
         name: str | None = None,
         task_title: str | None = None,
@@ -312,7 +320,7 @@ class OrcaClient:
         self,
         task_id: str | None = None,
         spec_file: Path | str | None = None,
-        agent: str = "claude",
+        agent: str | None = None,
         worktree: str | None = None,
         name: str | None = None,
         task_title: str | None = None,
@@ -328,7 +336,12 @@ class OrcaClient:
             args.extend(["--spec-file", str(spec_file)])
         else:
             raise OrcaError("worker_start requires either task_id or spec_file")
-        args.extend(["--agent", agent])
+        resolved_agent = (
+            agent.strip().lower()
+            if isinstance(agent, str) and agent.strip()
+            else resolve_role_agent("developer")
+        )
+        args.extend(["--agent", resolved_agent])
         if worktree:
             args.extend(["--worktree", worktree])
         if name:
@@ -629,7 +642,7 @@ class DryRunOrcaClient:
         self,
         task_id: str | None = None,
         spec_file: Path | str | None = None,
-        agent: str = "claude",
+        agent: str | None = None,
         worktree: str | None = None,
         name: str | None = None,
         task_title: str | None = None,
@@ -640,13 +653,18 @@ class DryRunOrcaClient:
     ) -> dict[str, Any]:
         data = self._load()
         disp_id = self._next_id(data, "worker", "disp_dry")
+        resolved_agent = (
+            agent.strip().lower()
+            if isinstance(agent, str) and agent.strip()
+            else resolve_role_agent("developer")
+        )
         if task_id and task_id in data["tasks"]:
             data["tasks"][task_id]["status"] = "dispatched"
         record = {
             "id": disp_id,
             "dispatchId": disp_id,
             "taskId": task_id,
-            "agent": agent,
+            "agent": resolved_agent,
             "worktree": worktree or "current",
             "name": name,
             "taskTitle": task_title,
@@ -975,6 +993,7 @@ def plan_to_orca(
     *,
     live: bool = False,
     client: OrcaClientProtocol | None = None,
+    probe: bool | None = None,
 ) -> dict[str, Any]:
     """Create Orca Run and topological Task DAG (Epics -> Tasks -> Subtasks) from 04-tasks.yaml."""
     tasks_path = project_dir / ".sdd" / "04-tasks.yaml"
@@ -986,6 +1005,15 @@ def plan_to_orca(
         raise ValidationError("04-tasks.yaml must contain an 'epics' list")
 
     state = load_state(project_dir)
+    degraded = tuple(
+        dict.fromkeys(
+            v.strip().lower()
+            for v in (state.get("degraded_vendors") or [])
+            if isinstance(v, str) and v.strip()
+        )
+    )
+    should_probe = (live and client is None) if probe is None else probe
+    probe_result = probe_orca_vendors() if should_probe else None
     orca_client: OrcaClientProtocol = (
         client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
     )
@@ -1027,7 +1055,14 @@ def plan_to_orca(
             if shadow else None
         )
         return render_worker_spec(
-            project_dir, role=role, task_id=item_id, vendor=vendor, output_path=output_path
+            project_dir,
+            role=role,
+            task_id=item_id,
+            vendor=vendor,
+            output_path=output_path,
+            probe=False,
+            excluded=degraded,
+            probe_result=probe_result,
         )
 
     def create(
@@ -1073,17 +1108,36 @@ def plan_to_orca(
         if not cards[eid].get("orca_status"):
             cards[eid]["orca_status"] = "ready"
 
-    # Assign round-robin vendors in YAML task order, then create Tasks in topological order.
+    # Assign round-robin vendors from available pool, then create Tasks in topological order.
+    rotation = get_developer_rotation(
+        probe=False, excluded=degraded, probe_result=probe_result
+    )
+    if not rotation:
+        raise ValidationError(
+            "No available Orca vendors remain for task planning "
+            f"(degraded={list(degraded)}). Check `orca account list` or edit factory/pipeline.yaml."
+        )
     yaml_vendor_by_task: dict[str, str] = {}
     for idx, task in enumerate(all_tasks):
         tid = task["id"]
         existing_card = cards.get(tid) or {}
-        yaml_vendor_by_task[tid] = (
+        preferred = (
             task.get("author_vendor")
             or existing_card.get("planned_author_vendor")
             or existing_card.get("author_vendor")
-            or DEFAULT_VENDOR_ROTATION[idx % len(DEFAULT_VENDOR_ROTATION)]
         )
+        if isinstance(preferred, str) and preferred.strip():
+            try:
+                yaml_vendor_by_task[tid] = assert_vendor_available(
+                    preferred,
+                    probe=False,
+                    excluded=degraded,
+                    probe_result=probe_result,
+                )
+                continue
+            except ValidationError:
+                pass
+        yaml_vendor_by_task[tid] = rotation[idx % len(rotation)]
 
     for task in topo_tasks:
         tid = task["id"]
@@ -1301,6 +1355,98 @@ def _review_target_sha(project_dir: Path, card: dict[str, Any], task_id: str) ->
     return sha.lower()
 
 
+def _select_reviewer_vendor(
+    author: str,
+    *,
+    task_id: str,
+    agent: str | None,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> str:
+    """Pick an available cross-vendor reviewer distinct from author."""
+    norm_author = author.strip().lower()
+    available = get_available_vendors(
+        probe=False, excluded=excluded, probe_result=probe_result
+    )
+    if agent:
+        try:
+            reviewer = assert_vendor_available(
+                agent,
+                what="reviewer vendor",
+                probe=False,
+                excluded=excluded,
+                probe_result=probe_result,
+            )
+        except ValidationError as exc:
+            raise StateError(str(exc)) from exc
+        if reviewer == norm_author:
+            raise StateError(
+                f"Reviewer for '{task_id}' must be a supported vendor different from {author}."
+            )
+        return reviewer
+
+    if norm_author in available:
+        try:
+            return pick_reviewer(
+                norm_author,
+                probe=False,
+                excluded=excluded,
+                probe_result=probe_result,
+            )
+        except ValidationError as exc:
+            raise StateError(str(exc)) from exc
+
+    distinct = [v for v in available if v != norm_author]
+    if not distinct:
+        raise StateError(
+            f"No available cross-vendor reviewer for '{task_id}' different from '{author}' "
+            f"(available={list(available)}, excluded={sorted(set(excluded))})."
+        )
+    return distinct[0]
+
+
+def _write_review_spec(
+    project_dir: Path,
+    *,
+    task_id: str,
+    card: dict[str, Any],
+    round_no: int,
+    author: str,
+    reviewer: str,
+    sha: str,
+    spec_path: Path,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
+) -> Path:
+    """Render and pin the immutable review spec for a specific commit and reviewer."""
+    render_worker_spec(
+        project_dir,
+        role="reviewer",
+        task_id=task_id,
+        vendor=reviewer,
+        output_path=spec_path,
+        probe=False,
+        excluded=excluded,
+        probe_result=probe_result,
+    )
+    body = spec_path.read_text(encoding="utf-8").replace("**OWN FILES:**", "**DIFF SCOPE:**")
+    branch_line = f"- **Branch:** {card['branch']}\n" if card.get("branch") else ""
+    atomic_write_text(
+        spec_path,
+        body + (
+            f"\n## Assigned review\n\n"
+            f"- **Round:** {round_no}\n"
+            f"- **Author vendor:** {author}\n"
+            f"- **Reviewer vendor:** {reviewer}\n"
+            f"{branch_line}"
+            f"- **Commit:** {sha}\n"
+            f"- **OWN FILES:** .sdd/reviews/{task_id}-r{round_no}.md\n"
+            f"- Review this commit and record its full SHA in the report's **Commit** field.\n"
+        ),
+    )
+    return spec_path
+
+
 def _review_dispatch_target(
     project_dir: Path,
     task_id: str,
@@ -1313,15 +1459,20 @@ def _review_dispatch_target(
     client: OrcaClientProtocol,
     state: dict[str, Any],
     shadow: bool,
+    excluded: Iterable[str] = (),
+    probe_result: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], Path]:
     """Create or reuse an Orca task whose immutable spec identifies the revision under review."""
     author = card.get("author_vendor")
     if not author:
         raise StateError(f"No author vendor is recorded for '{task_id}'.")
-    suggested = pick_reviewer(author)
-    reviewer = agent.strip().lower() if agent else suggested
-    if reviewer not in VALID_VENDORS or reviewer == author.strip().lower():
-        raise StateError(f"Reviewer for '{task_id}' must be a supported vendor different from {author}.")
+    reviewer = _select_reviewer_vendor(
+        author,
+        task_id=task_id,
+        agent=agent,
+        excluded=excluded,
+        probe_result=probe_result,
+    )
     sha = _review_target_sha(project_dir, card, task_id)
     previous = card.get("review_dispatch") or {}
     requested_round = int(card.get("review_round") or 0)
@@ -1368,23 +1519,17 @@ def _review_dispatch_target(
     if same_assignment and previous.get("task_id"):
         return previous, spec_path
 
-    render_worker_spec(
-        project_dir, role="reviewer", task_id=task_id, vendor=reviewer, output_path=spec_path,
-    )
-    body = spec_path.read_text(encoding="utf-8").replace("**OWN FILES:**", "**DIFF SCOPE:**")
-    branch_line = f"- **Branch:** {card['branch']}\n" if card.get("branch") else ""
-    atomic_write_text(
-        spec_path,
-        body + (
-            f"\n## Assigned review\n\n"
-            f"- **Round:** {round_no}\n"
-            f"- **Author vendor:** {author}\n"
-            f"- **Reviewer vendor:** {reviewer}\n"
-            f"{branch_line}"
-            f"- **Commit:** {sha}\n"
-            f"- **OWN FILES:** .sdd/reviews/{task_id}-r{round_no}.md\n"
-            f"- Review this commit and record its full SHA in the report's **Commit** field.\n"
-        ),
+    _write_review_spec(
+        project_dir,
+        task_id=task_id,
+        card=card,
+        round_no=round_no,
+        author=author,
+        reviewer=reviewer,
+        sha=sha,
+        spec_path=spec_path,
+        excluded=excluded,
+        probe_result=probe_result,
     )
     review = {
         "sha": sha, "round": round_no, "author_vendor": author, "reviewer_vendor": reviewer,
@@ -1420,6 +1565,7 @@ def dispatch_task(
     max_parallel: int | None = None,
     retry_of: str | None = None,
     client: OrcaClientProtocol | None = None,
+    probe: bool | None = None,
 ) -> dict[str, Any]:
     """Render worker spec, enforce concurrency limit, dispatch worker via Orca, and update state.
 
@@ -1437,6 +1583,16 @@ def dispatch_task(
         raise StateError(
             f"Task card '{task_id}' not found in state.json. Run `plan-to-orca` or `card add` first."
         )
+
+    degraded = tuple(
+        dict.fromkeys(
+            v.strip().lower()
+            for v in (state.get("degraded_vendors") or [])
+            if isinstance(v, str) and v.strip()
+        )
+    )
+    should_probe = (live and client is None) if probe is None else probe
+    probe_result = probe_orca_vendors() if should_probe else None
 
     orca_client: OrcaClientProtocol = (
         client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
@@ -1483,19 +1639,65 @@ def dispatch_task(
     # Developer isolation: Orca --name matches factory worktree directory basename.
     name = wt_basename if role == "developer" else f"task-{_safe_task_name(task_id)}"
     review = None
+    output_path: Path | None = None
     if role == "reviewer":
         review, spec_path = _review_dispatch_target(
-            project_dir, task_id, card, agent=agent, retry_of=retry_of, run_id=run_id,
-            parent=task_map.get(card.get("parent")), client=orca_client, state=state, shadow=shadow,
+            project_dir,
+            task_id,
+            card,
+            agent=agent,
+            retry_of=retry_of,
+            run_id=run_id,
+            parent=task_map.get(card.get("parent")),
+            client=orca_client,
+            state=state,
+            shadow=shadow,
+            excluded=degraded,
+            probe_result=probe_result,
         )
         vendor = review["reviewer_vendor"]
         orca_task_id = review["task_id"]
         title = f"{task_id}: Code review round {review['round']}"
         name += f"-review-r{review['round']}"
     else:
-        vendor = (agent or card.get("author_vendor") or "claude").strip().lower()
-        if vendor not in VALID_VENDORS:
-            raise StateError(f"Unknown worker vendor '{vendor}'.")
+        if agent:
+            try:
+                vendor = assert_vendor_available(
+                    agent,
+                    probe=False,
+                    excluded=degraded,
+                    probe_result=probe_result,
+                )
+            except ValidationError as exc:
+                raise StateError(str(exc)) from exc
+        elif role == "developer" and card.get("author_vendor"):
+            try:
+                vendor = assert_vendor_available(
+                    str(card["author_vendor"]),
+                    probe=False,
+                    excluded=degraded,
+                    probe_result=probe_result,
+                )
+            except ValidationError:
+                try:
+                    vendor = resolve_role_agent(
+                        role,
+                        probe=False,
+                        excluded=degraded,
+                        probe_result=probe_result,
+                    )
+                except ValidationError as exc:
+                    raise StateError(str(exc)) from exc
+        else:
+            try:
+                vendor = resolve_role_agent(
+                    role,
+                    probe=False,
+                    excluded=degraded,
+                    probe_result=probe_result,
+                )
+            except ValidationError as exc:
+                raise StateError(str(exc)) from exc
         # Mapped DAG tasks contain the developer spec. An unrelated role must start with its own.
         orca_task_id = (card.get("orca_task_id") or task_map.get(task_id)) if role == "developer" else None
         output_path = (
@@ -1503,7 +1705,14 @@ def dispatch_task(
             if shadow else None
         )
         spec_path = render_worker_spec(
-            project_dir, role=role, task_id=task_id, vendor=vendor, output_path=output_path,
+            project_dir,
+            role=role,
+            task_id=task_id,
+            vendor=vendor,
+            output_path=output_path,
+            probe=False,
+            excluded=degraded,
+            probe_result=probe_result,
         )
         if role == "developer" and worktree == "new-child":
             wt_info = ensure_task_worktree(project_dir, task_id)
@@ -1514,16 +1723,136 @@ def dispatch_task(
                 card["worktree_path"] = wt_info["worktree_path"]
             name = wt_info.get("name") or wt_basename
 
-    receipt = orca_client.worker_start(
-        task_id=orca_task_id,
-        spec_file=spec_path if not orca_task_id else None,
-        agent=vendor,
-        worktree=worktree,
-        name=name,
-        task_title=title,
-        run_id=run_id,
-        retry_of=retry_of,
-    )
+    tried_vendors: list[str] = []
+    attempt_errors: list[str] = []
+    receipt: dict[str, Any]
+    while True:
+        tried_vendors.append(vendor)
+        try:
+            receipt = orca_client.worker_start(
+                task_id=orca_task_id,
+                spec_file=spec_path if not orca_task_id else None,
+                agent=vendor,
+                worktree=worktree,
+                name=name,
+                task_title=title,
+                run_id=run_id,
+                retry_of=retry_of,
+            )
+            break
+        except OrcaError as exc:
+            attempt_errors.append(f"{vendor}: {exc}")
+            if agent is not None:
+                raise
+            degraded_state = state.setdefault("degraded_vendors", [])
+            if vendor not in degraded_state:
+                degraded_state.append(vendor)
+            degraded = tuple(dict.fromkeys([*degraded, vendor]))
+            excluded_now = tuple(dict.fromkeys([*degraded, *tried_vendors]))
+
+            next_vendor: str | None = None
+            if role == "reviewer":
+                assert review is not None
+                author_vendor = str(review["author_vendor"]).strip().lower()
+                remaining = get_available_vendors(
+                    probe=False, excluded=excluded_now, probe_result=probe_result
+                )
+                distinct_candidates = [v for v in remaining if v != author_vendor]
+                if distinct_candidates:
+                    if author_vendor in remaining and len(remaining) >= 2:
+                        try:
+                            next_vendor = pick_reviewer(
+                                author_vendor,
+                                probe=False,
+                                excluded=excluded_now,
+                                probe_result=probe_result,
+                            )
+                        except ValidationError:
+                            next_vendor = distinct_candidates[0]
+                    else:
+                        next_vendor = distinct_candidates[0]
+            elif role == "developer":
+                rot = get_developer_rotation(
+                    probe=False, excluded=excluded_now, probe_result=probe_result
+                )
+                next_vendor = rot[0] if rot else None
+            else:
+                try:
+                    next_vendor = resolve_role_agent(
+                        role,
+                        probe=False,
+                        excluded=excluded_now,
+                        avoid_vendors=tried_vendors,
+                        probe_result=probe_result,
+                    )
+                except ValidationError:
+                    next_vendor = None
+
+            save_state(project_dir, state)
+            if not next_vendor:
+                append_event(
+                    project_dir,
+                    action="vendor_fallback",
+                    message=(
+                        f"Vendor '{vendor}' failed to start for {task_id} ({role}): {exc}. "
+                        f"No fallback vendors remaining (attempted: {', '.join(tried_vendors)})."
+                    ),
+                    stage=state.get("current_stage"),
+                    card_id=task_id,
+                    role=role,
+                    vendor=vendor,
+                )
+                raise OrcaError(
+                    f"All attempted vendors failed for '{task_id}' ({role}): "
+                    + "; ".join(attempt_errors)
+                ) from exc
+
+            append_event(
+                project_dir,
+                action="vendor_fallback",
+                message=(
+                    f"Vendor '{vendor}' failed to start for {task_id} ({role}): {exc}. "
+                    f"Falling back to '{next_vendor}'."
+                ),
+                stage=state.get("current_stage"),
+                card_id=task_id,
+                role=role,
+                vendor=next_vendor,
+            )
+            vendor = next_vendor
+            if role == "reviewer":
+                assert review is not None
+                review["reviewer_vendor"] = vendor
+                card["reviewer_vendor"] = vendor
+                card["review_dispatch"] = review
+                _write_review_spec(
+                    project_dir,
+                    task_id=task_id,
+                    card=card,
+                    round_no=review["round"],
+                    author=review["author_vendor"],
+                    reviewer=vendor,
+                    sha=review["sha"],
+                    spec_path=spec_path,
+                    excluded=excluded_now,
+                    probe_result=probe_result,
+                )
+            else:
+                if role == "developer":
+                    if card.get("author_vendor") != vendor:
+                        card.update(reviewer_vendor=None, verdict=None)
+                    card["author_vendor"] = vendor
+                spec_path = render_worker_spec(
+                    project_dir,
+                    role=role,
+                    task_id=task_id,
+                    vendor=vendor,
+                    output_path=output_path,
+                    probe=False,
+                    excluded=excluded_now,
+                    probe_result=probe_result,
+                )
+            save_state(project_dir, state)
 
     dispatch_id = receipt.get("dispatchId") or receipt.get("id")
     if not dispatch_id:

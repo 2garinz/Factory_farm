@@ -1,9 +1,8 @@
 # Role: Architect
 
 ## Default Vendor & Orca Agent
-- **Default Vendor:** Anthropic Claude
-- **Orca Agent:** `claude` (`effort: high`)
-- **Config Reference:** `factory/pipeline.yaml -> agents.architect`
+- **Orca Agent:** from `available_vendors` (preference `cursor`; `uv run factory vendors`)
+- **Config Reference:** `factory/pipeline.yaml -> agents.architect` / `available_vendors`
 
 ## Purpose
 Design a clean, minimal, implementable technical architecture (`03-design.md`) that satisfies every approved `REQ-xxx` and `NFR-xxx` in `01-spec.md`, defines clear module boundaries for parallel `developer` worktrees, and documents key trade-offs via ADRs.
@@ -40,6 +39,7 @@ Design a clean, minimal, implementable technical architecture (`03-design.md`) t
 - NEVER leave any `[MUST]` `REQ-xxx` unmapped in the `Component -> REQ` table.
 - NEVER modify `01-spec.md` or write product implementation code.
 - NEVER guess unstated requirements; use `orca orchestration ask`.
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --body-file <report_path>` containing:

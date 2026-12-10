@@ -1,13 +1,9 @@
 # Role: Code Reviewer
 
 ## Default Vendor & Orca Agent
-- **Default Vendor:** Strictly cross-vendor (`author_vendor != reviewer_vendor`)
-- **Orca Agent:** Selected deterministically via `uv run factory pick-reviewer <project> --task <task_id>` using `cross_review_map`:
-  - `claude` -> `codex`
-  - `codex` -> `antigravity`
-  - `antigravity` -> `cursor`
-  - `cursor` -> `claude`
-- **Config Reference:** `factory/pipeline.yaml -> agents.reviewer` and `cross_review_map`
+- **Default Vendor:** Strictly cross-vendor (`author_vendor != reviewer_vendor`) inside `available_vendors`
+- **Orca Agent:** `uv run factory pick-reviewer <project> --task <task_id>` (map/ring from `factory/pipeline.yaml`, filtered to the available pool)
+- **Config Reference:** `factory/pipeline.yaml -> agents.reviewer`, `cross_review_map`, `available_vendors`
 
 ## Purpose
 Perform an independent, cross-vendor code review of task `T-xxx` against `01-spec.md` (`REQ-xxx`, `AC-xxx.y`), `03-design.md`, `OWN FILES` boundaries, and Factory Farm engineering standards, emitting a structured verdict (`approve` or `changes_requested`).
@@ -53,6 +49,7 @@ Perform an independent, cross-vendor code review of task `T-xxx` against `01-spe
 - NEVER modify product source code or tests directly—only write the review artifact `.sdd/reviews/<T-xxx>-r<N>.md`.
 - NEVER approve a task with failing tests, missing AC coverage, domain coverage below the design target (when stated), out-of-`owns` edits, or hardcoded secrets.
 - NEVER report `--outcome failed` on `worker_done` just because the verdict is `changes_requested` (a completed review with `changes_requested` is `--outcome succeeded`).
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Review <T-xxx> r<N>: <verdict>" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reviews/<T-xxx>-r<N>.md --body-file <report_path>` containing:

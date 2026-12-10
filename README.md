@@ -56,12 +56,12 @@ Full process: [`docs/plan/02-sdd-flow.md`](docs/plan/02-sdd-flow.md) · Board UX
 
 ```mermaid
 flowchart TB
-    Human(["Human"]) <-->|"Brief, G1 / G-UI / G2 / G3"| Coord
+    Human(["Human"]) <-->|"Single hub: Brief, answers, G1 / G-UI / G2 / G3"| Coord
     subgraph Orca["Orca local orchestration"]
-        Coord["Coordinator (claude or cursor)"]
+        Coord["Coordinator (from available_vendors)"]
         Coord -->|"--worktree current"| Stage["Analyst / Grill-me / Architect / Planner / QA / Auditor / …"]
-        Coord -->|"--worktree new-child"| Dev["Developers: claude / codex / antigravity / cursor"]
-        Coord -->|"pick-reviewer → merge"| Rev["Cross-vendor reviewers"]
+        Coord -->|"--worktree new-child"| Dev["Developers: auto-detected available_vendors rotation"]
+        Coord -->|"pick-reviewer → merge"| Rev["Cross-vendor reviewers (≠ author)"]
     end
     Coord <--> CLI["factory CLI"]
     CLI --> State[("projects/slug/.sdd/")]
@@ -76,24 +76,28 @@ flowchart TB
 
 ---
 
-## Cross-Vendor Roles
+## Multi-Vendor Strategy & Roles
 
-Circular review map: `claude → codex → antigravity → cursor → claude`.
+- **Priority pool (SSOT):** `factory/pipeline.yaml -> available_vendors` in priority order: `cursor → antigravity → claude → codex`.
+- **Auto-detection (preflight probe):** `uv run factory vendors` (probes live by default; `--no-probe` for static YAML) and live `plan-to-orca --live` / `dispatch --live` call `orca account list --json` to filter out signed-out, unavailable, or 100%-quota vendors while preserving YAML priority order (falling back gracefully to YAML if Orca is offline / unreachable / dry-run).
+- **Automatic runtime fallback:** In `dispatch --live` (when `--agent` is not explicitly pinned), if `orca orchestration worker-start` fails, the vendor is recorded in `state.degraded_vendors` (with a `vendor_fallback` event) and `dispatch` retries on the next working vendor while strictly preserving cross-vendor independence (`reviewer != author`, `interrogator != analyst`, `design_reviewer != architect/analyst`, `auditor != analyst/architect/reporter`).
+- **Circular review preference map:** `cursor → antigravity → claude → codex → cursor` (filtered to the working pool, else ring along priority order).
+- **Human ↔ Coordinator single-hub:** The human interacts **only** with the Coordinator chat (brief, answers, gates `G1`/`G-UI`/`G2`/`G3`). Workers never talk directly to the human—they route all questions and completions to Coordinator via `orca orchestration ask` / `worker_done`.
 
-| Stage / Role | Default agent | Primary artifacts |
+| Stage / Role | YAML preference (resolved in `available_vendors`) | Primary artifacts |
 |---|---|---|
-| **Coordinator** | `claude` (override to `cursor` OK) | `00-brief.md`, `state.json`, `events.jsonl` |
-| **Analyst** | `claude` | `01-spec.md` |
-| **Interrogator** | `codex` | `02-questions.md` → **G1** |
-| **UI Designer** (optional) | `codex` | `.sdd/ui/rN/` → **G-UI** |
-| **Architect** | `claude` | `03-design.md`, OpenAPI |
-| **Design Reviewer** | `antigravity` | `reviews/design-r*.md` → **G2** |
+| **Coordinator** | `cursor` (single human hub) | `00-brief.md`, `state.json`, `events.jsonl` |
+| **Analyst** | `cursor` | `01-spec.md` |
+| **Interrogator** | `antigravity` (≠ Analyst; auto-fallback if unavailable) | `02-questions.md` → **G1** |
+| **UI Designer** (optional) | `antigravity` (UI review ≠ author via `pick-reviewer`) | `.sdd/ui/rN/` → **G-UI** |
+| **Architect** | `cursor` | `03-design.md`, OpenAPI |
+| **Design Reviewer** | `claude` (≠ Architect/Analyst; auto-fallback if unavailable) | `reviews/design-r*.md` → **G2** |
 | **Planner** | `antigravity` | `04-tasks.yaml` |
-| **Developer** | rotation of 4 vendors | `src/**`, unit tests on `task/…` |
+| **Developer** | rotation across working `available_vendors` | `src/**`, unit tests on `task/…` |
 | **Code Reviewer** | ≠ author via `pick-reviewer` | `reviews/T-*-rN.md` then `factory merge` |
 | **QA** | `antigravity` | Checklist-first **functionality**: manual UI and/or lean e2e (smoke + 2–3 negatives); not per-function units |
-| **Auditor** | `codex` | `sdd-audit.md` (functional checklist evidence + `factory trace`) |
-| **Reporter** | `claude` | `final-report.md` → **G3** |
+| **Auditor** | `claude` (≠ Analyst/Architect/Reporter; auto-fallback if unavailable) | `sdd-audit.md` (functional checklist evidence + `factory trace`) |
+| **Reporter** | `cursor` | `final-report.md` → **G3** |
 
 **Tests:** Developer owns **unit/component** tests under `projects/<slug>/tests/`. QA verifies **features** via UI (manual/e2e) or black-box feature scenarios — never replaces unit coverage.
 
@@ -142,7 +146,7 @@ orca orchestration run-create --environment local --json --objective "my-app MVP
 ```
 
 `--objective` is only the Orca run label — the project name is the slug (`my-app` → `projects/my-app`).  
-Start the Coordinator session as **`claude` or `cursor`**, point it at `AGENTS.md` + `factory/roles/coordinator.md`, and paste the client brief.
+Run `uv run factory vendors` to inspect the live available pool, start the Coordinator session on the top available vendor, point it at `AGENTS.md` + `factory/roles/coordinator.md`, and paste the client brief. All human interaction (brief, Q&A, gates `G1`/`G-UI`/`G2`/`G3`) stays in that single Coordinator chat.
 
 Implement workers use `--worktree new-child` (never commit product code straight to `main`); merge only via `factory merge` after cross-vendor approve.
 

@@ -78,15 +78,18 @@ KANBAN_COLUMNS: tuple[str, ...] = (
 
 KANBAN_COLUMN_SET: frozenset[str] = frozenset(KANBAN_COLUMNS)
 
+# Fallback ring only when pipeline.yaml has no available_vendors / cross_review_map.
+# Prefer factory/pipeline.yaml -> available_vendors (priority order) at runtime.
 CIRCULAR_REVIEW_MAP: dict[str, str] = {
+    "cursor": "antigravity",
+    "antigravity": "claude",
     "claude": "codex",
-    "codex": "antigravity",
-    "antigravity": "cursor",
-    "cursor": "claude",
+    "codex": "cursor",
 }
 
 VALID_VENDORS: tuple[str, ...] = ("claude", "codex", "antigravity", "cursor")
-DEFAULT_VENDOR_ROTATION: tuple[str, ...] = ("claude", "codex", "antigravity", "cursor")
+# Default priority when pipeline.yaml omits available_vendors: cursor > antigravity > claude > codex.
+DEFAULT_VENDOR_ROTATION: tuple[str, ...] = ("cursor", "antigravity", "claude", "codex")
 
 CARD_TYPES: frozenset[str] = frozenset(
     {"epic", "task", "subtask", "bug", "gap", "spec-change"}

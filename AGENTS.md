@@ -1,6 +1,6 @@
 # Factory Farm — Repository Rules for Coordinator & Workers
 
-This repository implements **Factory Farm**, a Spec-Driven Development (SDD) multi-agent software factory orchestrated via **Orca**. All Coordinator sessions and Worker agents (`claude`, `codex`, `antigravity`, `cursor`) MUST follow these rules.
+This repository implements **Factory Farm**, a Spec-Driven Development (SDD) multi-agent software factory orchestrated via **Orca**. All Coordinator sessions and Worker agents MUST follow these rules. Launch only vendors listed in `factory/pipeline.yaml -> available_vendors` (check with `uv run factory vendors`).
 
 ---
 
@@ -22,17 +22,14 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
 
 ---
 
-## 2. Cross-Vendor Review & Role Separation
+## 2. Available Vendors, Cross-Vendor Review & Hub Communication
 
-1. **Strict cross-vendor rule:** `author_vendor != reviewer_vendor` for every code review and design review.
-2. **Circular vendor mapping** (`factory/pipeline.yaml -> cross_review_map`):
-   - `claude` -> `codex`
-   - `codex` -> `antigravity`
-   - `antigravity` -> `cursor`
-   - `cursor` -> `claude`
-3. Developers rotate across `[claude, codex, antigravity, cursor]`. Coordinator selects the reviewer deterministically with `uv run factory pick-reviewer <project> --task <task_id>`.
-4. Agents operate **statelessly across stages**: all persistent context lives in `.sdd/` artifacts (`00-brief.md` through `final-report.md`, `state.json`, `events.jsonl`) and Orca task records.
-5. **Claude unavailable:** Coordinator may run as `cursor`. If Claude is unavailable, edit `factory/pipeline.yaml` to override `agents.analyst` / `agents.architect` / `agents.reporter` and temporarily adjust `cross_review_map` so `cursor` is not forced to Claude as sole reviewer (e.g. `cursor -> antigravity`). Note: `DEFAULT_VENDOR_ROTATION` / `plan_to_orca` may still include `claude` until those mappings are overridden in `pipeline.yaml`. Keep the circular map in `factory/pipeline.yaml` as the default source of truth.
+1. **`available_vendors` is the SSOT** for which Orca agents may be dispatched (`factory/pipeline.yaml`, priority order `cursor → antigravity → claude → codex`). `uv run factory vendors` probes live Orca availability via `orca account list --json` by default (`--no-probe` for static YAML), and `plan-to-orca --live` / `dispatch --live` automatically filter out signed-out, unavailable, or 100%-quota vendors while preserving priority order (gracefully falling back to static YAML when Orca is unreachable, offline, or in `--dry-run`). To disable a vendor permanently, remove it from `available_vendors` (need ≥2 working vendors for cross-vendor review).
+2. **Automatic runtime fallback:** In `dispatch --live` (when `--agent` is not explicitly pinned), if `orca orchestration worker-start` fails with an `OrcaError`, the failing vendor is recorded in `state.degraded_vendors` for the run (with a `vendor_fallback` event) and `dispatch` automatically retries on the next working vendor.
+3. **Strict cross-vendor independence:** `author_vendor != reviewer_vendor` for every code and UI review via `uv run factory pick-reviewer <project> --task <task_id>` (map filtered to working pool; else ring along priority order). Independence is also automatically enforced (including during fallback) for `interrogator != analyst`, `design_reviewer != architect/analyst`, and `auditor != analyst/architect/reporter`.
+4. Developers rotate via `developer_rotation` ∩ working `available_vendors` (same priority). Do **not** hardcode `--agent claude|…` in playbooks when the pool differs.
+5. **Human ↔ Coordinator only.** The long-lived Coordinator chat is the single hub: brief, gates G1/G-UI/G2/G3, and answers. Do not open parallel human chats with Analyst/Dev/QA/etc. Workers NEVER communicate directly with the human—they talk only to the Coordinator (`worker_done`, `ask`); Coordinator replies or escalates via `gate-create`.
+6. Agents operate **statelessly across stages**: all persistent context lives in `.sdd/` artifacts (`00-brief.md` through `final-report.md`, `state.json`, `events.jsonl`) and Orca task records.
 
 ---
 

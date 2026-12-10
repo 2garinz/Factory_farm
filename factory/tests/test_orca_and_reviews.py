@@ -19,7 +19,18 @@ from factory.cli.orca_client import (
     plan_to_orca,
     resolve_orca_binary,
 )
-from factory.cli.specs_and_reviews import get_cross_review_map, pick_reviewer, render_worker_spec
+from factory.cli.specs_and_reviews import (
+    HUB_COMMUNICATION_RULE,
+    assert_vendor_available,
+    get_available_vendors,
+    get_cross_review_map,
+    get_developer_rotation,
+    pick_reviewer,
+    probe_orca_vendors,
+    render_worker_spec,
+    resolve_role_agent,
+    summarize_vendor_pool,
+)
 from factory.cli.state import init_project, load_state, read_events, save_state, upsert_card
 
 
@@ -28,11 +39,12 @@ runner = CliRunner()
 
 def test_pick_reviewer_circular_and_validation(tmp_path: Path) -> None:
     assert CIRCULAR_REVIEW_MAP == {
+        "cursor": "antigravity",
+        "antigravity": "claude",
         "claude": "codex",
-        "codex": "antigravity",
-        "antigravity": "cursor",
-        "cursor": "claude",
+        "codex": "cursor",
     }
+    assert get_available_vendors() == ("cursor", "antigravity", "claude", "codex")
     assert get_cross_review_map() == CIRCULAR_REVIEW_MAP
     for author, expected_rev in CIRCULAR_REVIEW_MAP.items():
         rev = pick_reviewer(author)
@@ -67,8 +79,8 @@ def test_pick_reviewer_circular_and_validation(tmp_path: Path) -> None:
         ["pick-reviewer", "rev-proj", "--task", "T-001", "--projects-dir", str(tmp_path)],
     )
     assert res_task.exit_code == 0
-    assert res_task.stdout.strip() == "antigravity"
-    assert load_state(proj_dir)["cards"]["T-001"]["reviewer_vendor"] == "antigravity"
+    assert res_task.stdout.strip() == "cursor"
+    assert load_state(proj_dir)["cards"]["T-001"]["reviewer_vendor"] == "cursor"
 
     res_bad = runner.invoke(app, ["pick-reviewer", "--author", "bad-vendor"])
     assert res_bad.exit_code != 0
@@ -82,7 +94,10 @@ def test_pick_reviewer_follows_pipeline_yaml_map(monkeypatch: pytest.MonkeyPatch
     }
 
     def fake_load_pipeline_config(pipeline_path=None):  # type: ignore[no-untyped-def]
-        return {"cross_review_map": custom_map}
+        return {
+            "available_vendors": ["claude", "codex", "antigravity"],
+            "cross_review_map": custom_map,
+        }
 
     monkeypatch.setattr(
         "factory.cli.specs_and_reviews.load_pipeline_config",
@@ -92,6 +107,402 @@ def test_pick_reviewer_follows_pipeline_yaml_map(monkeypatch: pytest.MonkeyPatch
     assert pick_reviewer("claude") == "antigravity"
     assert pick_reviewer("codex") == "claude"
     assert pick_reviewer("antigravity") == "codex"
+
+
+def test_available_vendors_filters_pool_and_roles(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_load_pipeline_config(pipeline_path=None):  # type: ignore[no-untyped-def]
+        return {
+            "available_vendors": ["cursor", "antigravity"],
+            "developer_rotation": ["cursor", "antigravity", "claude", "codex"],
+            "agents": {
+                "analyst": {"agent": "claude"},
+                "developer": {"rotation": ["cursor", "antigravity", "claude"]},
+                "qa": {"agent": "antigravity"},
+            },
+            "cross_review_map": {
+                "cursor": "claude",
+                "claude": "codex",
+                "antigravity": "cursor",
+            },
+        }
+
+    monkeypatch.setattr(
+        "factory.cli.specs_and_reviews.load_pipeline_config",
+        fake_load_pipeline_config,
+    )
+    assert get_available_vendors() == ("cursor", "antigravity")
+    assert get_developer_rotation() == ("cursor", "antigravity")
+    assert resolve_role_agent("analyst") == "cursor"  # preferred claude unavailable
+    assert resolve_role_agent("qa") == "antigravity"
+    assert get_cross_review_map() == {"cursor": "antigravity", "antigravity": "cursor"}
+    assert pick_reviewer("cursor") == "antigravity"
+    with pytest.raises(ValidationError):
+        assert_vendor_available("claude")
+
+
+def test_factory_vendors_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 1. Static deterministic YAML mode (--no-probe --json)
+    res_static = runner.invoke(app, ["vendors", "--no-probe", "--json"])
+    assert res_static.exit_code == 0, res_static.stderr
+    static_payload = json.loads(res_static.stdout)
+    assert static_payload["probed"] is False
+    assert static_payload["available_vendors"] == ["cursor", "antigravity", "claude", "codex"]
+    assert "roles" in static_payload
+    assert summarize_vendor_pool(probe=False)["developer_rotation"] == static_payload["developer_rotation"]
+
+    # 2. Live probe mode (--probe --json) with claude unavailable and codex quota exhausted
+    mock_probe = Mock(
+        return_value={
+            "probe_ok": True,
+            "error": None,
+            "vendors": {
+                "cursor": {"available": True, "status": "ok", "reason": None, "used_percent": 8.1},
+                "antigravity": {"available": True, "status": "ok", "reason": None, "used_percent": 75.0},
+                "claude": {
+                    "available": False,
+                    "status": "unavailable",
+                    "reason": "No subscription plan — API key billing",
+                    "used_percent": None,
+                },
+                "codex": {
+                    "available": False,
+                    "status": "quota_exhausted",
+                    "reason": "quota exhausted (100%)",
+                    "used_percent": 100.0,
+                },
+            },
+        }
+    )
+    monkeypatch.setattr("factory.cli.specs_and_reviews.probe_orca_vendors", mock_probe)
+
+    res_probed = runner.invoke(app, ["vendors", "--probe", "--json"])
+    assert res_probed.exit_code == 0, res_probed.stderr
+    probed_payload = json.loads(res_probed.stdout)
+    assert mock_probe.call_count == 1
+    assert probed_payload["probed"] is True
+    assert probed_payload["available_vendors"] == ["cursor", "antigravity"]
+    assert probed_payload["developer_rotation"] == ["cursor", "antigravity"]
+    assert probed_payload["cross_review_map"] == {"cursor": "antigravity", "antigravity": "cursor"}
+    assert probed_payload["roles"]["design_reviewer"] == "antigravity"
+    assert probed_payload["roles"]["auditor"] == "antigravity"
+    assert probed_payload["probe_vendors"]["claude"]["status"] == "unavailable"
+    assert probed_payload["probe_vendors"]["codex"]["status"] == "quota_exhausted"
+
+    # 3. Human-readable output + --project degraded_vendors reflection
+    proj_dir = init_project("vend-proj", projects_dir=tmp_path)
+    st = load_state(proj_dir)
+    st["degraded_vendors"] = ["antigravity"]
+    save_state(proj_dir, st)
+
+    res_text = runner.invoke(
+        app,
+        ["vendors", "--probe", "--project", "vend-proj", "--projects-dir", str(tmp_path)],
+    )
+    assert res_text.exit_code == 0, res_text.stderr
+    assert "probe: live (orca account list)" in res_text.stdout
+    assert "claude: unavailable (No subscription plan — API key billing)" in res_text.stdout
+    assert "codex: quota_exhausted (quota exhausted (100%))" in res_text.stdout
+    assert "excluded_vendors (degraded): antigravity" in res_text.stdout
+
+
+def test_probe_orca_vendors_parsing_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 1. Realistic orca account list --json payload (ok, unavailable, quota>=100%, signed-out flags)
+    realistic_payload = {
+        "ok": True,
+        "result": {
+            "antigravity": {"chatAgySignedOut": False},
+            "rateLimits": {
+                "cursor": {
+                    "status": "ok",
+                    "monthly": {"usedPercent": 8.12},
+                    "session": None,
+                    "weekly": None,
+                    "error": None,
+                },
+                "antigravity": {
+                    "status": "ok",
+                    "session": {"usedPercent": 18},
+                    "weekly": {"usedPercent": 75},
+                    "error": None,
+                },
+                "claude": {
+                    "status": "unavailable",
+                    "session": None,
+                    "weekly": None,
+                    "error": "No subscription plan — API key billing",
+                    "usageMetadata": {"failureKind": "missing-credentials"},
+                },
+                "codex": {
+                    "status": "ok",
+                    "session": {"usedPercent": 100},
+                    "weekly": {"usedPercent": 45},
+                    "error": None,
+                },
+                "cursorAuthConfigured": True,
+            },
+        },
+    }
+
+    def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        assert cmd == ["/mock/orca", "account", "list", "--json"]
+        assert kwargs.get("encoding") == "utf-8"
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(realistic_payload), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    res = probe_orca_vendors(orca_bin="/mock/orca")
+    assert res["probe_ok"] is True
+    assert res["error"] is None
+    assert res["vendors"]["cursor"] == {
+        "available": True,
+        "status": "ok",
+        "reason": None,
+        "used_percent": 8.12,
+    }
+    assert res["vendors"]["antigravity"] == {
+        "available": True,
+        "status": "ok",
+        "reason": None,
+        "used_percent": 75.0,
+    }
+    assert res["vendors"]["claude"]["available"] is False
+    assert res["vendors"]["claude"]["status"] == "unavailable"
+    assert "No subscription plan" in (res["vendors"]["claude"]["reason"] or "")
+    assert res["vendors"]["codex"] == {
+        "available": False,
+        "status": "quota_exhausted",
+        "reason": "quota exhausted (100%)",
+        "used_percent": 100.0,
+    }
+
+    # 2. Signed-out flags override ok entries: chatAgySignedOut=True, cursorAuthConfigured=False
+    signed_out_payload = {
+        "ok": True,
+        "result": {
+            "antigravity": {"chatAgySignedOut": True},
+            "rateLimits": {
+                "cursor": {"status": "ok", "monthly": {"usedPercent": 1}},
+                "antigravity": {"status": "ok", "session": {"usedPercent": 5}},
+                "claude": {
+                    "status": "unavailable",
+                    "error": None,
+                    "usageMetadata": {"failureKind": "missing-credentials"},
+                },
+                "cursorAuthConfigured": False,
+            },
+        },
+    }
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(
+            cmd, 0, stdout=json.dumps(signed_out_payload), stderr=""
+        ),
+    )
+    res_so = probe_orca_vendors(orca_bin="/mock/orca")
+    assert res_so["probe_ok"] is True
+    assert res_so["vendors"]["antigravity"]["available"] is False
+    assert res_so["vendors"]["antigravity"]["status"] == "signed_out"
+    assert res_so["vendors"]["cursor"]["available"] is False
+    assert res_so["vendors"]["cursor"]["status"] == "signed_out"
+    assert res_so["vendors"]["claude"]["reason"] == "missing-credentials"
+    # Missing provider entry (codex omitted from rateLimits) -> unknown & kept available
+    assert res_so["vendors"]["codex"] == {
+        "available": True,
+        "status": "unknown",
+        "reason": None,
+        "used_percent": None,
+    }
+
+    # 3. Missing binary graceful fallback (never raises)
+    monkeypatch.delenv("ORCA_CLI_COMMAND", raising=False)
+    monkeypatch.setattr("factory.cli.specs_and_reviews.shutil.which", lambda _name: None)
+    monkeypatch.setattr(
+        "factory.cli.specs_and_reviews.DEFAULT_ORCA_WINDOWS_PATH",
+        Path("/definitely/nonexistent/orca.exe"),
+    )
+    res_missing = probe_orca_vendors()
+    assert res_missing["probe_ok"] is False
+    assert res_missing["vendors"] == {}
+    assert res_missing["error"]
+    # get_available_vendors gracefully falls back to YAML when probe fails
+    assert get_available_vendors(probe=True) == ("cursor", "antigravity", "claude", "codex")
+
+
+def test_resolve_role_agent_enforces_independence() -> None:
+    # When claude is excluded/unavailable, design_reviewer and auditor must NOT collapse onto cursor
+    excluded = ("claude",)
+    analyst = resolve_role_agent("analyst", excluded=excluded)
+    architect = resolve_role_agent("architect", excluded=excluded)
+    reporter = resolve_role_agent("reporter", excluded=excluded)
+    interrogator = resolve_role_agent("interrogator", excluded=excluded)
+    design_reviewer = resolve_role_agent("design_reviewer", excluded=excluded)
+    auditor = resolve_role_agent("auditor", excluded=excluded)
+
+    assert analyst == "cursor"
+    assert architect == "cursor"
+    assert reporter == "cursor"
+    assert interrogator != analyst
+    assert design_reviewer not in {architect, analyst}
+    assert auditor not in {analyst, architect, reporter}
+
+    # Even when cursor and claude are both unavailable (pool = antigravity, codex),
+    # interrogator/design_reviewer/auditor still differ from their dependent roles.
+    excluded_two = ("cursor", "claude")
+    assert resolve_role_agent("analyst", excluded=excluded_two) == "antigravity"
+    assert resolve_role_agent("interrogator", excluded=excluded_two) == "codex"
+    assert resolve_role_agent("architect", excluded=excluded_two) == "antigravity"
+    assert resolve_role_agent("design_reviewer", excluded=excluded_two) == "codex"
+    assert resolve_role_agent("auditor", excluded=excluded_two) == "codex"
+
+    # When only 1 vendor remains, independent roles must raise ValidationError rather than self-review
+    with pytest.raises(ValidationError, match="Independent role 'design_reviewer'"):
+        resolve_role_agent("design_reviewer", excluded=("antigravity", "claude", "codex"))
+
+
+def test_render_worker_spec_reviewer_distinct_and_hub_rule(
+    orca_review_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan_to_orca(orca_review_project)
+    st = load_state(orca_review_project)
+    # T-001 authored by cursor; preferred reviewer claude is unavailable
+    st["cards"]["T-001"]["author_vendor"] = "cursor"
+    st["cards"]["T-001"]["reviewer_vendor"] = "claude"
+    save_state(orca_review_project, st)
+
+    # Simulate claude unavailable in pool (cursor, antigravity, codex remain)
+    spec_path = render_worker_spec(
+        orca_review_project,
+        role="reviewer",
+        task_id="T-001",
+        excluded=("claude",),
+    )
+    text = spec_path.read_text(encoding="utf-8")
+    assert "- **VENDOR:** antigravity" in text
+    assert "- **VENDOR:** cursor" not in text
+    assert "## Execution Rules" in text
+    assert HUB_COMMUNICATION_RULE in text
+
+    # Passing vendor == author_vendor must also be overridden to a distinct available vendor
+    same_vendor_spec = render_worker_spec(
+        orca_review_project,
+        role="reviewer",
+        task_id="T-001",
+        vendor="cursor",
+        excluded=("claude",),
+    )
+    same_text = same_vendor_spec.read_text(encoding="utf-8")
+    assert "- **VENDOR:** antigravity" in same_text
+    assert "- **VENDOR:** cursor" not in same_text
+
+    # Even if author_vendor itself is unavailable, reviewer still gets a valid distinct vendor
+    st2 = load_state(orca_review_project)
+    st2["cards"]["T-001"]["author_vendor"] = "claude"
+    st2["cards"]["T-001"]["reviewer_vendor"] = "claude"
+    save_state(orca_review_project, st2)
+    spec_author_down = render_worker_spec(
+        orca_review_project,
+        role="reviewer",
+        task_id="T-001",
+        excluded=("claude",),
+    )
+    text_author_down = spec_author_down.read_text(encoding="utf-8")
+    assert "- **VENDOR:** cursor" in text_author_down
+    assert HUB_COMMUNICATION_RULE in text_author_down
+
+
+def test_dispatch_task_runtime_fallback_developer_and_reviewer(
+    orca_review_project: Path,
+) -> None:
+    plan_to_orca(orca_review_project)
+
+    # 1. Developer fallback: first candidate (cursor) fails with OrcaError -> falls back to antigravity
+    dev_client = Mock()
+    dev_client.worker_list.return_value = []
+    attempted_dev_agents: list[str] = []
+
+    def dev_worker_start(**kwargs):  # type: ignore[no-untyped-def]
+        attempted_dev_agents.append(kwargs["agent"])
+        if kwargs["agent"] == "cursor":
+            raise OrcaError("cursor rate limit reached")
+        return {"dispatchId": f"disp_dev_{kwargs['agent']}"}
+
+    dev_client.worker_start.side_effect = dev_worker_start
+
+    dev_res = dispatch_task(orca_review_project, "T-001", role="developer", client=dev_client)
+    assert attempted_dev_agents == ["cursor", "antigravity"]
+    assert dev_res["vendor"] == "antigravity"
+    assert dev_res["dispatch_id"] == "disp_dev_antigravity"
+
+    state_after_dev = load_state(orca_review_project)
+    assert "cursor" in state_after_dev.get("degraded_vendors", [])
+    assert state_after_dev["cards"]["T-001"]["author_vendor"] == "antigravity"
+    assert state_after_dev["cards"]["T-001"]["agent"]["vendor"] == "antigravity"
+    dev_spec_text = Path(dev_res["spec_file"]).read_text(encoding="utf-8")
+    assert "- **VENDOR:** antigravity" in dev_spec_text
+    dev_events = read_events(orca_review_project)
+    assert any(
+        e["action"] == "vendor_fallback"
+        and "cursor" in e["message"]
+        and "rate limit" in e["message"]
+        and "antigravity" in e["message"]
+        for e in dev_events
+    )
+
+    # 2. Reviewer fallback: prepare completed commit by antigravity; cursor is already degraded.
+    # Initial reviewer should be claude; simulate claude failing -> falls back to codex (never antigravity!).
+    state_after_dev["cards"]["T-001"].update(
+        commit_sha="c" * 40,
+        orca_status="completed",
+        branch=None,
+    )
+    save_state(orca_review_project, state_after_dev)
+
+    rev_client = Mock()
+    rev_client.worker_list.return_value = []
+    rev_client.task_create.return_value = {"id": "orca_rev_task_1"}
+    attempted_rev_agents: list[str] = []
+
+    def rev_worker_start(**kwargs):  # type: ignore[no-untyped-def]
+        attempted_rev_agents.append(kwargs["agent"])
+        if kwargs["agent"] == "claude":
+            raise OrcaError("claude auth missing")
+        return {"dispatchId": f"disp_rev_{kwargs['agent']}"}
+
+    rev_client.worker_start.side_effect = rev_worker_start
+
+    rev_res = dispatch_task(orca_review_project, "T-001", role="reviewer", client=rev_client)
+    assert attempted_rev_agents == ["claude", "codex"]
+    assert rev_res["vendor"] == "codex"
+    assert rev_res["vendor"] != "antigravity"  # reviewer != author preserved
+
+    state_after_rev = load_state(orca_review_project)
+    assert set(state_after_rev["degraded_vendors"]) == {"cursor", "claude"}
+    assert state_after_rev["cards"]["T-001"]["reviewer_vendor"] == "codex"
+    assert state_after_rev["cards"]["T-001"]["review_dispatch"]["reviewer_vendor"] == "codex"
+    rev_spec_text = Path(rev_res["spec_file"]).read_text(encoding="utf-8")
+    assert "- **VENDOR:** codex" in rev_spec_text
+    assert "- **Reviewer vendor:** codex" in rev_spec_text
+    rev_events = read_events(orca_review_project)
+    assert any(
+        e["action"] == "vendor_fallback"
+        and "claude" in e["message"]
+        and "claude auth missing" in e["message"]
+        and "codex" in e["message"]
+        for e in rev_events
+    )
+
+    # 3. Exhausting all distinct reviewer candidates raises OrcaError summarizing attempts (never falls back to author)
+    state_after_rev["cards"]["T-001"].update(verdict="changes_requested", orca_status="completed")
+    save_state(orca_review_project, state_after_rev)
+
+    all_fail_client = Mock()
+    all_fail_client.worker_list.return_value = []
+    all_fail_client.task_create.return_value = {"id": "orca_rev_task_2"}
+    all_fail_client.worker_start.side_effect = OrcaError("codex overloaded")
+
+    with pytest.raises(OrcaError, match="codex: codex overloaded"):
+        dispatch_task(orca_review_project, "T-001", role="reviewer", client=all_fail_client)
+    assert all_fail_client.worker_start.call_count == 1  # did NOT attempt antigravity (author)!
 
 
 def test_dry_run_orca_client_lifecycle(tmp_path: Path) -> None:
@@ -192,8 +603,8 @@ def test_plan_to_orca_topological_order_and_idempotency(tmp_path: Path) -> None:
     assert cards["T-001"]["column"] == "ready"
     assert cards["T-003"]["column"] == "ready"
     assert cards["T-002"]["column"] == "backlog"
-    assert cards["T-002"]["author_vendor"] == "claude"
-    assert cards["T-001"]["author_vendor"] == "codex"
+    assert cards["T-002"]["author_vendor"] == "cursor"
+    assert cards["T-001"]["author_vendor"] == "antigravity"
     assert cards["T-003"]["author_vendor"] == "antigravity"
     assert set(cards["T-001"]["subtasks"].keys()) == {"T-001.1", "T-001.2"}
 
@@ -336,7 +747,7 @@ def test_REQ_001_AC_001_1_live_export_recovers_partial_failure_after_dry_run(
     state = load_state(orca_review_project)
     assert state["cards"]["T-001"]["orca_task_id"] == "task_storage"
     assert state["cards"]["T-001"]["agent"] is None
-    assert state["cards"]["T-001"]["author_vendor"] == "claude"
+    assert state["cards"]["T-001"]["author_vendor"] == "cursor"
     assert state["cards"]["T-001"]["subtasks"]["T-001.1"]["orca_task_id"] == "task_tables"
     assert state["metrics"]["workers_started"] == 0
     assert plan_to_orca(orca_review_project)["orca_task_map"] == dry["orca_task_map"]
@@ -360,7 +771,7 @@ def test_REQ_001_AC_001_1_review_uses_separate_pinned_task_and_actual_author(
 
     dispatched = dispatch_task(orca_review_project, "T-001", role="reviewer")
     mock = json.loads((orca_review_project / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
-    assert dispatched["vendor"] == "antigravity"
+    assert dispatched["vendor"] == "cursor"
     review_id = dispatched["orca_task_id"]
     assert review_id != dry["orca_task_map"]["T-001"]
     assert mock["tasks"][review_id]["parent"] == dry["orca_task_map"]["E-01"]
@@ -376,7 +787,7 @@ def test_REQ_001_AC_001_1_review_uses_separate_pinned_task_and_actual_author(
     assert card["orca_task_id"] == dry["orca_task_map"]["T-001"]
     assert card["review_dispatch"] == {
         "sha": sha, "round": 1, "task_id": review_id, "dispatch_id": dispatched["dispatch_id"],
-        "author_vendor": "codex", "reviewer_vendor": "antigravity",
+        "author_vendor": "codex", "reviewer_vendor": "cursor",
     }
 
     retry = dispatch_task(

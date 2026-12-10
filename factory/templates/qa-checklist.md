@@ -1,7 +1,7 @@
 # QA Checklist: {{PROJECT_TITLE}}
 
 - **Project:** {{PROJECT_NAME}}
-- **QA Agent:** `antigravity`
+- **QA Agent:** `{{QA_VENDOR}}` (from `available_vendors` / `agents.qa`)
 - **Source Spec:** `.sdd/01-spec.md`
 - **Design Test Strategy:** `.sdd/03-design.md`
 - **Date drafted:** {{DATE}}

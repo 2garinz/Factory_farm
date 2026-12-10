@@ -43,13 +43,13 @@ flowchart TD
 ## Стадии подробно
 
 ### 0. Intake
-- **Вход:** свободный текст брифа от человека (как от клиента на фрилансе).
-- **Кто:** Coordinator.
+- **Вход:** свободный текст брифа от человека (как от клиента на фрилансе). Человек общается **только с Coordinator** (единый хаб для брифа, ответов и гейтов G1/G-UI/G2/G3); воркеры никогда не общаются с человеком напрямую.
+- **Кто:** Coordinator (из рабочего пула `available_vendors`; проверка `uv run factory vendors`, автоматическая проба `orca account list --json` + runtime fallback).
 - **Выход:** `.sdd/00-brief.md`, нормализованный по шаблону (цель, пользователи, ограничения, сроки, стек, если задан).
 - **Выход из стадии:** бриф сохранён, создан эпик-карточка на доске.
 
 ### 1. Spec
-- **Кто:** Analyst (Claude).
+- **Кто:** Analyst (из `available_vendors`, preference `agents.analyst`).
 - **Выход:** `.sdd/01-spec.md`:
   - контекст и цели, персоны;
   - функциональные требования `REQ-xxx` с приоритетом MoSCoW;
@@ -60,7 +60,7 @@ flowchart TD
 
 ### 2. Grill-me (допрос спеки)
 Аналог скилла grill-me. Отдельный агент **другого вендора** пытается сломать спеку.
-- **Кто:** Interrogator (GPT).
+- **Кто:** Interrogator (из `available_vendors`, preference `agents.interrogator`, строго ≠ vendor `Analyst`).
 - **Что делает:** ищет двусмысленности, противоречия, пропущенные edge cases, неявные решения и непроверяемые критерии.
 - **Выход:** `.sdd/02-questions.md`. Каждый вопрос содержит:
   - ID `Q-xxx`, связанный REQ;
@@ -77,13 +77,13 @@ flowchart TD
 Architect ссылается на выбранную ревизию в `03-design.md`, Planner переносит ссылку в UI-задачи. Developer и Reviewer сверяются с ней, QA прикладывает сравнение с реализацией, Auditor проверяет связь с REQ и AC. G2 сохраняет отдельную функцию согласования архитектуры.
 
 ### 3. Design
-- **Кто:** Architect (Claude), ревьюер дизайна (Gemini).
+- **Кто:** Architect (из `available_vendors`, preference `agents.architect`), Design Reviewer (из `available_vendors`, preference `agents.design_reviewer`, строго ≠ vendor `Architect` и `Analyst`).
 - **Выход:** `.sdd/03-design.md`: стек, компоненты, модель данных, API-контракты (OpenAPI), структура папок, ADR по ключевым решениям, стратегия тестирования. Для каждого компонента указано, какие REQ он закрывает.
-- **3a. Design review:** Gemini проверяет, что каждый `MUST`-REQ имеет место в дизайне, нет оверинжиниринга, контракты консистентны.
+- **3a. Design review:** независимый Design Reviewer (другой вендор из `available_vendors`) проверяет, что каждый `MUST`-REQ имеет место в дизайне, нет оверинжиниринга, контракты консистентны.
 - **G2 (опционально, настраивается):** утверждение человеком.
 
 ### 4. Decompose
-- **Кто:** Planner (Gemini).
+- **Кто:** Planner (из `available_vendors`, preference `agents.planner`).
 - **Выход:** `.sdd/04-tasks.yaml` с иерархией **Epic → Task → Subtask**:
   - каждая задача ссылается на REQ / AC;
   - у задачи есть зависимости (`deps`), размер (S/M/L), Definition of Done, список файлов-владений (чтобы параллельные воркеры не конфликтовали);
@@ -92,7 +92,7 @@ Architect ссылается на выбранную ревизию в `03-desig
 - **Выход из стадии:** проверка, что каждый `MUST`-REQ покрыт хотя бы одной задачей и в графе нет циклов.
 
 ### 5. Implement
-- **Кто:** Developer-воркеры. Модели чередуются: Claude / GPT / Gemini / Cursor.
+- **Кто:** Developer-воркеры. Модели чередуются по `developer_rotation` ∩ рабочий `available_vendors` (`uv run factory vendors`, с автоматическим runtime fallback при сбое `worker-start`).
 - **Как:** каждая ready-задача запускается отдельным воркером в своём git-worktree (`--worktree new-child --name <slug>-<id>`, ветка `task/<slug>-<id>`). До 4 параллельно.
 - **TDD:** сначала тесты из AC задачи, потом код. Коммиты в формате `feat(REQ-012): ...`.
 - **Выход:** ветка `task/<slug>-<id>`, отчёт воркера (`worker_done`): что сделано, какие тесты добавлены, что не получилось.
@@ -105,7 +105,7 @@ Architect ссылается на выбранную ревизию в `03-desig
 - При `approve` ветка мержится в `main` (Integrator / Coordinator), CI прогоняет тесты.
 
 ### 7. QA
-- **Кто:** QA-агент (Gemini).
+- **Кто:** QA-агент (из `available_vendors`, preference `agents.qa`).
 - **Разделение с Developer:** юнит-тесты **функций/модулей** пишет Developer на Implement. QA **не** покрывает отдельные функции юнитами.
 - **Что (checklist-first, функциональность):**
   1. Пишет `.sdd/reports/qa-checklist.md` по всем `[MUST]` AC / NFR / smoke / негативам. Методы строк: `manual-ui` | `e2e` | `feature` (black-box сценарий фичи) | `measure` — не `unit`.
@@ -114,7 +114,7 @@ Architect ссылается на выбранную ревизию в `03-desig
 - **Выход:** `qa-checklist.md` + `test-report.md`. Падение → баг → стадия 5. Auditor проверяет функциональные доказательства по MUST, не «только unit green».
 
 ### 8. SDD audit (проверка соответствия)
-- **Кто:** Auditor (GPT). Независимая модель, не писавшая код.
+- **Кто:** Auditor (из `available_vendors`, preference `agents.auditor`, строго ≠ vendor `Analyst`, `Architect` и `Reporter`). Независимая модель, не писавшая код.
 - **Что:** строит **матрицу трассируемости** REQ → AC → задачи → файлы → тесты → результат. Ищет:
   - требования без тестов;
   - код и фичи, которых нет в спеке (scope creep);
@@ -123,7 +123,7 @@ Architect ссылается на выбранную ревизию в `03-desig
 - **Выход:** `.sdd/reports/sdd-audit.md`, вердикт `compliant` / `gaps_found`. Пробелы (`gap`) → стадия 5 (`sdd_audit->implement`, max 2); `spec-change` → Analyst / спека (`sdd_audit->spec`, max 2).
 
 ### 9. Report
-- **Кто:** Reporter (Claude) + Coordinator.
+- **Кто:** Reporter (из `available_vendors`, preference `agents.reporter`) + Coordinator.
 - **Выход:** `.sdd/reports/final-report.md` и HTML-версия:
   - что построено, как запустить, скриншоты;
   - матрица трассируемости;

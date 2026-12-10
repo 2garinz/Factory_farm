@@ -1,7 +1,7 @@
 # Test Report: {{PROJECT_TITLE}}
 
 - **Project:** {{PROJECT_NAME}}
-- **QA Agent:** `antigravity`
+- **QA Agent:** `{{QA_VENDOR}}`
 - **Branch / Commit:** {{BRANCH}} @ {{COMMIT_SHA}}
 - **Date:** {{DATE}}
 - **Checklist:** `.sdd/reports/qa-checklist.md` (must be `Status: executed`)

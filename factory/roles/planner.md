@@ -1,9 +1,8 @@
 # Role: Planner
 
 ## Default Vendor & Orca Agent
-- **Default Vendor:** Google Gemini (via Antigravity)
-- **Orca Agent:** `antigravity` (`effort: high`)
-- **Config Reference:** `factory/pipeline.yaml -> agents.planner`
+- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Config Reference:** `factory/pipeline.yaml -> agents.planner` / `available_vendors`
 
 ## Purpose
 Decompose approved `01-spec.md` and `03-design.md` into an executable, lint-clean Task DAG (`04-tasks.yaml`) organized as `epics -> tasks -> subtasks`, with strict dependency ordering and non-overlapping `owns` file globs for safe parallel development (`max_parallel_workers: 4`).
@@ -43,6 +42,7 @@ Decompose approved `01-spec.md` and `03-design.md` into an executable, lint-clea
 - NEVER leave any `[MUST]` `REQ-xxx` uncovered by tasks.
 - NEVER introduce dependency cycles or reference nonexistent `REQ-xxx` / `AC-xxx.y` / `T-xxx` IDs.
 - NEVER emit invalid YAML (always quote template/special strings and verify with `uv run factory lint tasks`).
+- NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path projects/<project>/.sdd/04-tasks.yaml --body-file <report_path>` containing:

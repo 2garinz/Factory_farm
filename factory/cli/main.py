@@ -37,10 +37,12 @@ from factory.cli.specs_and_reviews import (
     pick_reviewer,
     pick_reviewer_for_task,
     render_worker_spec,
+    summarize_vendor_pool,
 )
 from factory.cli.state import (
     append_event,
     init_project,
+    load_state,
     resolve_project_dir,
     resolve_projects_dir,
     transition_stage,
@@ -585,6 +587,90 @@ def spec_file_cmd(
             proj_dir, role=role, task_id=task, vendor=vendor, output_path=out
         )
         typer.echo(str(out_path))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("vendors")
+def vendors_cmd(
+    ctx: typer.Context,
+    probe: bool = typer.Option(
+        True,
+        "--probe/--no-probe",
+        help="Auto-probe `orca account list --json` for working vendors (falls back to YAML if Orca is unreachable).",
+    ),
+    project: Optional[str] = typer.Option(
+        None,
+        "--project",
+        help="Optional project slug or path to include runtime degraded_vendors from state.json.",
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print machine-readable JSON."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Show available_vendors pool, developer rotation, and resolved role agents."""
+    try:
+        excluded: list[str] = []
+        if project is not None:
+            proj_dir = _resolve_proj(ctx, project, projects_dir)
+            state = load_state(proj_dir)
+            excluded = [
+                v.strip().lower()
+                for v in (state.get("degraded_vendors") or [])
+                if isinstance(v, str) and v.strip()
+            ]
+        summary = summarize_vendor_pool(probe=probe, excluded=excluded)
+        if as_json:
+            typer.echo(json.dumps(summary, indent=2, ensure_ascii=False))
+            return
+
+        if summary.get("probed"):
+            typer.echo("probe: live (orca account list)")
+        elif probe and summary.get("probe_error"):
+            typer.echo(f"probe: static (YAML fallback — {summary['probe_error']})")
+        else:
+            typer.echo("probe: static (YAML)")
+
+        typer.echo(
+            "available_vendors (priority): "
+            + (", ".join(summary["available_vendors"]) or "(none)")
+        )
+        typer.echo(
+            "developer_rotation: "
+            + (", ".join(summary["developer_rotation"]) or "(none)")
+        )
+
+        probe_vendors = summary.get("probe_vendors") or {}
+        unavailable_lines: list[str] = []
+        for vendor_name, info in probe_vendors.items():
+            if isinstance(info, dict) and not info.get("available", True):
+                status = info.get("status") or "unavailable"
+                reason = info.get("reason")
+                detail = f"{status} ({reason})" if reason else status
+                unavailable_lines.append(f"  {vendor_name}: {detail}")
+        if unavailable_lines:
+            typer.echo("unavailable_vendors (from probe):")
+            for line in unavailable_lines:
+                typer.echo(line)
+
+        if summary.get("excluded_vendors"):
+            typer.echo(
+                "excluded_vendors (degraded): " + ", ".join(summary["excluded_vendors"])
+            )
+
+        typer.echo("cross_review_map:")
+        if summary["cross_review_map"]:
+            for author, reviewer in summary["cross_review_map"].items():
+                typer.echo(f"  {author} -> {reviewer}")
+        else:
+            typer.echo("  (unavailable: requires at least 2 working vendors)")
+
+        typer.echo("roles:")
+        for role, agent in summary["roles"].items():
+            typer.echo(f"  {role}: {agent}")
+
+        for warn in summary.get("warnings") or []:
+            typer.echo(f"WARNING: {warn}", err=True)
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
