@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from factory.cli.linters import matches_glob
+from factory.cli.repo_config import load_repo_config
 from factory.cli.models import VALID_VENDORS, StateError, ValidationError, utc_now_iso
 from factory.cli.specs_and_reviews import (
     _find_task_in_yaml,
@@ -165,7 +166,7 @@ def ensure_project_git_repo(
     slug: str | None = None,
     title: str | None = None,
     create_remote: bool = True,
-    private: bool = False,
+    private: bool | None = None,
 ) -> dict[str, Any]:
     """Ensure ``project_dir`` is a standalone git repo with scaffold + optional GitHub remote.
 
@@ -224,7 +225,7 @@ def ensure_project_git_repo(
 
     remote_url: str | None = None
     remote_created = False
-    want_remote = create_remote and not _skip_github_requested()
+    want_remote = create_remote and not _skip_github_requested() and load_repo_config().publish
     if want_remote:
         remote_info = publish_project_github(project_dir, private=private, repo_name=project_slug)
         remote_url = remote_info.get("url")
@@ -244,28 +245,49 @@ def ensure_project_git_repo(
 def publish_project_github(
     project_dir: Path,
     *,
-    private: bool = False,
+    private: bool | None = None,
     repo_name: str | None = None,
 ) -> dict[str, Any]:
     """Create or attach a GitHub remote for the product repo via ``gh`` and push ``main``."""
     project_dir = resolve_repo_root(project_dir)
     name = repo_name or project_dir.name
+    config = load_repo_config()
+    env = None
+    if config.token_env:
+        token = os.environ.get(config.token_env)
+        if not token:
+            raise StateError(f"Set {config.token_env} to the publishing account's GitHub token.")
+        env = {**os.environ, "GH_TOKEN": token, "GH_HOST": "github.com"}
+        # Use the same identity for gh and its child git push, including SSH-style origins.
+        options = [
+            ("credential.https://github.com.helper", ""),
+            ("credential.https://github.com.helper", "!gh auth git-credential"),
+            ("url.https://github.com/.insteadOf", "git@github.com:"),
+            ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
+        ]
+        offset = int(env.get("GIT_CONFIG_COUNT", "0"))
+        for i, (key, value) in enumerate(options, offset):
+            env[f"GIT_CONFIG_KEY_{i}"] = key
+            env[f"GIT_CONFIG_VALUE_{i}"] = value
+        env["GIT_CONFIG_COUNT"] = str(offset + len(options))
 
     remote = _probe_git(["remote", "get-url", "origin"], cwd=project_dir)
     if remote.returncode == 0 and remote.stdout.strip():
         url = remote.stdout.strip()
-        push = _probe_git(["push", "-u", "origin", "HEAD"], cwd=project_dir)
-        if push.returncode != 0:
-            detail = (push.stderr or push.stdout or "push failed").strip()
-            raise StateError(f"origin exists ({url}) but push failed: {detail}")
+        _run_git(
+            ["push", "-u", "origin", "HEAD"], cwd=project_dir, env=env,
+            error_prefix=f"origin exists ({url}) but push failed",
+        )
         return {"url": url, "created": False, "pushed": True}
 
+    if private is None:
+        private = config.private
     visibility = "--private" if private else "--public"
     cmd = [
         "gh",
         "repo",
         "create",
-        name,
+        f"{config.owner}/{name}" if config.owner else name,
         visibility,
         "--source",
         str(project_dir),
@@ -276,6 +298,7 @@ def publish_project_github(
     try:
         proc = subprocess.run(
             cmd,
+            env=env,
             cwd=str(project_dir),
             capture_output=True,
             text=True,

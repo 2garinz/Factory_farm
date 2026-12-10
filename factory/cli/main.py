@@ -74,8 +74,7 @@ ProjectsDirOpt = Annotated[
     Optional[Path],
     typer.Option(
         "--projects-dir",
-        envvar="FACTORY_PROJECTS_DIR",
-        help="Base directory containing SDD projects (default: ./projects).",
+        help="Override the configured product repository directory.",
     ),
 ]
 
@@ -173,8 +172,8 @@ def init(
         "--no-remote",
         help="Skip GitHub repo create/push (local git only). Also honored via FACTORY_SKIP_GITHUB=1.",
     ),
-    private: bool = typer.Option(
-        False, "--private", help="Create the GitHub repository as private (default: public)."
+    private: Optional[bool] = typer.Option(
+        None, "--private/--public", help="Override the configured GitHub visibility."
     ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
@@ -208,7 +207,9 @@ def repo_ensure(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
     no_remote: bool = typer.Option(False, "--no-remote", help="Local git only; skip GitHub."),
-    private: bool = typer.Option(False, "--private", help="Create GitHub repo as private."),
+    private: Optional[bool] = typer.Option(
+        None, "--private/--public", help="Override the configured GitHub visibility."
+    ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
     """Ensure projects/<slug> is its own git repo (migrate legacy nested folders)."""
@@ -229,7 +230,9 @@ def repo_ensure(
 def repo_publish(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
-    private: bool = typer.Option(False, "--private", help="Create GitHub repo as private."),
+    private: Optional[bool] = typer.Option(
+        None, "--private/--public", help="Override the configured GitHub visibility."
+    ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
     """Create/push the GitHub remote for an existing product repository."""

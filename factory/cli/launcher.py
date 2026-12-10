@@ -204,7 +204,9 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
                 )
             title = body.get("title")
             title_s = str(title).strip() if title is not None else None
-            private = bool(body.get("private"))
+            private = body.get("private")
+            if private is not None and not isinstance(private, bool):
+                raise StateError("private must be a boolean")
             no_remote = bool(body.get("no_remote", self.server.no_remote_default))
             autonomy = body.get("autonomy")
             autonomy_s = str(autonomy).strip().lower() if autonomy else None

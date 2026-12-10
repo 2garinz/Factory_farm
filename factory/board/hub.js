@@ -86,8 +86,9 @@ function wireForm() {
         body: JSON.stringify({
           slug,
           title: titleInput.value.trim() || undefined,
-          private: document.getElementById('field-private').checked,
-          no_remote: document.getElementById('field-no-remote').checked,
+          private: document.getElementById('field-visibility').value
+            ? document.getElementById('field-visibility').value === 'private' : undefined,
+          no_remote: document.getElementById('field-no-remote').checked || undefined,
         }),
       });
       const data = await res.json();

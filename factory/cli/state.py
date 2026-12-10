@@ -13,6 +13,8 @@ from typing import Any
 
 import yaml
 
+from factory.cli.repo_config import load_repo_config
+
 from factory.cli.models import (
     ALLOWED_LOOPBACKS,
     AUTONOMY_MODES,
@@ -38,7 +40,7 @@ def resolve_projects_dir(projects_dir: Path | str | None = None) -> Path:
     env_val = os.environ.get("FACTORY_PROJECTS_DIR")
     if env_val:
         return Path(env_val)
-    return Path("projects")
+    return load_repo_config().projects_dir
 
 
 def resolve_project_dir(project: str | Path, projects_dir: Path | str | None = None) -> Path:
@@ -296,7 +298,7 @@ def init_project(
     autonomy: str | None = None,
     force: bool = False,
     create_remote: bool = True,
-    private: bool = False,
+    private: bool | None = None,
 ) -> Path:
     """Initialize a product folder as its own git repo: src/, tests/, .sdd/, optional GitHub remote."""
     clean_slug = project.strip()

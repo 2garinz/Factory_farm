@@ -6,6 +6,16 @@
 
 ---
 
+## Product repository settings
+
+From the factory checkout, run `Copy-Item factory-repos.example.toml factory-repos.toml` in PowerShell.
+Set `projects_dir` to the product directory, e.g. `"D:/Products"`. Set `owner` to the GitHub user or organization that should own new repositories.
+For another publishing account, set `token_env` to the name of an environment variable containing that account's GitHub token. The token must have permission to create repositories under the selected owner and push code. Without this setting, the factory uses the current GitHub CLI and Git credentials.
+
+`uv run factory init <slug>` and the launcher create a local repository on `main` with `src/`, `tests/` and `.sdd/`. By default they also publish a public repository. Set `private = true` for private repos or `publish = false` for local-only creation. Use `factory repo publish <slug>` to publish later. An existing `origin` remains the push destination. Changing the directory selects a different collection of projects without moving existing files.
+
+To select another settings file, set `FACTORY_REPO_CONFIG` to its absolute path before running the factory. For the project directory, `--projects-dir` overrides `FACTORY_PROJECTS_DIR`, which overrides the file. The default directory is `./projects`. The hub reads its project directory at startup.
+
 ## Pilot Results and Evidence
 
 The [implementation review](docs/factory-review.md) records evidence for S1–S7. Two pilots demonstrate factory reuse (**S7**): **Coffee Memory** (TypeScript/Hono) and **Todo Focus** (Python stdlib). Product folders live under local `projects/<slug>/` (each its own GitHub-backed repo; `projects/` is gitignored in this factory repo). See [Case Study](docs/CASE_STUDY.md) and [Demo Script](docs/DEMO_VIDEO_SCRIPT.md).

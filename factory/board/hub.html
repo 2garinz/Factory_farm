@@ -41,7 +41,7 @@
 
       <section class="hub-panel hub-create" aria-labelledby="create-heading">
         <h2 id="create-heading">New project</h2>
-        <p class="hub-lede-sm">Creates <code>projects/&lt;slug&gt;/</code> with <code>src/</code>, <code>tests/</code>, <code>.sdd/</code>, a git repo, and optional GitHub remote.</p>
+        <p class="hub-lede-sm">Creates a product repository in the configured projects directory.</p>
         <form id="create-form" class="hub-form">
           <label class="hub-field">
             <span>Slug</span>
@@ -51,9 +51,13 @@
             <span>Title</span>
             <input id="field-title" name="title" type="text" placeholder="Coffee Time">
           </label>
-          <label class="hub-check">
-            <input id="field-private" name="private" type="checkbox">
-            <span>Private GitHub repository</span>
+          <label class="hub-field">
+            <span>GitHub visibility</span>
+            <select id="field-visibility">
+              <option value="">Use configured visibility</option>
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
           </label>
           <label class="hub-check">
             <input id="field-no-remote" name="no_remote" type="checkbox">

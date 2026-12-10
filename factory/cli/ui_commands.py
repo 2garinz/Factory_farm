@@ -22,8 +22,7 @@ ProjectsDirOpt = Annotated[
     Optional[Path],
     typer.Option(
         "--projects-dir",
-        envvar="FACTORY_PROJECTS_DIR",
-        help="Base directory containing SDD projects (default: ./projects).",
+        help="Override the configured product repository directory.",
     ),
 ]
 

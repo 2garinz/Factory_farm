@@ -1,0 +1,12 @@
+# Copy to factory-repos.toml in the directory where you run the factory.
+# Relative paths resolve beside this file. Forward slashes also work on Windows.
+projects_dir = "projects"
+publish = true
+private = false
+
+# GitHub username or organization receiving NEW repositories.
+# owner = "my-organization"
+
+# Optional: authenticate CLI / hub publishing with this environment variable.
+# Set its value in the environment before launching the factory.
+# token_env = "FACTORY_WORK_GITHUB_TOKEN"

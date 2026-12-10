@@ -14,6 +14,7 @@ node_modules/
 
 # Product runs stay local (never publish pilots to origin/main)
 projects/
+/factory-repos.toml
 
 # SQLite & runtime scratch
 *.db

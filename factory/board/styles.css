@@ -2988,7 +2988,8 @@ html, body {
   color: var(--text-secondary);
 }
 
-.hub-field input {
+.hub-field input,
+.hub-field select {
   border: 1px solid var(--border-default);
   background: var(--bg-input);
   color: var(--text-primary);
@@ -2998,7 +2999,8 @@ html, body {
   font-family: var(--font-mono);
 }
 
-.hub-field input:focus {
+.hub-field input:focus,
+.hub-field select:focus {
   outline: 2px solid rgba(45, 212, 191, 0.35);
   border-color: var(--spec-color);
 }
