@@ -17,7 +17,7 @@ from factory.cli.specs_and_reviews import (
     resolve_role_agent,
     verify_review_approval,
 )
-from factory.cli.state import append_event, load_state, save_state, state_file_path
+from factory.cli.state import append_event, load_state, project_path, project_tmp, save_state, state_file_path
 
 _TEST_OUTPUT_LIMIT = 2000
 
@@ -69,9 +69,9 @@ def _probe_git(args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str
         raise StateError(f"Failed to execute git: {exc}") from exc
 
 
-def _write_temp_message_file(message: str) -> Path:
+def _write_temp_message_file(project_dir: Path, message: str) -> Path:
     """Write a multiline git commit/merge message to a temporary UTF-8 file."""
-    fd, tmp_name = tempfile.mkstemp(prefix="factory-git-msg-", suffix=".txt")
+    fd, tmp_name = tempfile.mkstemp(dir=project_tmp(project_dir), prefix="git-msg-", suffix=".txt")
     tmp_path = Path(tmp_name)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(message)
@@ -99,7 +99,7 @@ coverage/
 *.sqlite-*
 .factory/tmp/
 .factory/worktrees/
-.sdd/specs/
+.sdd/specs/dry-run/
 playwright-report/
 test-results/
 orca-mock.json
@@ -118,10 +118,11 @@ Product repository produced by [Factory Farm](https://github.com/2garinz/Factory
 ## Commands
 
 ```text
-# from the Factory Farm checkout that owns this projects/ folder
-uv run factory lint spec {slug}
-uv run factory lint tasks {slug}
-uv run factory trace {slug} --strict
+# From this repository in PowerShell, set $factoryRoot to the Factory Farm checkout.
+$env:FACTORY_PROJECT_DIR = $PWD.Path
+uv run --project $factoryRoot factory lint spec {slug}
+uv run --project $factoryRoot factory lint tasks {slug}
+uv run --project $factoryRoot factory trace {slug} --strict
 ```
 """
 
@@ -143,7 +144,7 @@ def resolve_repo_root(project_dir: Path) -> Path:
             "Run `uv run factory init` or `uv run factory repo ensure`."
         )
     root = Path(proc.stdout.strip()).resolve()
-    if root != project_dir:
+    if not _same_directory(root, project_dir):
         raise StateError(
             f"Project '{project_dir.name}' must be its own git repo, but git root is '{root}'. "
             "Run `uv run factory repo ensure <project>` to initialize a nested repository."
@@ -210,6 +211,7 @@ def ensure_project_git_repo(
     if status.returncode == 0 and status.stdout.strip():
         _run_git(["add", "-A"], cwd=project_dir, error_prefix="Failed to stage project files")
         msg_path = _write_temp_message_file(
+            project_dir,
             f"chore: initialize {project_slug} product repository\n\n"
             "Includes src/, tests/, and .sdd/ SDD workspace.\n"
         )
@@ -411,8 +413,9 @@ def create_task_worktree(
 
     repo_root = resolve_repo_root(project_dir)
     project_slug = state.get("project") or project_dir.name
-    target_branch = branch or f"task/{project_slug}-{task_id}"
-    worktree_dir = repo_root / ".factory" / "worktrees" / f"{project_slug}-{task_id}"
+    default_branch, basename = task_worktree_identity(project_slug, task_id)
+    target_branch = branch or default_branch
+    worktree_dir = project_path(repo_root, Path(".factory/worktrees") / basename)
 
     if worktree_dir.exists():
         raise StateError(f"Worktree directory already exists: {worktree_dir}")
@@ -480,9 +483,9 @@ def create_task_worktree(
 def task_worktree_identity(project_slug: str, task_id: str) -> tuple[str, str]:
     """Return (branch, worktree_dir_basename) using factory naming.
 
-    Convention (glues Orca ``--name`` to factory paths):
+    Convention:
     - branch: ``task/{project_slug}-{task_id}``
-    - directory / Orca ``--name``: ``{project_slug}-{task_id}``
+    - directory: ``{project_slug}-{task_id}``
     - path: ``.factory/worktrees/{project_slug}-{task_id}``
     """
     safe_id = task_id.replace("/", "_").replace("\\", "_")
@@ -490,16 +493,36 @@ def task_worktree_identity(project_slug: str, task_id: str) -> tuple[str, str]:
     return f"task/{basename}", basename
 
 
+def _same_directory(left: Path, right: Path) -> bool:
+    """Compare directory identities, including Windows extended and short paths."""
+    try:
+        return left.samefile(right)
+    except OSError:
+        return False  # Git may still list a removed worktree.
+
+
+def task_worktree_path(project_dir: Path, basename: str, card: dict[str, Any]) -> Path:
+    """Resolve the same location for the exported task spec, provisioning and dispatch."""
+    saved = card.get("worktree_path")
+    if saved and Path(saved).is_dir():
+        resolved = Path(saved).resolve()
+        for parent in resolved.parents:
+            if _same_directory(parent, project_dir):
+                return project_dir.resolve() / resolved.relative_to(parent)
+        raise StateError(f"Expected product worktree inside '{project_dir}', got '{saved}'.")
+    return project_path(project_dir, Path(".factory/worktrees") / basename)
+
+
 def ensure_task_worktree(
     project_dir: Path,
     task_id: str,
     *,
     base: str = "main",
+    allow_record_only: bool = False,
 ) -> dict[str, Any]:
     """Create or reuse the factory worktree for a task; always persist branch naming on the card.
 
-    When the project is not inside a git repository (common in dry-run sandboxes), records the
-    canonical branch / basename on the card without creating a directory.
+    Dry-run sandboxes without a Git repository may explicitly allow recording only the branch.
     """
     state = load_state(project_dir)
     cards = state.setdefault("cards", {})
@@ -513,24 +536,11 @@ def ensure_task_worktree(
     branch, basename = task_worktree_identity(project_slug, task_id)
     target_branch = card.get("branch") or branch
 
-    existing_path = card.get("worktree_path")
-    if existing_path and Path(existing_path).is_dir():
-        if not card.get("branch"):
-            card["branch"] = target_branch
-            card["updated_at"] = utc_now_iso()
-            save_state(project_dir, state)
-        return {
-            "task_id": task_id,
-            "branch": card.get("branch") or target_branch,
-            "worktree_path": Path(existing_path).resolve().as_posix(),
-            "name": basename,
-            "base": base,
-            "reused": True,
-        }
-
     try:
         repo_root = resolve_repo_root(project_dir)
     except StateError:
+        if not allow_record_only:
+            raise
         card["branch"] = target_branch
         card["updated_at"] = utc_now_iso()
         save_state(project_dir, state)
@@ -544,8 +554,17 @@ def ensure_task_worktree(
             "recorded_only": True,
         }
 
-    worktree_dir = repo_root / ".factory" / "worktrees" / basename
+    worktree_dir = task_worktree_path(repo_root, basename, card)
     if worktree_dir.is_dir():
+        # A saved path may point at an old Orca child of the factory itself.
+        if _same_directory(worktree_dir, repo_root) or not any(
+            wt["branch"] == target_branch and _same_directory(Path(wt["path"]), worktree_dir)
+            for wt in list_worktrees(repo_root)
+        ):
+            raise StateError(
+                f"Expected product worktree for branch '{target_branch}' at '{worktree_dir}'."
+            )
+        resolve_repo_root(worktree_dir)
         now = utc_now_iso()
         wt_posix = worktree_dir.resolve().as_posix()
         card["worktree_path"] = wt_posix
@@ -652,12 +671,8 @@ def commit_task_worktree(
 
     repo_root = resolve_repo_root(project_dir)
     project_slug = state.get("project") or project_dir.name
-    raw_wt = card.get("worktree_path")
-    worktree_dir = (
-        Path(raw_wt)
-        if raw_wt
-        else (repo_root / ".factory" / "worktrees" / f"{project_slug}-{task_id}")
-    )
+    _, basename = task_worktree_identity(project_slug, task_id)
+    worktree_dir = task_worktree_path(repo_root, basename, card)
     if not worktree_dir.is_dir():
         raise StateError(
             f"Worktree directory not found for '{task_id}': {worktree_dir}. Run `worktree create` first."
@@ -677,7 +692,7 @@ def commit_task_worktree(
     validate_task_owns(project_dir, repo_root, task_id, card, changed_paths)
     paths_to_stage = list(dict.fromkeys(entry[3:] for entry in entries if entry[1] != " "))
     if paths_to_stage:
-        pathspec_file = _write_temp_message_file("\0".join(paths_to_stage) + "\0")
+        pathspec_file = _write_temp_message_file(repo_root, "\0".join(paths_to_stage) + "\0")
         try:
             _run_git(
                 [
@@ -720,7 +735,7 @@ def commit_task_worktree(
     env["GIT_COMMITTER_NAME"] = author_name
     env["GIT_COMMITTER_EMAIL"] = author_email
 
-    msg_file = _write_temp_message_file(msg_body)
+    msg_file = _write_temp_message_file(repo_root, msg_body)
     try:
         _run_git(
             ["commit", "-F", str(msg_file)],
@@ -788,14 +803,17 @@ def detect_project_test_command(project_dir: Path) -> list[str] | None:
             raise StateError(f"Invalid package.json in {project_dir}: expected a JSON object.")
         scripts = payload.get("scripts") if isinstance(payload.get("scripts"), dict) else {}
         if "test" in scripts:
-            return ["npm", "test"]
+            # Windows CreateProcess without shell=True does not resolve PATHEXT (.cmd).
+            npm = "npm.cmd" if os.name == "nt" else "npm"
+            return [npm, "test"]
         deps: dict[str, Any] = {}
         for key in ("dependencies", "devDependencies"):
             section = payload.get(key)
             if isinstance(section, dict):
                 deps.update(section)
         if "vitest" in deps:
-            return ["npx", "vitest", "run"]
+            npx = "npx.cmd" if os.name == "nt" else "npx"
+            return [npx, "vitest", "run"]
     return None
 
 
@@ -1121,7 +1139,7 @@ def merge_task(
     env["GIT_COMMITTER_NAME"] = "Factory Integrator (coordinator)"
     env["GIT_COMMITTER_EMAIL"] = "coordinator@factory-farm.ai"
 
-    msg_file = _write_temp_message_file(merge_msg)
+    msg_file = _write_temp_message_file(repo_root, merge_msg)
     try:
         merge_proc = subprocess.run(
             ["git", "merge", "--no-ff", tip_sha, "-F", str(msg_file)],

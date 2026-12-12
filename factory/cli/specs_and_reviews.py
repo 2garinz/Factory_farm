@@ -26,8 +26,8 @@ from factory.cli.state import (
     atomic_write_text,
     load_pipeline_config,
     load_state,
+    project_path,
     save_state,
-    state_file_path,
 )
 
 
@@ -830,25 +830,23 @@ def render_worker_spec(
     vendor: str | None = None,
     output_path: Path | None = None,
     *,
+    task_card: dict[str, Any] | None = None,
     probe: bool = False,
     excluded: Iterable[str] = (),
     probe_result: dict[str, Any] | None = None,
 ) -> Path:
     """Render a self-contained worker spec combining role instructions and task context."""
     clean_role = role.strip().lower()
-    if not clean_role:
-        raise ValidationError("Role name cannot be empty.")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", clean_role):
+        raise ValidationError("Invalid worker role.")
 
-    state: dict[str, Any] = {}
-    if state_file_path(project_dir).is_file():
-        state = load_state(project_dir)
-
+    state = load_state(project_dir)
     project_slug = state.get("project") or project_dir.name
     project_title = state.get("title") or project_slug
 
     task_info: dict[str, Any] = {}
     if task_id:
-        card = (state.get("cards") or {}).get(task_id)
+        card = task_card if task_card is not None else (state.get("cards") or {}).get(task_id)
         if isinstance(card, dict):
             task_info = dict(card)
         else:
@@ -926,6 +924,18 @@ def render_worker_spec(
             f"Execute SDD role '{clean_role}' strictly from .sdd/ artifacts.",
         )
 
+    product = project_dir.resolve()
+    factory = PACKAGE_ROOT.parent.as_posix()
+    quoted_factory = re.sub(r"['\u2018-\u201b]", lambda m: "'" + m[0], factory)
+    replacements = {
+        "factory/templates/": f"{factory}/factory/templates/",
+        "uv run factory ": f"uv run --project '{quoted_factory}' factory ",
+    }
+    role_instructions = re.sub(
+        r"(?<![\w/\\.-])(?:factory/templates/|uv run factory )",
+        lambda match: replacements[match[0]],
+        role_instructions,
+    )
     sdd_root = project_dir / ".sdd"
     read_refs: list[str] = []
     for doc_name in (
@@ -953,7 +963,21 @@ def render_worker_spec(
         f"- **ROLE:** {clean_role}",
         f"- **VENDOR:** {resolved_vendor}",
         f"- **PROJECT:** {project_slug} ({project_title})",
+        f"- **PRODUCT ROOT:** {product.as_posix()} (all project paths start here)",
+        f"- **FACTORY ROOT:** {factory} (read-only tooling and templates)",
+        "- Keep task documents, handoffs and reports under PRODUCT ROOT/.sdd/. "
+        "Use .sdd/messages/ for replies and .factory/tmp/ for scratch files in PRODUCT ROOT.",
+        "- Set FACTORY_PROJECT_DIR to PRODUCT ROOT for Factory CLI calls. "
+        "Keep source edits in the assigned worktree. Never create project files in FACTORY ROOT.",
     ]
+    if clean_role == "developer" and task_id:
+        # The task spec is exported to Orca before the worktree exists.
+        from factory.cli.git_ops import task_worktree_identity, task_worktree_path
+
+        branch, basename = task_worktree_identity(project_slug, task_id)
+        worktree = task_worktree_path(project_dir, basename, task_info)
+        lines.append(f"- **WORKTREE:** {worktree.as_posix()} (resolve OWN FILES here)")
+        lines.append(f"- **BRANCH:** {task_info.get('branch') or branch}")
     if task_id:
         lines.append(
             f"- **TASK:** {task_id} — {task_title}"
@@ -980,13 +1004,12 @@ def render_worker_spec(
         ]
     )
 
-    if output_path is not None:
-        target_path = Path(output_path)
-    elif task_id:
+    if output_path is None and task_id:
         safe_id = task_id.replace("/", "_").replace("\\", "_")
-        target_path = sdd_root / "specs" / f"{safe_id}-{clean_role}.md"
-    else:
-        target_path = sdd_root / "specs" / f"{clean_role}.md"
+        output_path = Path(".sdd/specs") / f"{safe_id}-{clean_role}.md"
+    elif output_path is None:
+        output_path = Path(".sdd/specs") / f"{clean_role}.md"
 
+    target_path = project_path(project_dir, output_path)
     atomic_write_text(target_path, "\n".join(lines))
     return target_path

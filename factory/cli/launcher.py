@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 from factory.cli.board_sync import sync_board
 from factory.cli.models import PACKAGE_ROOT, StateError, utc_now_iso
-from factory.cli.state import init_project, load_state, resolve_projects_dir
+from factory.cli.state import init_project, load_state, resolve_projects_dir, validate_project_slug
 
 _SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 DEFAULT_LIVE_SYNC_MIN_INTERVAL = 1.0
@@ -178,6 +178,7 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {
                     "projects_dir": self.server.projects_dir.as_posix(),
+                    "factory_dir": PACKAGE_ROOT.parent.as_posix(),
                     "projects": list_projects(self.server.projects_dir),
                     "generated_at": utc_now_iso(),
                 },
@@ -197,8 +198,8 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
             return
         try:
             body = self._read_json_body()
-            slug = str(body.get("slug") or "").strip().lower().replace("_", "-").replace(" ", "-")
-            if not _SLUG_RE.match(slug):
+            slug = re.sub(r"[-_\s]+", "-", str(body.get("slug") or "").lower()).strip("-")
+            if not _SLUG_RE.fullmatch(slug):
                 raise StateError(
                     "Project slug must be kebab-case: start with a letter, then a-z, 0-9, hyphens."
                 )
@@ -207,15 +208,18 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
             private = body.get("private")
             if private is not None and not isinstance(private, bool):
                 raise StateError("private must be a boolean")
-            no_remote = bool(body.get("no_remote", self.server.no_remote_default))
+            no_remote = body.get("no_remote", False)
+            if not isinstance(no_remote, bool):
+                raise StateError("no_remote must be a boolean")
             autonomy = body.get("autonomy")
             autonomy_s = str(autonomy).strip().lower() if autonomy else None
             project_dir = init_project(
                 slug,
+                from_hub=True,
                 projects_dir=self.server.projects_dir,
                 title=title_s or None,
                 autonomy=autonomy_s,
-                create_remote=not no_remote,
+                create_remote=not (no_remote or self.server.no_remote_default),
                 private=private,
             )
             # Ensure board.json exists for immediate UI open.
@@ -247,7 +251,9 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Invalid project path"})
             return
         slug = parts[1]
-        if not _SLUG_RE.match(slug):
+        try:
+            validate_project_slug(slug)
+        except StateError:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid project slug"})
             return
         project_dir = self.server.project_dir(slug)

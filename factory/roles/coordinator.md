@@ -13,21 +13,30 @@ Orchestrate the entire 11-stage Factory Farm SDD lifecycle (`intake` -> `report`
 - Raw client brief (Stage `intake`).
 - `factory/pipeline.yaml` (stage transitions, gates, loopbacks, vendor mappings, budget & concurrency limits).
 - `factory/roles/*.md` and `factory/templates/*`.
-- Project runtime state: `projects/<project>/.sdd/state.json`, `events.jsonl`, and `.sdd/*` stage artifacts.
+- Project runtime state: `.sdd/state.json`, `events.jsonl`, and `.sdd/*` stage artifacts.
 - Orca runtime state (`task-list --environment local --json`, `worker-list --environment local --json`, `gate-list --environment local --json`) and incoming mail (`worker_done`, `ask`, gate resolutions).
 
 ## Outputs & Template
-- `projects/<project>/.sdd/00-brief.md` (created from `factory/templates/00-brief.md` during Stage `intake`).
-- `projects/<project>/.sdd/state.json` and `projects/<project>/.sdd/events.jsonl` (maintained deterministically via `uv run factory ...`).
-- `projects/<project>/.sdd/board.json` and HTML exports (via `uv run factory board sync` / `uv run factory board export`).
-- Self-contained worker spec files rendered from `factory/templates/worker-spec.md` into `.factory/tmp/<task>.md`.
+- `.sdd/00-brief.md` (created from `factory/templates/00-brief.md` during Stage `intake`).
+- `.sdd/state.json` and `.sdd/events.jsonl` (maintained deterministically via `uv run factory ...`).
+- `.sdd/board.json` and HTML exports (via `uv run factory board sync` / `uv run factory board export`).
+- Worker briefs in `.sdd/specs/`, durable messages and handoffs in `.sdd/messages/`, temporary files in `.factory/tmp/` under the selected product.
 - Merged `main` branch and release tag `v0.1.0` upon Gate `G3` approval.
 
 ## Step-by-Step Checklist
 
+### Select a project before Intake or resumption
+
+1. Use the exact slug selected by the human. If the prompt omits it, contains a placeholder (`<slug>`, `<project>`) or conflicts with the pinned project, ask the human to choose a project and wait. Never derive a name from the brief, CLI examples, a prior session or a similar folder.
+2. Verify `project` and `project_dir` with `factory resume <slug>` as shown in the Hub prompt. If lookup fails, ask the human to select an existing project or create one through the Hub or CLI, then repeat the check.
+3. Pin `FACTORY_PROJECT_DIR` to the verified absolute `project_dir`. Keep the Factory checkout path in `$factoryRoot`, then use `Set-Location -LiteralPath $env:FACTORY_PROJECT_DIR -ErrorAction Stop`. Stay in the product for the entire run. In all examples below, invoke `uv run factory` as `uv run --project $factoryRoot factory`. Templates and role instructions come from the read-only Factory checkout. Create project files only in the product. Use absolute product paths for Orca file arguments.
+4. Continue from the saved `current_stage`, gates and artifacts. Confirm the Run in section B before starting work. Only start Intake for a project at Intake.
+
+Repository creation and publication belong to the human. Never run `factory init`, `factory repo ensure` or `factory repo publish` as an agent. Preserve the selected repository configuration, GitHub account, visibility and publication mode. This includes `--no-remote`, `FACTORY_SKIP_GITHUB` and other flag or environment overrides.
+
 ### A. Deterministic `factory` CLI Commands
 Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and check `$LASTEXITCODE`):
-1. `uv run factory init <project>` — Create `projects/<project>/` as its own git repo (`src/`, `tests/`, `.sdd/`), initial commit, and GitHub remote via `gh repo create` (use `--no-remote` locally). Migrate legacy folders with `uv run factory repo ensure <project>`.
+1. `uv run factory resume <project>` — Check the selected product and recover its state as described above.
 2. `uv run factory stage <project> <stage_id> --start` / `--done` — Advance or loop back the pipeline state machine (enforcing `allowed_next`, `loopbacks.*.max_loops`, and automatic card column progression across `spec`, `testing`, `sdd_check`, and `done`).
 3. `uv run factory gate <project> G1|G2|G3 --create|--approve|--reject [--tag v0.1.0]` — Create or resolve human gates; approving `G3` with `--tag <tag>` creates an annotated git release tag and emits `release_tagged`.
 4. `uv run factory lint spec <project>` / `uv run factory lint tasks <project>` — Validate `01-spec.md` (REQ/AC/NFR regexes, unique IDs, NFR errors, REQ/AC vague-word warnings) and `04-tasks.yaml` (MUST coverage, DAG cycles, `size: L` >= 2 subtasks, non-overlapping `owns` globs).
@@ -36,7 +45,7 @@ Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and che
 7. `uv run factory dispatch <project> --task <task_id> [--max-parallel 4] [--retry-of <dispatch_id>] [--live | --dry-run]` — Enforce `max_parallel_workers`, auto-probe live Orca availability (`orca account list --json` in `--live`), render spec, start/retry worker via Orca (`worker_dispatched` / `worker_retried`), automatically fall back to the next working vendor via `state.degraded_vendors` (`vendor_fallback`) on `worker-start` failure (unless `--agent` is explicitly pinned), and update card state.
 8. `uv run factory orca send|ask|reply|worker-read <project> ...` — Wrap Orca messaging/transcripts (`--body-file`, `--environment local --json`) and append `orca_sent` / `orca_asked` / `orca_replied` / `orca_worker_read` events to `events.jsonl`.
 9. `uv run factory vendors [--no-probe]` / `uv run factory pick-reviewer <project> --task <task_id>` — Probe live Orca availability (`orca account list --json` by default; `--no-probe` for static YAML) and show the working pool; pick `reviewer_vendor != author_vendor` inside working `available_vendors` (priority ring / `cross_review_map`).
-10. `uv run factory worktree create|commit|list <project> ...` — Provision isolated `.factory/worktrees/<slug>-<task_id>` worktrees (branch `task/<slug>-<task_id>`), enforce `owns` globs on commit with agent attribution (`Factory Developer (<vendor>)`), and emit git trailers.
+10. `uv run factory worktree list <project>` — Inspect product worktrees managed by dispatch. Use `factory worktree commit` for ownership checks, agent attribution and git trailers.
 11. `uv run factory merge <project> <task_id> [--target main] [--cleanup/--no-cleanup]` — Enforce cross-vendor approval (`verdict == "approve"` and `reviewer_vendor != author_vendor`), execute `--no-ff` merge with `Factory Integrator (coordinator)` attribution and trailers, remove the worktree/branch, and move the card to `done`.
 12. `uv run factory card ...` — Create or update Kanban cards (`epic`, `task`, `subtask`, `bug`, `gap`, `spec-change`), columns, review rounds, and artifacts in `state.json`. On QA stage, ensure workers produce `reports/qa-checklist.md` **before** execution and `reports/test-report.md` after (checklist-first).
 13. `uv run factory event ...` — Append structured lifecycle events (`stage`, `card`, `agent`, `action`, `ts`) to `events.jsonl`.
@@ -47,32 +56,24 @@ Always run via `uv run` in Windows PowerShell 5.1 (no `&&`/`||`; use `;` and che
 
 ### B. Orca CLI Workflow
 Always include `--environment local --json` on every Orca command and pass multiline payloads via `--spec-file` or `--body-file`:
-1. **Create Run:**
-   ```powershell
-   orca orchestration run-create --environment local --json --objective "<Project> MVP via SDD"
-   ```
-2. **Create Tasks (DAG):**
-   ```powershell
-   orca orchestration task-create --environment local --json --spec-file .factory/tmp/T-001.md --task-title "T-001: <title>" --parent <epic_orca_id> --deps '["<dep_orca_id>"]'
-   ```
+1. **Bind one Run to the selected product.** If `resume` returns a saved live `orca_run_id`, reconnect with `orca orchestration run-use --environment local --json --id <orca_run_id>`. Run `uv run factory run <project> --live` to verify the binding or create it for the first time. If a Run belongs to a different project, stop and resolve the conflict with the human. Never overwrite the saved ID or bypass the binding via a raw Run creation command.
+2. **Create Tasks (DAG).** Once `04-tasks.yaml` is ready, run `uv run factory plan-to-orca <project> --live` for this product. Export the live plan before dispatch even if the plan was previously simulated.
 3. **Query Ready Tasks:**
    ```powershell
-   orca orchestration task-list --environment local --ready --json
+   orca orchestration task-list --environment local --ready --json --run <orca_run_id>
    ```
 4. **Launch Workers (respect `max_parallel_workers: 4`):**
-   - **Prefer factory wrappers for Implement / Review** so worktrees go through `ensure_task_worktree` (do **not** bypass with raw `orca worker-start --worktree new-child` for product tasks):
+   - **Use Factory dispatch for implementation and review.** For development, Factory creates or reuses the task worktree under the product's `.factory/worktrees/` and passes `--worktree path:<absolute-path>` to Orca. Retries reuse that path. If Orca cannot open it, report the error and stop. Never create an extra workspace under the Factory checkout.
      ```powershell
-     uv run factory worktree create <project> <T-id>
-     uv run factory dispatch <project> --task <T-id>
-     uv run factory pick-reviewer <project> --task <T-id>
+     uv run factory dispatch <project> --task <T-id> --live
      ```
-   - Stage roles (`analyst`, `interrogator`, `ui_designer`, `architect`, `design_reviewer`, `planner`, `qa`, `auditor`, `reporter`) may use `worker-start --worktree current` after rendering a spec. Resolve `<agent>` from `uv run factory vendors` (never hardcode a vendor outside `available_vendors`):
+   - Start stage roles in the selected product after rendering a spec. Resolve `<agent>` from `uv run factory vendors`. If Orca cannot attach to the product, stop and report the path.
      ```powershell
      uv run factory vendors
      uv run factory spec-file <project> --role <role>
-     orca orchestration worker-start --environment local --json --spec-file projects/<project>/.sdd/specs/<role>.md --task-title "<Stage>: <Project>" --worktree current --agent <available-agent>
+     orca orchestration worker-start --environment local --json --run <orca_run_id> --spec-file "$env:FACTORY_PROJECT_DIR/.sdd/specs/<role>.md" --task-title "<Stage>: <Project>" --worktree "path:$env:FACTORY_PROJECT_DIR" --agent <available-agent>
      ```
-   - Cross-vendor Reviewer (`code_review`): pick vendor with `uv run factory pick-reviewer <project> --task <T-id>` and launch with `--worktree current` (or review target worktree read-only) — still prefer factory dispatch/helpers over ad-hoc worker-start that skips worktree bookkeeping.
+   - After the developer commits, check independence with `uv run factory pick-reviewer <project> --task <T-id>` and run `uv run factory dispatch <project> --task <T-id> --role reviewer --live`. The reviewer launches in the product root and reads the assigned product worktree.
    - Note: Pass `--model <id> --effort <level>` only when `model` in `factory/pipeline.yaml` is non-null (`--effort` requires `--model`).
 5. **Human Decision Gates (`G1`, `G-UI`, `G2`, `G3`) & Escalations:**
    - Check `autonomy.default` (`gated` vs `autonomous`) and `gates.<G>.behavior` in `factory/pipeline.yaml`.
@@ -85,11 +86,11 @@ Always include `--environment local --json` on every Orca command and pass multi
    - Prefer `uv run factory orca send|ask|reply|worker-read` so every message is passed via `--body-file` and logged to `events.jsonl`.
    - Send review feedback back to the author worker:
      ```powershell
-     uv run factory orca send <project> --to dispatch:<author_dispatch_id> --subject "Review round <N>: changes_requested" --body-file projects/<project>/.sdd/reviews/<T-id>-r<N>.md --card-id <T-id> --live
+     uv run factory orca send <project> --to dispatch:<author_dispatch_id> --subject "Review round <N>: changes_requested" --body-file .sdd/reviews/<T-id>-r<N>.md --card-id <T-id> --live
      ```
    - Answer an `ask` question (`uv run factory orca reply` / `orca orchestration reply`):
      ```powershell
-     uv run factory orca reply <project> --id <msg_id> --body-file .factory/tmp/reply.md --live
+     uv run factory orca reply <project> --id <msg_id> --body-file .sdd/messages/<msg_id>-reply.md --live
      ```
      If the answer is in `01-spec.md` or `03-design.md`, reply directly; otherwise escalate to human (`gate-create` / `blocked` column).
    - Inspect worker output (`worker-read`):
@@ -103,7 +104,7 @@ Always include `--environment local --json` on every Orca command and pass multi
    - Run `uv run factory metrics` after stages; warn at `budget_warn_usd` and pause for human approval at `budget_limit_usd`.
    - Enforce loopback caps (`grill_me->spec: 3`, `design_review->design: 2`, `code_review->implement: 3`, `qa->implement: 5`, `sdd_audit->implement: 2`, `sdd_audit->spec: 2`); escalate exceeded tasks to column `blocked`.
 9. **Worktree, Merge & Release Tag Protocol:**
-   - Provision isolated worktrees with `uv run factory worktree create <project> <task_id>` and validate/commit task changes via `uv run factory worktree commit <project> <task_id> --summary "<text>"` (enforces `owns` globs and non-human agent author attribution; records `commit_sha` in state). Do **not** use bare/plain `git commit` for task delivery — Developers and Coordinator must use `factory worktree commit` so merge can verify the reviewed SHA.
+   - Keep all changes in the task worktree selected by dispatch. Require `uv run factory worktree commit <project> <task_id> --summary "<text>"` for task delivery. It checks `owns` globs, attributes the commit to the agent and records `commit_sha` for merge verification.
    - Only merge after `reviewer` returns `Verdict: approve` (`author_vendor != reviewer_vendor`) with matching `- **Branch:**` and full `- **Commit:**` SHA in the review header, using:
      ```powershell
      uv run factory merge <project> <task_id> --target main

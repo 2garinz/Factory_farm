@@ -2,7 +2,7 @@
 
 ## Default Vendor & Orca Agent
 - **Default Vendors:** Round-robin from `available_vendors` / `developer_rotation` (`uv run factory vendors`)
-- **Orca Agent:** Assigned per task by Coordinator (`factory dispatch` / `--agent <available>`) in an isolated git worktree (`--worktree new-child --name <slug>-<T-id>`; branch `task/<slug>-<T-id>`)
+- **Orca Agent:** The Coordinator uses `factory dispatch` to attach the worker to the existing product task worktree. Verify the working directory and branch against `WORKTREE` and `BRANCH` in the worker spec. On a mismatch, stop and ask the Coordinator. Reuse this worktree for retries.
 - **Config Reference:** `factory/pipeline.yaml -> available_vendors` / `agents.developer.rotation`
 
 ## Purpose
@@ -10,8 +10,8 @@ Implement a single decomposed task (`T-xxx`) on branch `task/<slug>-<T-xxx>` usi
 
 ## Inputs
 - Self-contained worker spec (rendered from `factory/templates/worker-spec.md`) specifying `TASK`, `REQS`, `ACS`, `OWN FILES`, `READ`, `DONE WHEN`.
-- Referenced sections of `projects/<project>/.sdd/01-spec.md` and `projects/<project>/.sdd/03-design.md`.
-- Review artifact `projects/<project>/.sdd/reviews/<T-xxx>-r<N>.md` or bug/gap card details when re-opened for fixes (`changes_requested` / `qa` / `sdd_audit`).
+- Read `.sdd/01-spec.md` and `.sdd/03-design.md` from the assigned `PRODUCT ROOT`. Keep the assigned worktree as your working directory and set `FACTORY_PROJECT_DIR` to the absolute product root. Use the product root for delivery reports and message files.
+- Review artifact `.sdd/reviews/<T-xxx>-r<N>.md` or bug/gap card details when re-opened for fixes (`changes_requested` / `qa` / `sdd_audit`).
 
 ## Outputs & Template
 - Production source files and unit/component tests strictly inside `OWN FILES` (`owns` globs) on branch `task/<slug>-<T-xxx>`.

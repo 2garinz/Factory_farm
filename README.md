@@ -69,8 +69,8 @@ flowchart TB
     Human(["Human"]) <-->|"Single hub: Brief, answers, G1 / G-UI / G2 / G3"| Coord
     subgraph Orca["Orca local orchestration"]
         Coord["Coordinator (from available_vendors)"]
-        Coord -->|"--worktree current"| Stage["Analyst / Grill-me / Architect / Planner / QA / Auditor / …"]
-        Coord -->|"--worktree new-child"| Dev["Developers: auto-detected available_vendors rotation"]
+        Coord -->|"Product root"| Stage["Analyst / Grill-me / Architect / Planner / QA / Auditor / …"]
+        Coord -->|"--worktree path:<product-worktree>"| Dev["Developers: auto-detected available_vendors rotation"]
         Coord -->|"pick-reviewer → merge"| Rev["Cross-vendor reviewers (≠ author)"]
     end
     Coord <--> CLI["factory CLI"]
@@ -148,17 +148,38 @@ uv run factory start
 Opens http://127.0.0.1:8765/ — create or open a product, then use **Dev Flow**.  
 Flags: `--no-remote` (local git only), `--live` (Orca board sync), `--no-browser`.
 
-### 2. Create a product + start Coordinator
+### 2. Select a product and start the Coordinator
+
+**New product.** The operator creates the product once in the Hub or from a human PowerShell session with `uv run factory init my-app`. The repository settings above control publication. For local-only creation the operator can use `--no-remote`. Factory rejects initialization, forced reinitialization and repository publication in recognized agent sessions and sessions pinned with `FACTORY_PROJECT_DIR`.
+
+The CLI checks environment markers, so even a human in a terminal inherited from Cursor or Orca may see a block. The error names the marker without exposing its value. Use the Hub for creation or open PowerShell independently of the agent for creation, publication and `start --no-remote`. The Hub creates kebab-case names and can open existing CLI projects such as `Coffee_App.v2`.
+
+**Existing product.** Choose **Copy Coordinator prompt** on its Hub card and paste it into the Coordinator chat with the brief. If the slug is missing or ambiguous, the Coordinator must ask which project to use. The following PowerShell sequence reads the current stage and pins subsequent commands in the same shell to the selected directory.
 
 ```powershell
-uv run factory init my-app --no-remote
-orca orchestration run-create --environment local --json --objective "my-app MVP via SDD"
+$factoryRoot = $PWD.Path
+$selected = uv run factory resume my-app | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "Select an existing project in Factory Hub." }
+$env:FACTORY_PROJECT_DIR = $selected.project_dir
+Set-Location -LiteralPath $env:FACTORY_PROJECT_DIR -ErrorAction Stop
+if ($selected.orca_run_id) {
+    orca orchestration run-use --environment local --json --id $selected.orca_run_id
+    if ($LASTEXITCODE -ne 0) { throw "Verify the saved Orca run." }
+}
+uv run --project $factoryRoot factory run my-app --live
 ```
 
-`--objective` is only the Orca run label — the project name is the slug (`my-app` → `projects/my-app`).  
-Run `uv run factory vendors` to inspect the live available pool, start the Coordinator session on the top available vendor, point it at `AGENTS.md` + `factory/roles/coordinator.md`, and paste the client brief. All human interaction (brief, Q&A, gates `G1`/`G-UI`/`G2`/`G3`) stays in that single Coordinator chat.
+Start this sequence in the Factory checkout. The Coordinator switches to the product root after `resume`. Keep using `uv run --project $factoryRoot factory` there. `run --live` creates or verifies the saved run. The default `run` mode is a local simulation. `plan-to-orca` and `dispatch` accept `--run` to check an expected ID.
 
-Implement workers use `--worktree new-child` (never commit product code straight to `main`); merge only via `factory merge` after cross-vendor approve.
+The product owns its brief, specification, design, task plan, events and board in `.sdd/`. Worker briefs go to `.sdd/specs/`, handoffs to `.sdd/messages/`, reviews to `.sdd/reviews/` and reports to `.sdd/reports/`. Relative `spec-file --out` paths start at the product root. Temporary files and task worktrees live in the product’s `.factory/`.
+
+New product repositories keep live worker briefs and handoffs available for Git history. Review them for sensitive content before staging. The generated ignore rules exclude `.sdd/specs/dry-run/` and temporary workspaces. Existing repositories retain their own ignore rules.
+
+`resume` always reports the live run ID. Adding `--live` verifies it with Orca. Factory runs Orca from the product root. On the first `run --live` for a legacy ID, Factory saves the key from the matching objective if present. Preserve the project marker and key when editing the objective. A missing or changed key on a keyed run blocks live actions.
+
+Run ID collision checks cover the product's parent directory and the active projects directory. For additional locations, set `$env:FACTORY_RUN_ROOTS = 'D:\Products;E:\Team Projects'` in every participating session (use `:` on Unix). Each entry contains product directories. Unlisted locations are outside the check.
+
+Use `uv run factory vendors` to select an available Coordinator. Keep the brief, answers and gates in its chat. Factory dispatch attaches each developer to one product worktree, including on retries. Merge via `factory merge` after cross-vendor approval.
 
 ### 3. Factory tests & linters
 

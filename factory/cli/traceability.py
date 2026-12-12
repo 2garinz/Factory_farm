@@ -16,7 +16,7 @@ import yaml
 
 from factory.cli.linters import ParsedSpec, parse_spec_file
 from factory.cli.models import ValidationError, utc_now_iso
-from factory.cli.state import atomic_write_json, load_state, state_file_path
+from factory.cli.state import atomic_write_json, load_state, project_path, state_file_path
 
 
 REQ_MENTION_RE = re.compile(r"(?<![A-Za-z0-9])REQ[-_](\d+)(?![A-Za-z0-9])", re.IGNORECASE)
@@ -574,7 +574,7 @@ def build_traceability(
     }
 
     if write_output:
-        out_path = project_dir / ".sdd" / "reports" / "traceability.json"
+        out_path = project_path(project_dir, ".sdd/reports/traceability.json")
         atomic_write_json(out_path, matrix)
 
     return matrix

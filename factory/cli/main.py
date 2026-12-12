@@ -13,7 +13,7 @@ import typer
 from factory import __version__
 from factory.cli.board_server import serve_board
 from factory.cli.board_sync import export_board_snapshot, sync_board, watch_board
-from factory.cli.launcher import serve_factory
+from factory.cli.launcher import list_projects, serve_factory
 from factory.cli.git_ops import (
     commit_task_worktree,
     create_task_worktree,
@@ -23,7 +23,8 @@ from factory.cli.git_ops import (
     publish_project_github,
 )
 from factory.cli.linters import lint_spec, lint_tasks
-from factory.cli.models import FactoryError
+from factory.cli.models import FactoryError, StateError
+from factory.cli.repo_config import require_human_repo_action
 from factory.cli.orca_client import (
     dispatch_task,
     orca_ask,
@@ -43,11 +44,13 @@ from factory.cli.state import (
     append_event,
     init_project,
     load_state,
+    project_tmp,
     resolve_project_dir,
     resolve_projects_dir,
     transition_stage,
     update_gate,
     upsert_card,
+    validate_project_slug,
 )
 from factory.cli.traceability import build_traceability, strict_trace_failures
 from factory.cli.ui_commands import ui_app
@@ -138,6 +141,8 @@ def start_cmd(
 ) -> None:
     """Launch Factory Farm hub: pick or create a project, then open its Kanban board."""
     try:
+        if no_remote:
+            require_human_repo_action()
         serve_factory(
             projects_dir=_ctx_projects_dir(ctx, projects_dir),
             host=host,
@@ -161,7 +166,7 @@ def version() -> None:
 @app.command()
 def init(
     ctx: typer.Context,
-    project: str = typer.Argument(..., help="Project slug (e.g. coffee-memory)."),
+    project: str = typer.Argument(..., help="New project slug chosen by the operator."),
     title: Optional[str] = typer.Option(None, "--title", help="Human-readable project title."),
     autonomy: Optional[str] = typer.Option(
         None, "--autonomy", help="Autonomy mode: gated or autonomous."
@@ -177,7 +182,7 @@ def init(
     ),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
-    """Create a product folder as its own git repo (src/, tests/, .sdd/) and publish to GitHub."""
+    """Create a new product repository. Use resume to open an existing project."""
     try:
         base_dir = resolve_projects_dir(_ctx_projects_dir(ctx, projects_dir))
         proj_path = init_project(
@@ -193,6 +198,68 @@ def init(
         git_dir = proj_path / ".git"
         if git_dir.exists():
             typer.echo(f"Product git repository: {proj_path}")
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _existing_project(
+    ctx: typer.Context, project: str | None, projects_dir: Path | None
+) -> Path:
+    if not project or project.strip().lower() in {"<slug>", "<project>", "slug"}:
+        root = resolve_projects_dir(_ctx_projects_dir(ctx, projects_dir))
+        choices = [p["slug"] for p in list_projects(root) if p["has_sdd"]]
+        raise StateError(
+            "Ask the operator to select a project in Factory Hub. "
+            f"Available projects: {', '.join(choices) or 'none'}."
+        )
+    slug = validate_project_slug(project)
+    directory = _resolve_proj(ctx, slug, projects_dir).resolve()
+    state = load_state(directory)
+    if directory.name != slug or state.get("project") != slug:
+        raise StateError(f"Project identity mismatch for '{slug}' at {directory}.")
+    return directory
+
+
+@app.command()
+def resume(
+    ctx: typer.Context,
+    project: Optional[str] = typer.Argument(None, help="Existing project slug."),
+    live: bool = typer.Option(False, "--live", help="Also verify the active Orca session."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Inspect an existing project and its live run without starting or changing it."""
+    from factory.cli.orca_client import check_local_run, check_orca_run
+
+    try:
+        directory = _existing_project(ctx, project, projects_dir)
+        run_id = check_orca_run(directory) if live else check_local_run(directory, live=True)
+        state = load_state(directory)
+        typer.echo(json.dumps({
+            "project": state["project"],
+            "project_dir": directory.as_posix(),
+            "current_stage": state.get("current_stage"),
+            "orca_run_id": run_id,
+        }, ensure_ascii=False, indent=2))
+    except FactoryError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("run")
+def run_project(
+    ctx: typer.Context,
+    project: Optional[str] = typer.Argument(None, help="Existing project slug."),
+    live: bool = typer.Option(False, "--live/--dry-run", help="Use live Orca or local simulation."),
+    projects_dir: ProjectsDirOpt = None,
+) -> None:
+    """Create or reuse a project-bound Orca run before Intake."""
+    from factory.cli.orca_client import ensure_orca_run
+
+    try:
+        directory = _existing_project(ctx, project, projects_dir)
+        run_id = ensure_orca_run(directory, live=live)
+        typer.echo(json.dumps({"project": directory.name, "orca_run_id": run_id, "live": live}))
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -214,6 +281,7 @@ def repo_ensure(
 ) -> None:
     """Ensure projects/<slug> is its own git repo (migrate legacy nested folders)."""
     try:
+        require_human_repo_action()
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         info = ensure_project_git_repo(
             proj_dir,
@@ -237,6 +305,7 @@ def repo_publish(
 ) -> None:
     """Create/push the GitHub remote for an existing product repository."""
     try:
+        require_human_repo_action()
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         info = publish_project_github(proj_dir, private=private)
         typer.echo(json.dumps(info, ensure_ascii=False, indent=2))
@@ -349,6 +418,7 @@ def event(
     """Append an event entry to .sdd/events.jsonl."""
     try:
         proj_dir = _resolve_proj(ctx, project, projects_dir)
+        load_state(proj_dir)
         ev = append_event(
             proj_dir,
             action=action,
@@ -554,6 +624,7 @@ def lint_tasks_cmd(
 def plan_to_orca_cmd(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
+    run_id: Optional[str] = typer.Option(None, "--run", help="Expected project run ID."),
     live: bool = typer.Option(False, "--live", help="Create Run and Tasks in live Orca."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Use deterministic .sdd/orca-mock.json."),
     projects_dir: ProjectsDirOpt = None,
@@ -564,7 +635,7 @@ def plan_to_orca_cmd(
         raise typer.Exit(code=1)
     try:
         proj_dir = _resolve_proj(ctx, project, projects_dir)
-        summary = plan_to_orca(proj_dir, live=live)
+        summary = plan_to_orca(proj_dir, live=live, run_id=run_id)
         typer.echo(
             f"Synced plan to Orca (run={summary['run_id']}, created={summary['created_count']})"
         )
@@ -580,7 +651,7 @@ def spec_file_cmd(
     role: str = typer.Option(..., "--role", help="Worker role name."),
     task: Optional[str] = typer.Option(None, "--task", help="Task or Epic ID."),
     vendor: Optional[str] = typer.Option(None, "--vendor", help="Vendor override."),
-    out: Optional[Path] = typer.Option(None, "--out", help="Output markdown path."),
+    out: Optional[Path] = typer.Option(None, "--out", help="Output path within the product repository."),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
     """Render a self-contained worker spec file under .sdd/specs/."""
@@ -708,13 +779,14 @@ def pick_reviewer_cmd(
 def dispatch(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
+    run_id: Optional[str] = typer.Option(None, "--run", help="Expected project run ID."),
     task: str = typer.Option(..., "--task", help="Task ID to dispatch."),
     agent: Optional[str] = typer.Option(None, "--agent", help="Agent vendor override."),
     role: str = typer.Option("developer", "--role", help="Worker role."),
     worktree: Optional[str] = typer.Option(
         None,
         "--worktree",
-        help="Orca worktree mode (default: new-child for developers, current for reviewers).",
+        help="Developers use the product task worktree. Reviewers use the product root.",
     ),
     max_parallel: Optional[int] = typer.Option(
         None, "--max-parallel", help="Override max_parallel_workers concurrency limit."
@@ -734,6 +806,7 @@ def dispatch(
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         res = dispatch_task(
             proj_dir,
+            run_id=run_id,
             task_id=task,
             agent=agent,
             role=role,
@@ -763,6 +836,7 @@ def trace(
     """Build REQ -> AC -> Tasks -> Code -> Tests traceability matrix."""
     try:
         proj_dir = _resolve_proj(ctx, project, projects_dir)
+        load_state(proj_dir)
         matrix = build_traceability(proj_dir, strict=strict, write_output=True)
         if as_json:
             typer.echo(json.dumps(matrix, indent=2, ensure_ascii=False))
@@ -876,9 +950,10 @@ def board_sync_cmd(
         raise typer.Exit(code=1) from exc
 
 
-def _write_cli_temp_body(body: str) -> Path:
+def _write_cli_temp_body(project_dir: Path, body: str) -> Path:
     """Write CLI --body text to a temporary UTF-8 file so Orca always receives --body-file."""
-    fd, tmp_name = tempfile.mkstemp(prefix="factory-orca-body-", suffix=".md")
+    load_state(project_dir)
+    fd, tmp_name = tempfile.mkstemp(dir=project_tmp(project_dir), prefix="orca-body-", suffix=".md")
     tmp_path = Path(tmp_name)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
@@ -913,7 +988,7 @@ def orca_send_cmd(
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         resolved_file = body_file
         if body is not None:
-            temp_file = _write_cli_temp_body(body)
+            temp_file = _write_cli_temp_body(proj_dir, body)
             resolved_file = temp_file
         res = orca_send(
             proj_dir,
@@ -991,7 +1066,7 @@ def orca_reply_cmd(
         proj_dir = _resolve_proj(ctx, project, projects_dir)
         resolved_file = body_file
         if body is not None:
-            temp_file = _write_cli_temp_body(body)
+            temp_file = _write_cli_temp_body(proj_dir, body)
             resolved_file = temp_file
         res = orca_reply(
             proj_dir,

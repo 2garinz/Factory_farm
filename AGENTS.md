@@ -2,6 +2,14 @@
 
 This repository implements **Factory Farm**, a Spec-Driven Development (SDD) multi-agent software factory orchestrated via **Orca**. All Coordinator sessions and Worker agents MUST follow these rules. Launch only vendors listed in `factory/pipeline.yaml -> available_vendors` (check with `uv run factory vendors`).
 
+## Project selection before Intake or resumption
+
+- Only a human creates a product through the Hub or `uv run factory init <slug>`. Agents must never initialize, migrate or publish a repository, change repository settings or override publication via flags or environment variables.
+- The Coordinator needs a human-selected project slug. If it is missing, ambiguous or a placeholder such as `<slug>`, ask the human which project to use and wait. Never infer the slug from the brief, sample data or CLI examples.
+- Verify `project`, `project_dir` and `current_stage` with `factory resume <slug>`. If lookup fails or the project conflicts with the selection, stop and ask the human. When a new product is needed, wait for the human to create it.
+- Set `FACTORY_PROJECT_DIR` to the product root. Work from there, using `uv run --project $factoryRoot factory ...` for CLI commands. Keep the Factory checkout read-only. Write documentation and tasks in `.sdd/`, handoffs in `.sdd/messages/` and temporary files in `.factory/tmp/` of the product. Developers edit code in the assigned product worktree.
+- Follow the Coordinator playbook to reconnect to the saved `orca_run_id` or bind a new Run with `uv run factory run <slug> --live`. Each Run belongs to one product. Treat `projects/<project>/` in role examples as the resolved product root, including when a custom projects directory is configured.
+
 ---
 
 ## 1. SDD Source-of-Truth Rule
@@ -41,8 +49,8 @@ This repository implements **Factory Farm**, a Spec-Driven Development (SDD) mul
    - Pass multiline messages/reviews via `--body-file <path>`.
 3. **Never poll in loops.** After starting workers, sending mail, creating a gate, or calling `ask`, **end your turn**. Orca automatically wakes the Coordinator or Worker when `worker_done`, `ask`, `reply`, or gate resolution arrives.
 4. **Product repos + parallel worktree isolation:**
-   - Each `projects/<slug>/` is its **own git repository** (application `src/`, automated `tests/`, and `.sdd/`), created by `uv run factory init <slug>` and published to GitHub (`gh repo create`) unless `--no-remote` / `FACTORY_SKIP_GITHUB=1`.
-   - Start each parallel implementation worker in an isolated worktree of that product repo: `--worktree new-child --name <slug>-<id>` (branch `task/<slug>-<id>`).
+   - Each product has its own git repository containing `src/`, `tests/` and `.sdd/`.
+   - Use `uv run factory dispatch <project> --task <id> --live` for implementation. Factory creates or reuses one product worktree on branch `task/<slug>-<id>` and passes its absolute path to Orca. Reuse it for retries and review fixes. Never create an additional Orca child workspace for the task.
    - Respect `max_parallel_workers: 4` from `factory/pipeline.yaml`.
 5. **Strict `owns` glob enforcement:**
    - Each task defines `owns` globs in `04-tasks.yaml` (provided as `OWN FILES` in `worker-spec.md`), relative to the product repo root.

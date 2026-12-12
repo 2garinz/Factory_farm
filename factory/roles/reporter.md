@@ -12,14 +12,14 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
   - `uv run factory metrics`
   - `uv run factory trace`
   - `uv run factory report`
-- `projects/<project>/.sdd/state.json` and `projects/<project>/.sdd/events.jsonl`
-- `projects/<project>/.sdd/01-spec.md`, `03-design.md`, `04-tasks.yaml`
-- `projects/<project>/.sdd/reports/test-report.md` and `sdd-audit.md`
-- `projects/<project>/.sdd/reviews/*.md`
+- `.sdd/state.json` and `.sdd/events.jsonl`
+- `.sdd/01-spec.md`, `03-design.md`, `04-tasks.yaml`
+- `.sdd/reports/test-report.md` and `sdd-audit.md`
+- `.sdd/reviews/*.md`
 - `factory/templates/final-report.md`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/reports/final-report.md` **and** `projects/<project>/.sdd/reports/final-report.html` (required for `factory stage … report --done` / Gate G3)
+- **Output Path:** `.sdd/reports/final-report.md` **and** `.sdd/reports/final-report.html` (required for `factory stage … report --done` / Gate G3)
 - **Template:** `factory/templates/final-report.md`; HTML via `uv run factory report <project>`
 
 ## Step-by-Step Checklist
@@ -49,8 +49,8 @@ Assemble an accurate, executive-ready final delivery report (`final-report.md` a
 - NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
-Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Final Report Ready for G3" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reports/final-report.md --body-file <report_path>` containing:
+Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Final Report Ready for G3" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path .sdd/reports/final-report.md --body-file <report_path>` containing:
 - **Summary:** confirmation that `final-report.md` and required `final-report.html` were generated from deterministic CLI outputs and are ready for human acceptance (`G3`).
-- **Files Changed:** `projects/<project>/.sdd/reports/final-report.md`, `projects/<project>/.sdd/reports/final-report.html`.
+- **Files Changed:** `.sdd/reports/final-report.md`, `.sdd/reports/final-report.html`.
 - **Checks Run:** exact `factory trace`, `factory metrics`, and `factory report` invocations and key observed totals.
 - **Risks / Open Questions:** any `"N/A"` metrics or known limitations highlighted for Gate `G3`.

@@ -9,13 +9,13 @@
 Adversarially interrogate `01-spec.md` against `00-brief.md` to uncover hidden ambiguities, contradictions, missing edge cases, implicit architectural/UX assumptions, security/privacy gaps, and untestable acceptance criteria BEFORE design or coding begins.
 
 ## Inputs
-- `projects/<project>/.sdd/00-brief.md`
-- `projects/<project>/.sdd/01-spec.md`
-- Prior `projects/<project>/.sdd/02-questions.md` (if executing round 2 or 3)
+- `.sdd/00-brief.md`
+- `.sdd/01-spec.md`
+- Prior `.sdd/02-questions.md` (if executing round 2 or 3)
 - `factory/templates/02-questions.md`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/02-questions.md`
+- **Output Path:** `.sdd/02-questions.md`
 - **Template:** `factory/templates/02-questions.md`
 - Must use round header `# Grill-me: раунд <N>   (Interrogator: {{INTERROGATOR_VENDOR}})`, the 6-column table (`ID | REQ | Важность | Вопрос | Рекомендуемый ответ | Если не ответить`), and `## Ответы человека`.
 
@@ -48,5 +48,5 @@ Adversarially interrogate `01-spec.md` against `00-brief.md` to uncover hidden a
 ## Report Contract (worker_done / summary)
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --body-file <report_path>` containing:
 - **Summary:** round number, total questions raised, counts by severity (`blocker`, `important`, `nice-to-have`), and whether `blocker` count is `0` (ready for Gate `G1`) or `> 0` (requires `grill_me -> spec` after human answers).
-- **Files Changed:** `projects/<project>/.sdd/02-questions.md`.
+- **Files Changed:** `.sdd/02-questions.md`.
 - **Risks / Open Questions:** top blockers requiring immediate human input.

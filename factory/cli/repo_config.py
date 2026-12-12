@@ -9,6 +9,25 @@ from pathlib import Path
 from factory.cli.models import StateError
 
 
+# Session-specific markers only. A CLI install path or API key also occurs in human shells.
+AGENT_SESSION_MARKERS = (
+    "ORCA_TERMINAL_HANDLE", "ORCA_RUN_ID", "ORCA_DISPATCH_ID", "ORCA_TASK_ID",
+    "CURSOR_AGENT", "CURSOR_AGENT_ID", "CURSOR_TRACE_ID",
+    "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDECODE", "GEMINI_CLI", "ANTIGRAVITY_AGENT",
+)
+
+
+def require_human_repo_action() -> None:
+    """Keep creation and GitHub publishing out of automated project runs."""
+    marker = next((name for name in ("FACTORY_PROJECT_DIR", *AGENT_SESSION_MARKERS)
+                   if os.getenv(name)), None)
+    if marker:
+        raise StateError(
+            f"Repository creation and publication require a human outside an agent session ({marker} set). "
+            "Use a separate PowerShell session or create the project in the Factory hub."
+        )
+
+
 @dataclass(frozen=True)
 class RepoConfig:
     projects_dir: Path = Path("projects")

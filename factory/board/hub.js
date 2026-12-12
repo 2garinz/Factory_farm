@@ -10,12 +10,15 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+function powerShellLiteral(value) {
+  return "'" + value.replace(/['\u2018-\u201b]/g, "'$&") + "'";
+}
+
 function normalizeSlug(raw) {
   return String(raw || '')
     .trim()
     .toLowerCase()
     .replace(/[_\s]+/g, '-')
-    .replace(/[^a-z0-9-]/g, '')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 }
@@ -36,11 +39,12 @@ async function loadProjects() {
   list.innerHTML = '';
   empty.hidden = projects.length > 0;
   for (const project of projects) {
-    const card = document.createElement('a');
-    card.href = project.board_url || `/p/${encodeURIComponent(project.slug)}/`;
+    const card = document.createElement('div');
     card.className = 'hub-project-card';
     card.setAttribute('role', 'listitem');
-    card.innerHTML = `
+    const link = document.createElement('a');
+    link.href = project.board_url || `/p/${encodeURIComponent(project.slug)}/`;
+    link.innerHTML = `
       <div class="hub-project-top">
         <span class="hub-project-slug">${escapeHtml(project.slug)}</span>
         ${project.stage ? `<span class="status-badge">${escapeHtml(project.stage)}</span>` : ''}
@@ -51,6 +55,34 @@ async function loadProjects() {
         <span>${project.updated_at ? escapeHtml(String(project.updated_at).replace('T', ' ').replace('Z', ' UTC')) : ''}</span>
       </div>
     `;
+    card.appendChild(link);
+    if (project.has_sdd && /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(project.slug)) {
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'btn-ghost';
+      copy.textContent = 'Copy Coordinator prompt';
+      copy.addEventListener('click', async () => {
+        const prompt = [
+          `Act as Factory Farm Coordinator. Read AGENTS.md and factory/roles/coordinator.md in ${data.factory_dir} (read-only tooling).`,
+          `Continue only the existing project "${project.slug}" at ${project.path}.`,
+          `$env:FACTORY_PROJECT_DIR = ${powerShellLiteral(project.path)}`,
+          `$factoryRoot = ${powerShellLiteral(data.factory_dir)}`,
+          'Set-Location -LiteralPath $env:FACTORY_PROJECT_DIR -ErrorAction Stop',
+          `uv run --project $factoryRoot factory resume ${project.slug}`,
+          'Verify the returned project and directory. Keep this working directory and use uv run --project $factoryRoot factory for every Factory command.',
+          'Keep all documentation, tasks, reviews and reports under .sdd/, message files under .sdd/messages/ and scratch files under .factory/tmp/ in the product. Launch stage workers with --worktree "path:$env:FACTORY_PROJECT_DIR". Use Factory dispatch for developers and reviewers.',
+          'Continue from the saved stage. Reuse its Orca run or bind the first run with Factory if none exists. Stop and ask me if the project is missing or the run conflicts. Never initialize another project.',
+        ].join('\n');
+        try {
+          await navigator.clipboard.writeText(prompt);
+          copy.textContent = 'Copied';
+          setTimeout(() => { copy.textContent = 'Copy Coordinator prompt'; }, 2000);
+        } catch {
+          window.prompt('Copy the Coordinator prompt', prompt);
+        }
+      });
+      card.appendChild(copy);
+    }
     list.appendChild(card);
   }
 }
@@ -62,9 +94,17 @@ function wireForm() {
   const err = document.getElementById('create-error');
   const submit = document.getElementById('btn-create');
 
+  function validateSlug() {
+    const slug = normalizeSlug(slugInput.value);
+    const valid = /^[a-z][a-z0-9-]{0,62}$/.test(slug)
+      && !/^(slug|con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(slug);
+    slugInput.setCustomValidity(valid ? '' : 'Choose a unique name like coffee-time (up to 63 characters).');
+    return valid;
+  }
+  slugInput.addEventListener('input', validateSlug);
   slugInput.addEventListener('blur', () => {
-    const normalized = normalizeSlug(slugInput.value);
-    if (normalized) slugInput.value = normalized;
+    slugInput.value = normalizeSlug(slugInput.value);
+    if (!validateSlug()) slugInput.reportValidity();
   });
 
   form.addEventListener('submit', async (event) => {
@@ -72,7 +112,7 @@ function wireForm() {
     err.hidden = true;
     err.textContent = '';
     const slug = normalizeSlug(slugInput.value);
-    if (!/^[a-z][a-z0-9-]{0,62}$/.test(slug)) {
+    if (!validateSlug()) {
       err.textContent = 'Use a kebab-case slug like coffee-time.';
       err.hidden = false;
       return;

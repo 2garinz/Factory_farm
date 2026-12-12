@@ -57,7 +57,7 @@ flowchart LR
 
 ## 6. Folder Structure
 ```text
-projects/{{PROJECT_NAME}}/
+{{PROJECT_NAME}}/
 ├── .sdd/
 ├── src/
 │   ├── core/

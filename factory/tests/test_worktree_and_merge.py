@@ -546,10 +546,10 @@ def test_merge_rebase_conflict_aborts_cleanly(tmp_path: Path) -> None:
     assert load_state(proj_dir)["cards"]["T-001"]["column"] != "done"
 
 
-def test_developer_dispatch_creates_factory_worktree_and_matching_orca_name(
+def test_developer_dispatch_attaches_orca_to_one_product_worktree(
     tmp_path: Path,
 ) -> None:
-    """Dispatch developer with new-child creates .factory worktree and aligned Orca --name."""
+    """Orca attaches to the existing branch on initial dispatch and retry."""
     repo_root = tmp_path / "dispatch-wt"
     proj_dir, _projects_dir = _init_git_repo_with_project(repo_root, slug="demo")
     expected_wt = proj_dir / ".factory" / "worktrees" / "demo-T-001"
@@ -563,14 +563,38 @@ def test_developer_dispatch_creates_factory_worktree_and_matching_orca_name(
 
     mock = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
     worker = mock["workers"][result["dispatch_id"]]
-    assert worker["worktree"] == "new-child"
-    assert worker["name"] == "demo-T-001"
+    assert worker["worktree"] == f"path:{card['worktree_path']}"
+    assert worker["name"] is None
+    spec = Path(result["spec_file"]).read_text(encoding="utf-8")
+    assert card["worktree_path"] in spec
+    assert card["branch"] in spec
+    retry = dispatch_task(
+        proj_dir, "T-001", agent="codex", worktree="new-child", retry_of=result["dispatch_id"]
+    )
+    mock = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
+    retry_worker = mock["workers"][retry["dispatch_id"]]
+    assert retry_worker["worktree"] == worker["worktree"]
+    assert retry_worker["name"] is None
+    assert len(git_ops.list_worktrees(proj_dir)) == 2
 
     # ensure_task_worktree reuses the existing directory without error.
     reused = git_ops.ensure_task_worktree(proj_dir, "T-001")
     assert reused["reused"] is True
     assert reused["worktree_path"] == expected_wt.resolve().as_posix()
     assert reused["name"] == "demo-T-001"
+
+
+def test_developer_rejects_foreign_or_unregistered_workspace(tmp_path: Path) -> None:
+    proj_dir, _ = _init_git_repo_with_project(tmp_path / "dispatch", slug="demo")
+    for selector in ("current", "new-top-level", f"path:{tmp_path.as_posix()}"):
+        with pytest.raises(StateError, match="product worktree"):
+            dispatch_task(proj_dir, "T-001", agent="codex", worktree=selector)
+    state = load_state(proj_dir)
+    state["cards"]["T-001"]["worktree_path"] = tmp_path.as_posix()
+    save_state(proj_dir, state)
+    with pytest.raises(StateError, match="product worktree"):
+        dispatch_task(proj_dir, "T-001", agent="codex")
+    assert len(git_ops.list_worktrees(proj_dir)) == 1
 
 
 def test_worktree_direct_project_repo_root_and_errors(tmp_path: Path) -> None:

@@ -11,12 +11,12 @@ Perform an independent, cross-vendor code review of task `T-xxx` against `01-spe
 ## Inputs
 - Task metadata (`TASK_ID`, `AUTHOR_VENDOR`, `REVIEWER_VENDOR`, `ROUND`, `BRANCH`, `REQS`, `ACS`, `OWN FILES`)
 - Diff / files in worktree branch `task/<slug>-<T-xxx>` vs `main`
-- Referenced sections of `projects/<project>/.sdd/01-spec.md` and `projects/<project>/.sdd/03-design.md`
-- Prior review `projects/<project>/.sdd/reviews/<T-xxx>-r<N-1>.md` (if `ROUND > 1`)
+- Referenced sections of `.sdd/01-spec.md` and `.sdd/03-design.md`
+- Prior review `.sdd/reviews/<T-xxx>-r<N-1>.md` (if `ROUND > 1`)
 - `factory/templates/review.md`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/reviews/<T-xxx>-r<N>.md`
+- **Output Path:** `.sdd/reviews/<T-xxx>-r<N>.md`
 - **Template:** `factory/templates/review.md`
 - Must match exact structure (ASCII hyphen `-` in the header — not an em-dash):
   - Header: `# Review {{TASK_ID}} round {{ROUND}} - reviewer: {{REVIEWER_VENDOR}}, author: {{AUTHOR_VENDOR}}`
@@ -52,8 +52,8 @@ Perform an independent, cross-vendor code review of task `T-xxx` against `01-spe
 - NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
-Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Review <T-xxx> r<N>: <verdict>" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path projects/<project>/.sdd/reviews/<T-xxx>-r<N>.md --body-file <report_path>` containing:
+Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded --subject "Review <T-xxx> r<N>: <verdict>" --task-id <ORCA_TASK_ID> --dispatch-id <ORCA_DISPATCH_ID> --report-path .sdd/reviews/<T-xxx>-r<N>.md --body-file <report_path>` containing:
 - **Summary:** explicit `Verdict: approve` or `Verdict: changes_requested`, `author_vendor` vs `reviewer_vendor`, round number, and counts of `[blocking]` / `[nit]` findings.
-- **Files Changed:** `projects/<project>/.sdd/reviews/<T-xxx>-r<N>.md`.
+- **Files Changed:** `.sdd/reviews/<T-xxx>-r<N>.md`.
 - **Checks Run:** exact test/lint commands executed and observed results.
 - **Risks / Open Questions:** escalation notice if `ROUND >= 3` (`code_review->implement` max_loops).

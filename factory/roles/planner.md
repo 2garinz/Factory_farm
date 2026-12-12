@@ -8,12 +8,12 @@
 Decompose approved `01-spec.md` and `03-design.md` into an executable, lint-clean Task DAG (`04-tasks.yaml`) organized as `epics -> tasks -> subtasks`, with strict dependency ordering and non-overlapping `owns` file globs for safe parallel development (`max_parallel_workers: 4`).
 
 ## Inputs
-- Approved `projects/<project>/.sdd/01-spec.md`
-- Approved `projects/<project>/.sdd/03-design.md`
+- Approved `.sdd/01-spec.md`
+- Approved `.sdd/03-design.md`
 - `factory/templates/04-tasks.yaml`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/04-tasks.yaml`
+- **Output Path:** `.sdd/04-tasks.yaml`
 - **Template:** `factory/templates/04-tasks.yaml`
 - Must strictly conform to the `04-tasks.yaml` YAML schema (`project`, `epics`, `tasks`, `subtasks`, `reqs`, `acs`, `size`, `deps`, `owns`, `dod`) and pass `uv run factory lint tasks`.
 
@@ -45,8 +45,8 @@ Decompose approved `01-spec.md` and `03-design.md` into an executable, lint-clea
 - NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
-Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path projects/<project>/.sdd/04-tasks.yaml --body-file <report_path>` containing:
+Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path .sdd/04-tasks.yaml --body-file <report_path>` containing:
 - **Summary:** count of epics, tasks (by `S`/`M`/`L`), subtasks, max parallelism width, and confirmation of 100% `[MUST]` REQ coverage.
-- **Files Changed:** `projects/<project>/.sdd/04-tasks.yaml`.
+- **Files Changed:** `.sdd/04-tasks.yaml`.
 - **Checks Run:** exact `uv run factory lint tasks` output and exit code.
 - **Risks / Open Questions:** any bottleneck tasks on the critical path or shared-file serialization notes.

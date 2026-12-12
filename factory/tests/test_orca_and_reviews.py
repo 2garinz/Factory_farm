@@ -677,13 +677,15 @@ def test_dispatch_cli_dry_run_and_spec_file(tmp_path: Path) -> None:
     assert state["cards"]["T-001"]["column"] == "in_progress"
     assert state["cards"]["T-001"]["agent"]["vendor"] == "codex"
     assert state["cards"]["T-001"]["author_vendor"] == "codex"
-    # Dry-run sandboxes have no git repo: branch naming is still recorded for Orca glue.
+    # Orca must receive the same existing worktree as the task spec.
     assert state["cards"]["T-001"]["branch"] == "task/disp-proj-T-001"
     assert state["metrics"]["workers_started"] == 1
     mock = json.loads((proj_dir / ".sdd" / "orca-mock.json").read_text(encoding="utf-8"))
     worker = mock["workers"][state["cards"]["T-001"]["agent"]["dispatch"]]
-    assert worker["worktree"] == "new-child"
-    assert worker["name"] == "disp-proj-T-001"
+    wt = proj_dir.resolve() / ".factory" / "worktrees" / "disp-proj-T-001"
+    assert wt.as_posix() in spec_text
+    assert worker["worktree"] == f"path:{wt.as_posix()}"
+    assert worker["name"] is None
 
 
 @pytest.fixture
@@ -776,8 +778,8 @@ def test_REQ_001_AC_001_1_review_uses_separate_pinned_task_and_actual_author(
     assert review_id != dry["orca_task_map"]["T-001"]
     assert mock["tasks"][review_id]["parent"] == dry["orca_task_map"]["E-01"]
     assert mock["workers"][dispatched["dispatch_id"]]["taskId"] == review_id
-    assert mock["workers"][dispatched["dispatch_id"]]["worktree"] == "current"
-    assert mock["workers"][dispatched["dispatch_id"]]["name"] == "task-T-001-review-r1"
+    assert mock["workers"][dispatched["dispatch_id"]]["worktree"] == f"path:{orca_review_project.resolve().as_posix()}"
+    assert mock["workers"][dispatched["dispatch_id"]]["name"] is None
     spec_text = Path(dispatched["spec_file"]).read_text(encoding="utf-8")
     assert "**ROLE:** reviewer" in spec_text
     assert f"**Commit:** {sha}" in spec_text
@@ -798,7 +800,7 @@ def test_REQ_001_AC_001_1_review_uses_separate_pinned_task_and_actual_author(
     retry_mock = json.loads(
         (orca_review_project / ".sdd" / "orca-mock.json").read_text(encoding="utf-8")
     )
-    assert retry_mock["workers"][retry["dispatch_id"]]["worktree"] == "current"
+    assert retry_mock["workers"][retry["dispatch_id"]]["worktree"] == f"path:{orca_review_project.resolve().as_posix()}"
 
 
 def test_REQ_001_AC_001_1_live_review_uses_branch_tip_after_rebase(
@@ -827,8 +829,8 @@ def test_REQ_001_AC_001_1_live_review_uses_branch_tip_after_rebase(
     monkeypatch.setattr(subprocess, "run", fake_git)
     result = dispatch_task(orca_review_project, "T-001", role="reviewer", live=True, client=client)
     assert result["orca_task_id"] == "task_review"
-    assert client.worker_start.call_args.kwargs["worktree"] == "current"
-    assert client.worker_start.call_args.kwargs["name"] == "task-T-001-review-r2"
+    assert client.worker_start.call_args.kwargs["worktree"] == f"path:{orca_review_project.resolve().as_posix()}"
+    assert client.worker_start.call_args.kwargs["name"] is None
     card = load_state(orca_review_project)["cards"]["T-001"]
     assert card["commit_sha"] == actual_sha
     assert card["review_dispatch"]["sha"] == actual_sha
@@ -857,7 +859,7 @@ def test_REQ_001_AC_001_1_gate_list_filters_dry_run_and_passes_live_flags(
 
 def test_render_worker_spec_custom_out(tmp_path: Path) -> None:
     proj_dir = init_project("spec-out", projects_dir=tmp_path)
-    custom_out = tmp_path / "custom-analyst.md"
+    custom_out = proj_dir / "custom-analyst.md"
     out = render_worker_spec(proj_dir, role="analyst", output_path=custom_out)
     assert out == custom_out
     assert custom_out.is_file()
@@ -1263,10 +1265,16 @@ def test_orca_messaging_and_transcript_cli_dry_run_and_live(
     assert {"orca_sent", "orca_asked", "orca_replied", "orca_worker_read"}.issubset(actions)
 
     # 2. Live OrcaClient wrappers: verify --body-file (never --body), --environment local --json, and cleanup
+    state = load_state(proj_dir)
+    state["orca_run_id"] = "run_messaging"
+    save_state(proj_dir, state)
     monkeypatch.setenv("ORCA_CLI_COMMAND", "/mock/bin/orca")
     live_calls: list[dict[str, object]] = []
 
     def fake_live_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        if cmd[2] == "run-show":
+            assert cmd[cmd.index("--id") + 1] == "run_messaging"
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"id":"run_messaging"}', stderr="")
         assert kwargs.get("encoding") == "utf-8"
         assert "--environment" in cmd and "local" in cmd
         assert "--json" in cmd

@@ -6,8 +6,11 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
+import uuid
+from contextlib import closing
 from collections import deque
 from collections.abc import Iterable
 from copy import deepcopy
@@ -23,7 +26,7 @@ from factory.cli.models import (
     ValidationError,
     utc_now_iso,
 )
-from factory.cli.git_ops import ensure_task_worktree, task_worktree_identity
+from factory.cli.git_ops import ensure_task_worktree, task_worktree_identity, task_worktree_path
 from factory.cli.specs_and_reviews import (
     assert_vendor_available,
     get_available_vendors,
@@ -40,6 +43,9 @@ from factory.cli.state import (
     atomic_write_text,
     load_pipeline_config,
     load_state,
+    project_path,
+    project_tmp,
+    resolve_projects_dir,
     save_state,
 )
 
@@ -138,9 +144,10 @@ class OrcaClientProtocol(Protocol):
     ) -> dict[str, Any]: ...
 
 
-def _write_temp_body_file(body: str) -> Path:
+def _write_temp_body_file(body: str, project_dir: Path | None = None) -> Path:
     """Write a message body to a temporary UTF-8 file so no multiline CLI args or heredocs are used."""
-    fd, tmp_name = tempfile.mkstemp(prefix="orca-body-", suffix=".md")
+    directory = project_tmp(project_dir) if project_dir else None
+    fd, tmp_name = tempfile.mkstemp(dir=directory, prefix="orca-body-", suffix=".md")
     tmp_path = Path(tmp_name)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
@@ -199,8 +206,9 @@ def _extract_list(payload: Any, wrapper_keys: tuple[str, ...]) -> list[dict[str,
 class OrcaClient:
     """Subprocess wrapper around `orca orchestration ... --environment local --json`."""
 
-    def __init__(self, binary: str | None = None) -> None:
+    def __init__(self, binary: str | None = None, *, project_dir: Path | None = None) -> None:
         self.binary = binary
+        self.project_dir = project_dir.resolve() if project_dir else None
 
     def _get_binary(self) -> str:
         return self.binary or resolve_orca_binary()
@@ -218,6 +226,7 @@ class OrcaClient:
         try:
             proc = subprocess.run(
                 cmd,
+                cwd=self.project_dir,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -252,6 +261,14 @@ class OrcaClient:
         payload = self._run("run-create", ["--objective", objective])
         return _extract_record(payload, ("run", "data"))
 
+    def run_show(self, run_id: str) -> dict[str, Any]:
+        payload = self._run("run-show", ["--id", run_id, "--full"])
+        return _extract_record(payload, ("run", "data"))
+
+    def run_current(self) -> dict[str, Any]:
+        payload = self._run("run-current", ["--full"])
+        return _extract_record(payload, ("run", "data"))
+
     def task_create(
         self,
         title: str,
@@ -261,7 +278,7 @@ class OrcaClient:
         run_id: str | None = None,
         display_name: str | None = None,
     ) -> dict[str, Any]:
-        args = ["--spec-file", str(spec_file), "--task-title", title]
+        args = ["--spec-file", str(Path(spec_file).resolve()), "--task-title", title]
         if display_name:
             args.extend(["--display-name", display_name])
         if parent:
@@ -333,7 +350,7 @@ class OrcaClient:
         if task_id:
             args.extend(["--task", task_id])
         elif spec_file:
-            args.extend(["--spec-file", str(spec_file)])
+            args.extend(["--spec-file", str(Path(spec_file).resolve())])
         else:
             raise OrcaError("worker_start requires either task_id or spec_file")
         resolved_agent = (
@@ -421,10 +438,10 @@ class OrcaClient:
                 bf_path = Path(body_file)
                 if not bf_path.is_file():
                     raise OrcaError(f"Message body file not found: {bf_path}")
-                args.extend(["--body-file", str(bf_path)])
+                args.extend(["--body-file", str(bf_path.resolve())])
             else:
                 assert body is not None
-                temp_file = _write_temp_body_file(body)
+                temp_file = _write_temp_body_file(body, self.project_dir)
                 args.extend(["--body-file", str(temp_file)])
             payload = self._run("send", args)
             return _extract_record(payload, ("message", "data"))
@@ -473,10 +490,10 @@ class OrcaClient:
                 bf_path = Path(body_file)
                 if not bf_path.is_file():
                     raise OrcaError(f"Reply body file not found: {bf_path}")
-                args.extend(["--body-file", str(bf_path)])
+                args.extend(["--body-file", str(bf_path.resolve())])
             else:
                 assert body is not None
-                temp_file = _write_temp_body_file(body)
+                temp_file = _write_temp_body_file(body, self.project_dir)
                 args.extend(["--body-file", str(temp_file)])
             payload = self._run("reply", args)
             return _extract_record(payload, ("message", "reply", "data"))
@@ -913,6 +930,165 @@ def _orca_run_for_mode(state: dict[str, Any], live: bool) -> str | None:
     return None if live else (state.get("orca_dry_run") or {}).get("orca_run_id")
 
 
+def check_local_run(
+    project_dir: Path, *, live: bool = True, run_id: str | None = None,
+) -> str | None:
+    """Validate local ownership without changing the state or contacting Orca."""
+    project_dir = project_dir.resolve()
+    state = load_state(project_dir)
+    if state.get("project") != project_dir.name:
+        raise StateError(f"Project identity in state.json does not match '{project_dir.name}'.")
+    saved = _orca_run_for_mode(state, live)
+    if run_id is not None and not saved:
+        raise StateError("An expected run ID requires a saved project run. Use factory run first.")
+    if run_id is not None and saved and run_id != saved:
+        raise StateError(f"Project '{project_dir.name}' is bound to '{saved}', requested '{run_id}'.")
+    selected = saved if run_id is None else run_id
+    if selected is not None:
+        if not isinstance(selected, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", selected):
+            raise StateError("Invalid Orca run identifier.")
+        if live == _is_dry_run_id(selected):
+            raise StateError(f"Run '{selected}' belongs to a different Orca execution mode.")
+    if not live:
+        return selected  # Each simulation has its own orca-mock.json and ID sequence.
+    binding = state.get("orca_run_binding")
+    if binding is not None and (
+        not isinstance(binding, dict)
+        or binding.get("project") != project_dir.name
+        or binding.get("run_id") != saved
+    ):
+        raise StateError(f"Stored Orca run binding conflicts with state.json in '{project_dir}'.")
+    if selected:
+        _check_other_projects(project_dir, selected)
+    return selected
+
+
+def _check_other_projects(project_dir: Path, selected: str) -> None:
+    roots = {project_dir.parent, resolve_projects_dir().resolve()}
+    for entry in os.getenv("FACTORY_RUN_ROOTS", "").split(os.pathsep):
+        if entry.strip():
+            roots.add(Path(entry.strip()).expanduser().resolve())
+    for root in roots:
+        for sibling in root.glob("*/.sdd/state.json"):
+            other_dir = sibling.parent.parent
+            if other_dir.samefile(project_dir):
+                continue
+            if load_state(other_dir).get("orca_run_id") == selected:
+                raise StateError(f"Orca run '{selected}' is already bound to '{other_dir}'.")
+
+
+def _record_run_id(record: dict[str, Any]) -> str | None:
+    return record.get("runId") or record.get("run_id") or record.get("id")
+
+
+def check_orca_run(
+    project_dir: Path, *, live: bool = True, run_id: str | None = None,
+    client: OrcaClientProtocol | None = None,
+) -> str | None:
+    """Read-only check for resume, binding and live side effects."""
+    selected, _ = _verified_run(project_dir, live=live, run_id=run_id, client=client)
+    return selected
+
+
+def _verified_run(
+    project_dir: Path, *, live: bool, run_id: str | None, client: OrcaClientProtocol | None,
+) -> tuple[str | None, str | None]:
+    """Return the ID and key from the same verified Orca response."""
+    project_dir = project_dir.resolve()
+    selected = check_local_run(project_dir, live=live, run_id=run_id)
+    if not live:
+        return selected, None
+    transport = client if client is not None else OrcaClient(project_dir=project_dir)
+    active = os.environ.get("ORCA_RUN_ID")
+    if os.environ.get("ORCA_TERMINAL_HANDLE") and isinstance(transport, OrcaClient):
+        current = _record_run_id(transport.run_current())
+        if current and active and current != active:
+            raise StateError("Orca terminal and ORCA_RUN_ID identify different runs.")
+        active = current or active
+    if active and active != selected:
+        raise StateError(
+            f"Active Orca run '{active}' does not match project '{project_dir.name}' "
+            f"(run={selected or 'unbound'}). Check the project and run before continuing."
+        )
+    if selected and isinstance(transport, OrcaClient):
+        record = transport.run_show(selected)
+        if _record_run_id(record) != selected:
+            raise StateError(f"Orca did not confirm run '{selected}'.")
+        objective = record.get("objective") or ""
+        if not isinstance(objective, str) or objective.count("[Factory Farm project=") > 1:
+            raise StateError(f"Orca run '{selected}' has an ambiguous objective.")
+        marker = re.search(r"\[Factory Farm project=([^\]]+)\](?:\s+key=(\S*))?", objective)
+        if not marker and "[Factory Farm project=" in objective:
+            raise StateError(f"Orca run '{selected}' has an incomplete project marker.")
+        if marker and marker[1] != project_dir.name:
+            raise StateError(f"Orca run '{selected}' belongs to project '{marker[1]}'.")
+        remote_key = marker[2] if marker else None
+        if remote_key is not None and not re.fullmatch("[a-f0-9]+", remote_key):
+            raise StateError(f"Orca run '{selected}' has an invalid binding key.")
+        key = (load_state(project_dir).get("orca_run_binding") or {}).get("key")
+        if key is not None and remote_key != key:
+            raise StateError(f"Orca run '{selected}' does not match this project's binding key.")
+        return selected, remote_key
+    return selected, None
+
+
+def ensure_orca_run(
+    project_dir: Path, *, live: bool = False, run_id: str | None = None,
+    client: OrcaClientProtocol | None = None,
+) -> str:
+    """Create or resume a single run, including before a plan exists."""
+    project_dir = project_dir.resolve()
+    load_state(project_dir)  # Reject missing projects before touching the projects directory.
+    # Serialize concurrent starts of this product. Orca issues a unique ID per run.
+    lock = project_path(project_dir, ".factory/tmp/run-binding.sqlite")
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(lock, timeout=15)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            return _bind_run(project_dir, live=live, run_id=run_id, client=client)
+    except (sqlite3.Error, OSError) as exc:
+        raise StateError(f"Cannot bind Orca run for '{project_dir}': {exc}") from exc
+
+
+def _bind_run(
+    project_dir: Path, *, live: bool, run_id: str | None, client: OrcaClientProtocol | None,
+) -> str:
+    transport = client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
+    selected, key = _verified_run(project_dir, live=live, run_id=run_id, client=transport)
+    state = load_state(project_dir)
+    execution, _ = _orca_working_state(state, live=live)
+    binding = state.get("orca_run_binding")
+    if selected and execution.get("orca_run_id"):
+        if not live or (binding and (key is None or binding.get("key") == key)):
+            return selected
+    if selected is None:
+        objective = f"{state.get('title') or project_dir.name} SDD Run"
+        if live:
+            key = uuid.uuid4().hex
+            objective = f"[Factory Farm project={project_dir.name}] key={key} {objective}"
+        selected = _record_run_id(transport.run_create(objective=objective))
+        if not selected:
+            raise OrcaError("Orca run-create did not return a run id.")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", selected) or live == _is_dry_run_id(selected):
+            raise OrcaError("Orca returned an invalid run id or execution mode.")
+        if live:
+            _check_other_projects(project_dir, selected)
+    elif not live and not execution.get("orca_run_id"):
+        raise StateError("A simulation must be created in this project before it can be reused.")
+    execution["orca_run_id"] = selected
+    if live:
+        binding = {"project": project_dir.name, "run_id": selected}
+        if key is not None:
+            binding["key"] = key
+        state["orca_run_binding"] = binding
+    save_state(project_dir, state)
+    append_event(
+        project_dir, action="orca_run_bound", role="coordinator",
+        message=f"Bound {project_dir.name} to {'live' if live else 'dry-run'} run {selected}",
+    )
+    return selected
+
+
 def _orca_working_state(
     state: dict[str, Any], *, live: bool
 ) -> tuple[dict[str, Any], bool]:
@@ -992,6 +1168,7 @@ def plan_to_orca(
     project_dir: Path,
     *,
     live: bool = False,
+    run_id: str | None = None,
     client: OrcaClientProtocol | None = None,
     probe: bool | None = None,
 ) -> dict[str, Any]:
@@ -1015,7 +1192,7 @@ def plan_to_orca(
     should_probe = (live and client is None) if probe is None else probe
     probe_result = probe_orca_vendors() if should_probe else None
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
 
     all_tasks: list[dict[str, Any]] = []
@@ -1032,32 +1209,23 @@ def plan_to_orca(
 
     topo_tasks = _topological_task_order(all_tasks)
     created_ids: list[str] = []
+    run_id = ensure_orca_run(project_dir, live=live, run_id=run_id, client=orca_client)
+    state = load_state(project_dir)
     execution, shadow = _orca_working_state(state, live=live)
-
-    if not execution.get("orca_run_id"):
-        run_obj = orca_client.run_create(
-            objective=f"{state.get('title') or state['project']} SDD Run"
-        )
-        run_id = run_obj.get("id") or run_obj.get("runId")
-        if not run_id:
-            raise OrcaError(f"Orca run-create did not return a run id: {run_obj}")
-        execution["orca_run_id"] = run_id
-        save_state(project_dir, state)
-
-    run_id = execution["orca_run_id"]
     task_map: dict[str, str] = execution.setdefault("orca_task_map", {})
     cards: dict[str, dict[str, Any]] = execution.setdefault("cards", {})
     now = utc_now_iso()
 
     def render(role: str, item_id: str, vendor: str | None = None) -> Path:
         output_path = (
-            project_dir / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(item_id)}-{role}.md"
+            project_dir.resolve() / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(item_id)}-{role}.md"
             if shadow else None
         )
         return render_worker_spec(
             project_dir,
             role=role,
             task_id=item_id,
+            task_card=cards.get(item_id),
             vendor=vendor,
             output_path=output_path,
             probe=False,
@@ -1423,6 +1591,7 @@ def _write_review_spec(
         project_dir,
         role="reviewer",
         task_id=task_id,
+        task_card=card,
         vendor=reviewer,
         output_path=spec_path,
         probe=False,
@@ -1504,7 +1673,7 @@ def _review_dispatch_target(
     else:
         round_no = max(1, requested_round + bool(card.get("verdict")))
 
-    specs_dir = project_dir / ".sdd" / "specs"
+    specs_dir = project_dir.resolve() / ".sdd" / "specs"
     if shadow:
         specs_dir /= "dry-run"
     title = f"{task_id}: Code review round {round_no}"
@@ -1562,6 +1731,7 @@ def dispatch_task(
     role: str = "developer",
     worktree: str | None = None,
     live: bool = False,
+    run_id: str | None = None,
     max_parallel: int | None = None,
     retry_of: str | None = None,
     client: OrcaClientProtocol | None = None,
@@ -1569,14 +1739,19 @@ def dispatch_task(
 ) -> dict[str, Any]:
     """Render worker spec, enforce concurrency limit, dispatch worker via Orca, and update state.
 
-    Worktree defaults match coordinator playbook: developers use ``new-child`` (factory worktree
-    ensured first); reviewers use ``current``.
+    Developers attach to the product worktree created by Factory. Reviewers use ``path:<product root>``.
     """
     state = load_state(project_dir)
     if live and _is_dry_run_id(state.get("orca_run_id")):
         raise StateError("Run 'plan-to-orca --live' before dispatching a simulated plan to live Orca.")
+    if live and not state.get("orca_run_id") and not run_id:
+        raise StateError("Run 'factory run <project> --live' before live dispatch.")
+    if live or run_id is not None:
+        run_id = ensure_orca_run(project_dir, live=live, run_id=run_id, client=client)
+        state = load_state(project_dir)
+    else:
+        run_id = check_local_run(project_dir, live=False)
     execution, shadow = _orca_working_state(state, live=live)
-    run_id = execution.get("orca_run_id")
     cards = execution.setdefault("cards", {})
     card = cards.get(task_id)
     if card is None:
@@ -1595,7 +1770,7 @@ def dispatch_task(
     probe_result = probe_orca_vendors() if should_probe else None
 
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
     limit = _resolve_max_parallel_workers(max_parallel)
     if live and run_id:
@@ -1631,13 +1806,16 @@ def dispatch_task(
 
     task_map = execution.get("orca_task_map", {})
     role = role.strip().lower()
-    if worktree is None:
-        worktree = "current" if role == "reviewer" else "new-child"
+    if role != "developer":
+        product = project_dir.resolve()
+        if worktree not in (None, "current") and (
+            not worktree.startswith("path:") or Path(worktree[5:]).resolve() != product
+        ):
+            raise StateError(f"Use the existing workspace at '{product}' for {role}.")
+        worktree = f"path:{product.as_posix()}"
+    elif worktree is None:
+        worktree = "new-child"
     title = f"{task_id}: {card.get('title', task_id)}"
-    project_slug = state.get("project") or project_dir.name
-    _, wt_basename = task_worktree_identity(project_slug, task_id)
-    # Developer isolation: Orca --name matches factory worktree directory basename.
-    name = wt_basename if role == "developer" else f"task-{_safe_task_name(task_id)}"
     review = None
     output_path: Path | None = None
     if role == "reviewer":
@@ -1658,7 +1836,6 @@ def dispatch_task(
         vendor = review["reviewer_vendor"]
         orca_task_id = review["task_id"]
         title = f"{task_id}: Code review round {review['round']}"
-        name += f"-review-r{review['round']}"
     else:
         if agent:
             try:
@@ -1701,27 +1878,37 @@ def dispatch_task(
         # Mapped DAG tasks contain the developer spec. An unrelated role must start with its own.
         orca_task_id = (card.get("orca_task_id") or task_map.get(task_id)) if role == "developer" else None
         output_path = (
-            project_dir / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(task_id)}-{role}.md"
+            project_dir.resolve() / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(task_id)}-{role}.md"
             if shadow else None
         )
+        if role == "developer":
+            # Legacy new-child means Factory provisions the worktree once. Orca must
+            # attach to it explicitly, even when retrying an older dispatch.
+            branch, basename = task_worktree_identity(state.get("project") or project_dir.name, task_id)
+            expected = task_worktree_path(project_dir, basename, card)
+            if worktree != "new-child" and (
+                not worktree.startswith("path:") or Path(worktree[5:]).resolve() != expected
+            ):
+                raise StateError(f"Developer dispatch requires the product worktree at '{expected}'.")
+            if shadow:
+                card["branch"] = branch
+                card["worktree_path"] = expected.as_posix()
+            else:
+                wt_info = ensure_task_worktree(project_dir, task_id, allow_record_only=not live)
+                card["branch"] = wt_info["branch"]
+                card["worktree_path"] = wt_info["worktree_path"]
+            worktree = f"path:{card['worktree_path'] or expected.as_posix()}"
         spec_path = render_worker_spec(
             project_dir,
             role=role,
             task_id=task_id,
+            task_card=card,
             vendor=vendor,
             output_path=output_path,
             probe=False,
             excluded=degraded,
             probe_result=probe_result,
         )
-        if role == "developer" and worktree == "new-child":
-            wt_info = ensure_task_worktree(project_dir, task_id)
-            # ensure_task_worktree saves its own state copy; mirror onto the in-memory card.
-            if wt_info.get("branch"):
-                card["branch"] = wt_info["branch"]
-            if wt_info.get("worktree_path"):
-                card["worktree_path"] = wt_info["worktree_path"]
-            name = wt_info.get("name") or wt_basename
 
     tried_vendors: list[str] = []
     attempt_errors: list[str] = []
@@ -1734,7 +1921,7 @@ def dispatch_task(
                 spec_file=spec_path if not orca_task_id else None,
                 agent=vendor,
                 worktree=worktree,
-                name=name,
+                name=None,
                 task_title=title,
                 run_id=run_id,
                 retry_of=retry_of,
@@ -1846,6 +2033,7 @@ def dispatch_task(
                     project_dir,
                     role=role,
                     task_id=task_id,
+                    task_card=card,
                     vendor=vendor,
                     output_path=output_path,
                     probe=False,
@@ -1916,7 +2104,7 @@ def dispatch_task(
         card_id=task_id,
         role=role,
         vendor=vendor,
-        artifact=str(spec_path.relative_to(project_dir / ".sdd")).replace("\\", "/"),
+        artifact=spec_path.resolve().relative_to(project_dir.resolve() / ".sdd").as_posix(),
     )
     result: dict[str, Any] = {
         "task_id": task_id,
@@ -1932,6 +2120,28 @@ def dispatch_task(
     if budget_warning:
         result["budget_warning"] = budget_warning
     return result
+
+
+def require_live_run(project_dir: Path, client: OrcaClientProtocol) -> str:
+    selected = check_orca_run(project_dir, client=client)
+    if not selected:
+        raise StateError("No live run bound. Run 'factory run <project> --live' first.")
+    return selected
+
+
+def _message_artifact(
+    project_dir: Path, kind: str, body: str | None, body_file: Path | str | None = None,
+) -> str:
+    """Keep a product-local handoff, reusing existing SDD documents when possible."""
+    root = project_dir.resolve() / ".sdd"
+    if body_file is not None:
+        source = Path(body_file).resolve()
+        if source.is_relative_to(root):
+            return source.relative_to(root).as_posix()
+        body = source.read_text(encoding="utf-8")
+    relative = f"messages/{kind}-{uuid.uuid4().hex}.md"
+    atomic_write_text(project_path(project_dir, f".sdd/{relative}"), body or "")
+    return relative
 
 
 def orca_send(
@@ -1951,7 +2161,7 @@ def orca_send(
     """Send an Orca message via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
     state = load_state(project_dir)
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
     receipt = orca_client.send_message(
         to=to,
@@ -1961,11 +2171,12 @@ def orca_send(
         msg_type=msg_type,
         task_id=task_id,
         dispatch_id=dispatch_id,
-        run_id=_orca_run_for_mode(state, live),
+        run_id=require_live_run(project_dir, orca_client) if live else _orca_run_for_mode(state, False),
     )
     append_event(
         project_dir,
         action="orca_sent",
+        artifact=_message_artifact(project_dir, "send", body, body_file),
         message=f"Sent Orca {msg_type} message to '{to}' (subject={subject or '-'})",
         stage=state.get("current_stage"),
         card_id=card_id or task_id,
@@ -1987,17 +2198,18 @@ def orca_ask(
     """Ask a question via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
     state = load_state(project_dir)
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
     receipt = orca_client.ask_question(
         question,
         to=to,
-        run_id=_orca_run_for_mode(state, live),
+        run_id=require_live_run(project_dir, orca_client) if live else _orca_run_for_mode(state, False),
         options=options,
     )
     append_event(
         project_dir,
         action="orca_asked",
+        artifact=_message_artifact(project_dir, "ask", question),
         message=f"Asked Orca question: {question[:120]}",
         stage=state.get("current_stage"),
         card_id=card_id,
@@ -2019,17 +2231,18 @@ def orca_reply(
     """Reply to an Orca message via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
     state = load_state(project_dir)
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
     receipt = orca_client.reply_message(
         message_id,
         body=body,
         body_file=body_file,
-        run_id=_orca_run_for_mode(state, live),
+        run_id=require_live_run(project_dir, orca_client) if live else _orca_run_for_mode(state, False),
     )
     append_event(
         project_dir,
         action="orca_replied",
+        artifact=_message_artifact(project_dir, "reply", body, body_file),
         message=f"Replied to Orca message '{message_id}'",
         stage=state.get("current_stage"),
         card_id=card_id,
@@ -2052,8 +2265,10 @@ def orca_worker_read(
     """Read worker transcript/output via OrcaClient or DryRunOrcaClient and log to events.jsonl."""
     state = load_state(project_dir)
     orca_client: OrcaClientProtocol = (
-        client if client is not None else (OrcaClient() if live else DryRunOrcaClient(project_dir))
+        client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
+    if live:
+        require_live_run(project_dir, orca_client)
     receipt = orca_client.worker_read(
         dispatch_id,
         source=source,

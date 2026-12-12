@@ -15,6 +15,7 @@ DO:
 {{DO_INSTRUCTIONS}}
 
 MANDATORY RULES:
+Keep documentation and tasks in the assigned product's `.sdd/`, handoffs in `.sdd/messages/` and temporary files in its `.factory/tmp/`. Use the assigned product worktree for implementation.
 1. Respect `OWN FILES` strictly. Never modify files outside `OWN FILES`.
 2. Never guess ambiguous requirements or design details. Ask via:
    `orca orchestration ask --environment local --json --question "<question>"`

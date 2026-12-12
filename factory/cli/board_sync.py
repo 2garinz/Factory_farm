@@ -19,11 +19,12 @@ from factory.cli.models import (
     StateError,
     utc_now_iso,
 )
-from factory.cli.orca_client import OrcaClient, OrcaClientProtocol
+from factory.cli.orca_client import OrcaClient, OrcaClientProtocol, check_local_run
 from factory.cli.state import (
     atomic_write_json,
     atomic_write_text,
     load_state,
+    project_path,
     read_events,
 )
 from factory.cli.traceability import build_traceability
@@ -368,8 +369,8 @@ def sync_board(
 
     workers: list[dict[str, Any]] = []
     sources = {"tasks": "offline", "workers": "offline"}
-    if live_orca or orca_client is not None:
-        client = orca_client if orca_client is not None else OrcaClient()
+    if (live_orca or orca_client is not None) and check_local_run(project_dir):
+        client = orca_client if orca_client is not None else OrcaClient(project_dir=project_dir)
         workers, sources = _reconcile_live_orca(state, client)
     else:
         for cid, card in cards.items():
@@ -446,7 +447,7 @@ def sync_board(
         "metrics": metrics,
     }
 
-    board_path = project_dir / ".sdd" / "board.json"
+    board_path = project_path(project_dir, ".sdd/board.json")
     atomic_write_json(board_path, board)
     return board
 
@@ -621,6 +622,6 @@ def export_board_snapshot(
             snapshot_script,
         )
 
-    out_path = sdd_root / "board-snapshot.html"
+    out_path = project_path(project_dir, ".sdd/board-snapshot.html")
     atomic_write_text(out_path, html)
     return out_path

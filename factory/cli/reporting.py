@@ -8,7 +8,7 @@ from typing import Any
 
 from factory.cli.board_sync import sync_board
 from factory.cli.models import STAGES
-from factory.cli.state import atomic_write_text
+from factory.cli.state import atomic_write_text, project_path
 
 
 def compute_metrics(project_dir: Path) -> dict[str, Any]:
@@ -351,7 +351,7 @@ def generate_report(
 ) -> tuple[Path, Path]:
     """Generate deterministic .sdd/reports/final-report.html and optionally final-report.md."""
     board = sync_board(project_dir)
-    reports_dir = project_dir / ".sdd" / "reports"
+    reports_dir = project_path(project_dir, ".sdd/reports")
     reports_dir.mkdir(parents=True, exist_ok=True)
 
     html_path = reports_dir / "final-report.html"

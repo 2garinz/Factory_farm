@@ -10,14 +10,14 @@
 After Gate `G1` and only when Coordinator marks `ui_required`, produce 2–3 meaningfully different UI variants for the same screen group so a human can compare and approve one revision before Architecture (`design`). Do not invent product behavior outside `01-spec.md`.
 
 ## Inputs
-- `projects/<project>/.sdd/01-spec.md` (approved after G1) — screens, personas, REQ/AC, devices.
-- `projects/<project>/.sdd/02-questions.md` answers that affect layout or interaction.
+- `.sdd/01-spec.md` (approved after G1) — screens, personas, REQ/AC, devices.
+- `.sdd/02-questions.md` answers that affect layout or interaction.
 - Existing design system / brand constraints from the brief, if any.
 - Prior revision under `.sdd/ui/r<N-1>/` and `.sdd/reviews/ui-r<N-1>.md` when iterating.
 - Process contract: `docs/plan/11-ui-approval.md`.
 
 ## Outputs & Owns
-- **Owns (write):** `projects/<project>/.sdd/ui/r<N>/**` only.
+- **Owns (write):** `.sdd/ui/r<N>/**` only.
 - **Must produce:**
   - `index.html` — side-by-side gallery with relative links to variants A/B/(C).
   - Variant previews (static HTML/CSS or lightweight local prototype on fake data).
@@ -44,7 +44,7 @@ After Gate `G1` and only when Coordinator marks `ui_required`, produce 2–3 mea
 - NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
-Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path projects/<project>/.sdd/ui/r<N>/manifest.json --body-file <summary_file>` containing:
+Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path .sdd/ui/r<N>/manifest.json --body-file <summary_file>` containing:
 - **Summary:** revision `r<N>`, screen group, variant IDs, recommended variant, REQ/AC covered.
 - **Files Changed:** list under `.sdd/ui/r<N>/`.
 - **Risks / Open Questions:** accessibility, density, device-specific concerns for the human gate prompt.

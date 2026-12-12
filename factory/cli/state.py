@@ -13,8 +13,6 @@ from typing import Any
 
 import yaml
 
-from factory.cli.repo_config import load_repo_config
-
 from factory.cli.models import (
     ALLOWED_LOOPBACKS,
     AUTONOMY_MODES,
@@ -31,6 +29,7 @@ from factory.cli.models import (
     parse_iso_datetime,
     utc_now_iso,
 )
+from factory.cli.repo_config import load_repo_config, require_human_repo_action
 
 
 def resolve_projects_dir(projects_dir: Path | str | None = None) -> Path:
@@ -46,13 +45,57 @@ def resolve_projects_dir(projects_dir: Path | str | None = None) -> Path:
 def resolve_project_dir(project: str | Path, projects_dir: Path | str | None = None) -> Path:
     """Resolve project root directory for a project slug or explicit path."""
     proj_path = Path(project)
-    if proj_path.is_absolute() or (proj_path / ".sdd").is_dir():
-        return proj_path
-    return resolve_projects_dir(projects_dir) / proj_path
+    binding = os.getenv("FACTORY_PROJECT_DIR")
+    if binding:
+        bound = Path(binding)
+        if not bound.is_absolute():
+            raise StateError("FACTORY_PROJECT_DIR must be an absolute project path.")
+        if projects_dir is None and proj_path == Path(bound.name):
+            return bound.resolve()
+    if not binding and projects_dir is None and not os.getenv("FACTORY_PROJECTS_DIR"):
+        # A CLI invoked from a product subdirectory should find that product by slug.
+        cwd = Path.cwd()
+        for root in (cwd, *cwd.parents):
+            if (root / ".sdd/state.json").is_file() and proj_path == Path(root.name):
+                return root
+    if not proj_path.is_absolute() and not (proj_path / ".sdd").is_dir():
+        proj_path = resolve_projects_dir(projects_dir) / proj_path
+    if binding and proj_path.resolve() != bound.resolve():
+        raise StateError(f"Session is bound to '{bound}'. Cannot switch to '{proj_path}'.")
+    return proj_path
+
+
+def validate_project_slug(project: str) -> str:
+    """Keep legacy CLI names while requiring a single, portable directory component."""
+    slug = project.strip()
+    if (
+        not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", slug)
+        or slug.endswith(".")
+        or slug.lower() == "slug"
+        or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", slug.split(".")[0])
+    ):
+        raise StateError("Choose a concrete project slug, for example 'my-project', without a path.")
+    return slug
+
+
+def project_path(project_dir: Path, relative: str | Path) -> Path:
+    """Resolve a product output, including linked parents, within its repository."""
+    root = project_dir.resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or path == root:
+        raise StateError(f"Output must be inside the product repository '{root}': {relative}")
+    return path
+
+
+def project_tmp(project_dir: Path) -> Path:
+    directory = project_path(project_dir, ".factory/tmp")
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
 
 
 def sdd_dir(project_dir: Path) -> Path:
     """Return the .sdd metadata directory for a project."""
+    project_path(project_dir, ".sdd")
     return project_dir / ".sdd"
 
 
@@ -110,7 +153,9 @@ def load_state(project_dir: Path) -> dict[str, Any]:
     """Load state.json for a project or raise StateError if missing/corrupt."""
     path = state_file_path(project_dir)
     if not path.is_file():
-        raise StateError(f"Project state not found: {path}. Run `factory init` first.")
+        raise StateError(
+            f"Project state not found: {path}. Ask the user to select a project in the Factory hub."
+        )
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -299,11 +344,12 @@ def init_project(
     force: bool = False,
     create_remote: bool = True,
     private: bool | None = None,
+    from_hub: bool = False,
 ) -> Path:
     """Initialize a product folder as its own git repo: src/, tests/, .sdd/, optional GitHub remote."""
-    clean_slug = project.strip()
-    if not clean_slug:
-        raise StateError("Project slug cannot be empty.")
+    clean_slug = validate_project_slug(project)
+    if not from_hub or os.getenv("FACTORY_PROJECT_DIR"):
+        require_human_repo_action()
 
     cfg = load_pipeline_config()
     raw_autonomy = cfg.get("autonomy", "gated")
@@ -315,7 +361,10 @@ def init_project(
             f"Invalid autonomy '{resolved_autonomy}'. Expected one of: {sorted(AUTONOMY_MODES)}"
         )
 
-    project_dir = resolve_projects_dir(projects_dir) / clean_slug
+    base = resolve_projects_dir(projects_dir)
+    project_dir = base / clean_slug
+    if project_dir.resolve() != base.resolve() / clean_slug:
+        raise StateError(f"Cannot initialize a project through a linked directory: {project_dir}")
     st_path = state_file_path(project_dir)
     if st_path.is_file() and not force:
         raise StateError(
@@ -323,8 +372,8 @@ def init_project(
         )
 
     sdd = sdd_dir(project_dir)
-    for sub in ("reviews", "reports", "specs"):
-        (sdd / sub).mkdir(parents=True, exist_ok=True)
+    for sub in ("reviews", "reports", "specs", "messages"):
+        project_path(project_dir, f".sdd/{sub}").mkdir(parents=True, exist_ok=True)
     (project_dir / "src").mkdir(parents=True, exist_ok=True)
     (project_dir / "tests").mkdir(parents=True, exist_ok=True)
 
@@ -1115,7 +1164,12 @@ def update_gate(
     if client is None and (live or gate.get("orca_gate_id") or create):
         from factory.cli.orca_client import DryRunOrcaClient, OrcaClient
 
-        client = OrcaClient() if live else DryRunOrcaClient(project_dir)
+        client = OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir)
+
+    if live:
+        from factory.cli.orca_client import require_live_run
+
+        require_live_run(project_dir, client)
 
     if create:
         if (

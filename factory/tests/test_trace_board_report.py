@@ -518,6 +518,8 @@ def test_board_sync_live_orca_reconciliation_and_fallback(tmp_path: Path) -> Non
     plan_to_orca(proj_dir, live=False)
 
     st = load_state(proj_dir)
+    st["orca_run_id"] = "run_live_sync"
+    save_state(proj_dir, st)
     orca_t1 = st["orca_task_map"]["T-001"]
 
     class FakeLiveOrca:

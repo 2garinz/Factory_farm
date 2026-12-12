@@ -9,13 +9,13 @@
 Independently audit `03-design.md` against `01-spec.md` before task decomposition (`decompose`) to verify complete `[MUST]` requirement coverage, contract consistency, security/NFR feasibility, clean parallel module boundaries, and zero over-engineering.
 
 ## Inputs
-- `projects/<project>/.sdd/01-spec.md`
-- `projects/<project>/.sdd/03-design.md`
-- Prior `projects/<project>/.sdd/reviews/design-r<N-1>.md` (if reviewing a revised design)
+- `.sdd/01-spec.md`
+- `.sdd/03-design.md`
+- Prior `.sdd/reviews/design-r<N-1>.md` (if reviewing a revised design)
 - `factory/templates/design-review.md`
 
 ## Outputs & Template
-- **Output Path:** `projects/<project>/.sdd/reviews/design-r<N>.md`
+- **Output Path:** `.sdd/reviews/design-r<N>.md`
 - **Template:** `factory/templates/design-review.md`
 - Must specify `Verdict: approve | changes_requested`, a `Requirement Coverage Check` table, and categorized `[blocking]` / `[nit]` findings.
 
@@ -36,7 +36,7 @@ Independently audit `03-design.md` against `01-spec.md` before task decompositio
 - NEVER communicate directly with the human or ask the human to reply in this worker chat; route all questions and outputs exclusively to the Coordinator via `orca orchestration ask` / `worker_done`.
 
 ## Report Contract (worker_done / summary)
-Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path projects/<project>/.sdd/reviews/design-r<N>.md --body-file <report_path>` containing:
+Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --report-path .sdd/reviews/design-r<N>.md --body-file <report_path>` containing:
 - **Summary:** review round, explicit `Verdict: approve` or `Verdict: changes_requested`, count of `[blocking]` and `[nit]` findings.
-- **Files Changed:** `projects/<project>/.sdd/reviews/design-r<N>.md`.
+- **Files Changed:** `.sdd/reviews/design-r<N>.md`.
 - **Risks / Open Questions:** any borderline trade-offs for Gate `G2` human attention.

@@ -705,6 +705,9 @@ def test_grill_me_done_allows_assumptions_when_loop_count_at_max(tmp_path: Path)
 
 def test_live_approval_requires_decision_from_orca(tmp_path: Path) -> None:
     project = init_project("live-receipt", projects_dir=tmp_path)
+    state = load_state(project)
+    state["orca_run_id"] = "run_live_receipt"
+    save_state(project, state)
     _advance_until(project, "grill_me")
     _write_stage_evidence(project, "grill_me")
     transition_stage(project, "grill_me", done=True)
