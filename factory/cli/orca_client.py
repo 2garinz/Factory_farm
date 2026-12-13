@@ -35,6 +35,7 @@ from factory.cli.specs_and_reviews import (
     probe_orca_vendors,
     render_worker_spec,
     resolve_role_agent,
+    ROLE_MUST_DIFFER_FROM,
 )
 from factory.cli.state import (
     _default_card,
@@ -1105,6 +1106,8 @@ def _orca_working_state(
         "orca_task_map": state.get("orca_task_map", {}),
         "cards": state.get("cards", {}),
         "metrics": state.get("metrics", {}),
+        "stage_vendors": state.pop("stage_vendors", {}),
+        "degraded_vendors": state.pop("degraded_vendors", []),
     }
     if "orca_pending_task" in state:
         state["orca_dry_run"]["orca_pending_task"] = state.pop("orca_pending_task")
@@ -1164,6 +1167,27 @@ def _recover_created_task(
     return None
 
 
+def _dispatch_pool(
+    state: dict[str, Any], live: bool, client: OrcaClientProtocol | None, probe: bool | None,
+) -> tuple[tuple[str, ...], dict[str, Any] | None, tuple[str, ...]]:
+    """Use one verified account snapshot for the entire operation and all retries."""
+    degraded = tuple(
+        dict.fromkeys(
+            v.strip().lower()
+            for v in (state.get("degraded_vendors") or [])
+            if isinstance(v, str) and v.strip()
+        )
+    )
+    should_probe = (live and (client is None or isinstance(client, OrcaClient))) if probe is None else probe
+    probe_result = probe_orca_vendors() if should_probe else None
+    if probe_result is not None and not probe_result.get("probe_ok"):
+        raise StateError(f"Cannot verify Orca accounts: {probe_result.get('error') or 'probe failed'}.")
+    available = get_available_vendors(excluded=degraded, probe_result=probe_result)
+    if not available:
+        raise StateError("No available Orca vendors. Check account sign-in, quota and degraded_vendors.")
+    return degraded, probe_result, available
+
+
 def plan_to_orca(
     project_dir: Path,
     *,
@@ -1182,15 +1206,8 @@ def plan_to_orca(
         raise ValidationError("04-tasks.yaml must contain an 'epics' list")
 
     state = load_state(project_dir)
-    degraded = tuple(
-        dict.fromkeys(
-            v.strip().lower()
-            for v in (state.get("degraded_vendors") or [])
-            if isinstance(v, str) and v.strip()
-        )
-    )
-    should_probe = (live and client is None) if probe is None else probe
-    probe_result = probe_orca_vendors() if should_probe else None
+    execution, _ = _orca_working_state(state, live=live)
+    degraded, probe_result, _ = _dispatch_pool(execution, live, client, probe)
     orca_client: OrcaClientProtocol = (
         client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
     )
@@ -1536,6 +1553,15 @@ def _select_reviewer_vendor(
     available = get_available_vendors(
         probe=False, excluded=excluded, probe_result=probe_result
     )
+    cfg = load_pipeline_config()
+    cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+    pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+    try:
+        threshold = int(pool_lt) if pool_lt is not None else 2
+    except (TypeError, ValueError):
+        threshold = 2
+    same_vendor_ok = bool(available) and len(available) < threshold
+
     if agent:
         try:
             reviewer = assert_vendor_available(
@@ -1547,7 +1573,7 @@ def _select_reviewer_vendor(
             )
         except ValidationError as exc:
             raise StateError(str(exc)) from exc
-        if reviewer == norm_author:
+        if reviewer == norm_author and not same_vendor_ok:
             raise StateError(
                 f"Reviewer for '{task_id}' must be a supported vendor different from {author}."
             )
@@ -1566,6 +1592,10 @@ def _select_reviewer_vendor(
 
     distinct = [v for v in available if v != norm_author]
     if not distinct:
+        if same_vendor_ok and norm_author in available:
+            return norm_author
+        if same_vendor_ok and available:
+            return available[0]
         raise StateError(
             f"No available cross-vendor reviewer for '{task_id}' different from '{author}' "
             f"(available={list(available)}, excluded={sorted(set(excluded))})."
@@ -1650,10 +1680,10 @@ def _review_dispatch_target(
             previous.get("dispatch_id") != retry_of
             or previous.get("sha") != sha
             or previous.get("author_vendor") != author
-            or previous.get("reviewer_vendor") != reviewer
         ):
             raise StateError(f"Review retry for '{task_id}' must match the previous dispatch and revision.")
-        round_no = previous["round"]
+        # A replacement needs its own immutable assignment and report path.
+        round_no = previous["round"] + int(previous.get("reviewer_vendor") != reviewer)
     elif previous:
         prior_round = previous["round"]
         if (
@@ -1725,7 +1755,7 @@ def _review_dispatch_target(
 
 def dispatch_task(
     project_dir: Path,
-    task_id: str,
+    task_id: str | None = None,
     *,
     agent: str | None = None,
     role: str = "developer",
@@ -1741,6 +1771,12 @@ def dispatch_task(
 
     Developers attach to the product worktree created by Factory. Reviewers use ``path:<product root>``.
     """
+    role = role.strip().lower()
+    if task_id is None and (
+        role in {"developer", "reviewer", "coordinator"}
+        or role not in load_pipeline_config().get("agents", {})
+    ):
+        raise StateError("Specify --task for a task worker or --role for a configured stage worker.")
     state = load_state(project_dir)
     if live and _is_dry_run_id(state.get("orca_run_id")):
         raise StateError("Run 'plan-to-orca --live' before dispatching a simulated plan to live Orca.")
@@ -1753,21 +1789,19 @@ def dispatch_task(
         run_id = check_local_run(project_dir, live=False)
     execution, shadow = _orca_working_state(state, live=live)
     cards = execution.setdefault("cards", {})
-    card = cards.get(task_id)
+    card = cards.get(task_id) if task_id is not None else {}
     if card is None:
         raise StateError(
             f"Task card '{task_id}' not found in state.json. Run `plan-to-orca` or `card add` first."
         )
 
-    degraded = tuple(
-        dict.fromkeys(
-            v.strip().lower()
-            for v in (state.get("degraded_vendors") or [])
-            if isinstance(v, str) and v.strip()
-        )
-    )
-    should_probe = (live and client is None) if probe is None else probe
-    probe_result = probe_orca_vendors() if should_probe else None
+    degraded, probe_result, available = _dispatch_pool(execution, live, client, probe)
+    # A CLI hint or a previously planned author cannot make an unavailable account eligible.
+    if agent:
+        agent = agent.strip().lower()
+        if agent not in available:
+            agent = None
+    stage_vendors = execution.get("stage_vendors", {})
 
     orca_client: OrcaClientProtocol = (
         client if client is not None else (OrcaClient(project_dir=project_dir) if live else DryRunOrcaClient(project_dir))
@@ -1805,7 +1839,6 @@ def dispatch_task(
     _enforce_budget_before_dispatch(metrics)
 
     task_map = execution.get("orca_task_map", {})
-    role = role.strip().lower()
     if role != "developer":
         product = project_dir.resolve()
         if worktree not in (None, "current") and (
@@ -1815,7 +1848,8 @@ def dispatch_task(
         worktree = f"path:{product.as_posix()}"
     elif worktree is None:
         worktree = "new-child"
-    title = f"{task_id}: {card.get('title', task_id)}"
+    title = f"{task_id}: {card.get('title', task_id)}" if task_id else f"{role}: {project_dir.name}"
+    label = task_id or role
     review = None
     output_path: Path | None = None
     if role == "reviewer":
@@ -1837,48 +1871,30 @@ def dispatch_task(
         orca_task_id = review["task_id"]
         title = f"{task_id}: Code review round {review['round']}"
     else:
-        if agent:
-            try:
-                vendor = assert_vendor_available(
-                    agent,
-                    probe=False,
-                    excluded=degraded,
-                    probe_result=probe_result,
-                )
-            except ValidationError as exc:
-                raise StateError(str(exc)) from exc
-        elif role == "developer" and card.get("author_vendor"):
-            try:
-                vendor = assert_vendor_available(
-                    str(card["author_vendor"]),
-                    probe=False,
-                    excluded=degraded,
-                    probe_result=probe_result,
-                )
-            except ValidationError:
-                try:
-                    vendor = resolve_role_agent(
-                        role,
-                        probe=False,
-                        excluded=degraded,
-                        probe_result=probe_result,
-                    )
-                except ValidationError as exc:
-                    raise StateError(str(exc)) from exc
+        explicit_agent = isinstance(agent, str) and bool(agent.strip())
+        preferred = (
+            agent.strip().lower()
+            if explicit_agent
+            else (card.get("author_vendor") if role == "developer" else None)
+        )
+        if isinstance(preferred, str):
+            preferred = preferred.strip().lower()
+        # Explicit --agent wins; otherwise prefer non-independent roles only.
+        if preferred and preferred in available and (
+            explicit_agent or role not in ROLE_MUST_DIFFER_FROM
+        ):
+            vendor = preferred
         else:
             try:
                 vendor = resolve_role_agent(
-                    role,
-                    probe=False,
-                    excluded=degraded,
-                    probe_result=probe_result,
+                    role, excluded=degraded, probe_result=probe_result, stage_vendors=stage_vendors,
                 )
             except ValidationError as exc:
                 raise StateError(str(exc)) from exc
         # Mapped DAG tasks contain the developer spec. An unrelated role must start with its own.
         orca_task_id = (card.get("orca_task_id") or task_map.get(task_id)) if role == "developer" else None
         output_path = (
-            project_dir.resolve() / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(task_id)}-{role}.md"
+            project_dir.resolve() / ".sdd" / "specs" / "dry-run" / f"{_safe_task_name(task_id or 'stage')}-{role}.md"
             if shadow else None
         )
         if role == "developer":
@@ -1929,9 +1945,7 @@ def dispatch_task(
             break
         except OrcaError as exc:
             attempt_errors.append(f"{vendor}: {exc}")
-            if agent is not None:
-                raise
-            degraded_state = state.setdefault("degraded_vendors", [])
+            degraded_state = execution.setdefault("degraded_vendors", [])
             if vendor not in degraded_state:
                 degraded_state.append(vendor)
             degraded = tuple(dict.fromkeys([*degraded, vendor]))
@@ -1969,7 +1983,7 @@ def dispatch_task(
                         role,
                         probe=False,
                         excluded=excluded_now,
-                        avoid_vendors=tried_vendors,
+                        stage_vendors=stage_vendors,
                         probe_result=probe_result,
                     )
                 except ValidationError:
@@ -1981,7 +1995,7 @@ def dispatch_task(
                     project_dir,
                     action="vendor_fallback",
                     message=(
-                        f"Vendor '{vendor}' failed to start for {task_id} ({role}): {exc}. "
+                        f"Vendor '{vendor}' failed to start for {label} ({role}): {exc}. "
                         f"No fallback vendors remaining (attempted: {', '.join(tried_vendors)})."
                     ),
                     stage=state.get("current_stage"),
@@ -1990,7 +2004,7 @@ def dispatch_task(
                     vendor=vendor,
                 )
                 raise OrcaError(
-                    f"All attempted vendors failed for '{task_id}' ({role}): "
+                    f"All attempted vendors failed for '{label}' ({role}): "
                     + "; ".join(attempt_errors)
                 ) from exc
 
@@ -1998,7 +2012,7 @@ def dispatch_task(
                 project_dir,
                 action="vendor_fallback",
                 message=(
-                    f"Vendor '{vendor}' failed to start for {task_id} ({role}): {exc}. "
+                    f"Vendor '{vendor}' failed to start for {label} ({role}): {exc}. "
                     f"Falling back to '{next_vendor}'."
                 ),
                 stage=state.get("current_stage"),
@@ -2056,6 +2070,8 @@ def dispatch_task(
         card["reviewer_vendor"] = vendor
         card["review_round"] = review["round"]
         card["verdict"] = None
+    if task_id is None:
+        execution.setdefault("stage_vendors", {})[role] = vendor
     card["agent"] = {"role": role, "vendor": vendor, "dispatch": dispatch_id}
     if not card.get("started_at"):
         card["started_at"] = now
@@ -2090,9 +2106,9 @@ def dispatch_task(
     save_state(project_dir, state)
     action = "worker_retried" if retry_of else "worker_dispatched"
     event_msg = (
-        f"Retried {role} ({vendor}) for {task_id} (dispatch={dispatch_id}, retry_of={retry_of})"
+        f"Retried {role} ({vendor}) for {label} (dispatch={dispatch_id}, retry_of={retry_of})"
         if retry_of
-        else f"Dispatched {role} ({vendor}) for {task_id} (dispatch={dispatch_id})"
+        else f"Dispatched {role} ({vendor}) for {label} (dispatch={dispatch_id})"
     )
     if budget_warning:
         event_msg = f"{event_msg}; WARNING: {budget_warning}"

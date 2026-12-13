@@ -1,7 +1,7 @@
 # Role: UI Designer
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.ui_designer` / `available_vendors`
 - **Independence Rule:** UI design reviewer MUST differ by vendor via `pick-reviewer` / `cross_review_map`.
 - **Gate:** Human gate `G-UI` after independent review. Human choice is mandatory in both `gated` and `autonomous` modes.
@@ -28,8 +28,8 @@ After Gate `G1` and only when Coordinator marks `ui_required`, produce 2–3 mea
 ## Step-by-Step Checklist
 1. Confirm Coordinator set `ui_approval.status=pending` and which screen group(s) are in scope.
 2. Extract every REQ/AC that constrains the visible UI for this group; list them in the manifest.
-3. Design 2–3 alternatives that share the same fields, validation rules, and data — differ in layout, hierarchy, or interaction pattern.
-4. For each variant, note trade-offs and pick one **recommended** option with a short rationale.
+3. For each role and screen group, define the user's starting point, goal, success signal and likely mistake. Build 2–3 interactive alternatives for the same task and data. Vary how people find and finish the task. Include realistic long labels, empty results and a recoverable failure. Keep the primary action visible and preserve input on back, error and retry.
+4. Walk each prototype from the same starting point. Compare steps, re-entry, ambiguous choices and recovery. Recommend the option with the clearest path and explain the trade-off. Show the comparison beside the gallery. Record supported widths as integer `breakpoints_px` in the manifest and list any groups outside this decision.
 5. Build the gallery + states; keep assets self-contained under `.sdd/ui/r<N>/` with relative links.
 6. Fill `manifest.json`; treat published revision as immutable.
 7. Signal `worker_done` with paths and recommendation. Wait for Design Reviewer + human `G-UI`.

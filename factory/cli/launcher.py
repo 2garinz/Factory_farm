@@ -8,12 +8,13 @@ import threading
 import time
 import webbrowser
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from factory.cli.board_sync import sync_board
+from factory.cli.http_handler import FactoryRequestHandler
 from factory.cli.models import PACKAGE_ROOT, StateError, utc_now_iso
 from factory.cli.state import init_project, load_state, resolve_projects_dir, validate_project_slug
 
@@ -104,7 +105,7 @@ class FactoryLauncherHTTPServer(ThreadingHTTPServer):
             return board
 
 
-class LauncherRequestHandler(BaseHTTPRequestHandler):
+class LauncherRequestHandler(FactoryRequestHandler):
     """Serves hub UI, project APIs, and nested Kanban boards under /p/<slug>/."""
 
     server: FactoryLauncherHTTPServer
@@ -366,8 +367,8 @@ class LauncherRequestHandler(BaseHTTPRequestHandler):
                     emit_board(updated)
                     last_board_mtime = cur_board
                     last_emitted_at = updated.get("updated_at")
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-            return
+        finally:
+            self.close_connection = True
 
 
 def serve_factory(

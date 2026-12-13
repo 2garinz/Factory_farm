@@ -47,6 +47,18 @@ Mark **2–3 highest-risk** as `e2e` or `manual-ui` P0. Others may be `feature` 
 | CHK-SMOKE-001 | App starts healthy | `{{SMOKE_CMD}}` | {{SMOKE_EXPECTED}} | e2e / manual-ui | pending / pass / fail | {{EVIDENCE}} |
 | CHK-SMOKE-002 | Primary happy path | {{PRIMARY_FLOW}} | {{FLOW_EXPECTED}} | e2e / manual-ui | pending / pass / fail | {{EVIDENCE}} |
 
+## 5.1. Usability on the integrated build
+
+For each approved UI group, repeat the primary task at the smallest and largest supported widths in the decision's manifest. Include a recovery run after an error. When no widths are declared, use the actual target device width. Omit this section for projects without UI.
+
+| ID | Group | Scenario | Width (px) | Method | Observed path, friction and outcome | Result | Screenshot relative to .sdd |
+|---|---|---|---|---|---|---|---|
+| CHK-UX-001 | {{GROUP}} | primary | {{WIDTH}} | e2e | {{ACTIONS_AND_VISIBLE_CONFIRMATION}} | pending | reports/ux/primary-small.png |
+| CHK-UX-002 | {{GROUP}} | primary | {{WIDTH}} | e2e | {{ACTIONS_AND_VISIBLE_CONFIRMATION}} | pending | reports/ux/primary-large.png |
+| CHK-UX-003 | {{GROUP}} | recovery | {{WIDTH}} | manual-ui | {{ERROR_CORRECTION_AND_RETAINED_DATA}} | pending | reports/ux/recovery.png |
+
+Use unique IDs and one distinct PNG or JPEG per check with synthetic data. Use `manual-ui` or `e2e`. Report unresolved findings with a bug ID and mark the row fail or blocked.
+
 ## 6. Coverage gates
 
 | Gate | Target | Notes |

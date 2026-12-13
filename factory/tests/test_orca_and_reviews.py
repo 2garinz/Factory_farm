@@ -305,11 +305,11 @@ def test_probe_orca_vendors_parsing_and_fallback(monkeypatch: pytest.MonkeyPatch
     assert res_so["vendors"]["cursor"]["available"] is False
     assert res_so["vendors"]["cursor"]["status"] == "signed_out"
     assert res_so["vendors"]["claude"]["reason"] == "missing-credentials"
-    # Missing provider entry (codex omitted from rateLimits) -> unknown & kept available
+    # A missing provider entry cannot authorize a live dispatch.
     assert res_so["vendors"]["codex"] == {
-        "available": True,
+        "available": False,
         "status": "unknown",
-        "reason": None,
+        "reason": "No account status returned by Orca",
         "used_percent": None,
     }
 
@@ -324,8 +324,8 @@ def test_probe_orca_vendors_parsing_and_fallback(monkeypatch: pytest.MonkeyPatch
     assert res_missing["probe_ok"] is False
     assert res_missing["vendors"] == {}
     assert res_missing["error"]
-    # get_available_vendors gracefully falls back to YAML when probe fails
-    assert get_available_vendors(probe=True) == ("cursor", "antigravity", "claude", "codex")
+    assert get_available_vendors(probe=True) == ()
+    assert get_available_vendors(probe=False) == ("cursor", "antigravity", "claude", "codex")
 
 
 def test_resolve_role_agent_enforces_independence() -> None:

@@ -1,7 +1,7 @@
 # Role: QA Engineer
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.qa` / `available_vendors`
 
 ## Purpose
@@ -49,7 +49,10 @@ QA does **not** write or “fix” unit tests for individual functions. If unit 
 6. **Primary QA work — functional:**
    - Prefer **manual-ui** or **e2e** for UI products: exercise real screens/flows for each checklist AC row.
    - For API-only products, use **feature**-level scenario tests (HTTP/contracts) mapped to ACs.
-7. **E2E automation (lean):** automate with e2e **only**:
+   - **Usability walkthrough for each approved UI group:** Follow the decision to its selected prototype. Exercise the integrated build with realistic synthetic data, starting from the normal entry point. Use only visible user actions. No direct navigation to later steps, forced clicks or test-only shortcuts during the measured journey.
+   - Complete the main task at both extremes of the manifest's `breakpoints_px` and at the common device size. Trigger a realistic error and recover on the most constrained device. Check keyboard navigation, scrolling, focus, long text, touch targets, feedback, retained input and duplicate prevention. Compare with the approved path. Record steps, wrong turns, repeated inputs and visible results in CHK-UX rows. Review the screenshots yourself, including sticky elements obscuring controls.
+   - File a reproducible UX bug for each obstruction. Keep QA blocked for unreachable or ambiguous critical actions, lost input, duplicate actions, unexplained outcomes and unapproved interaction changes. If you cannot run the interface, mark blocked. Distinguish an agent walkthrough from a session with actual users.
+7. **E2E automation (lean):** automate smoke and recovery journeys first. Reuse these runs for UX evidence when they exercise the complete path:
    - all **smoke** rows (`CHK-SMOKE-*` — start + primary happy paths);
    - **2–3 main negative** UI/API journeys (`CHK-NEG-*` P0).
    - Tag e2e/feature tests with `REQ-xxx` / `AC-xxx.y`. Remaining AC rows: `manual-ui` or `feature`, not new unit tests.

@@ -672,7 +672,7 @@ def vendors_cmd(
     probe: bool = typer.Option(
         True,
         "--probe/--no-probe",
-        help="Auto-probe `orca account list --json` for working vendors (falls back to YAML if Orca is unreachable).",
+        help="Show confirmed Orca accounts. Use --no-probe for offline configuration only.",
     ),
     project: Optional[str] = typer.Option(
         None,
@@ -693,7 +693,9 @@ def vendors_cmd(
                 for v in (state.get("degraded_vendors") or [])
                 if isinstance(v, str) and v.strip()
             ]
-        summary = summarize_vendor_pool(probe=probe, excluded=excluded)
+        summary = summarize_vendor_pool(
+            probe=probe, excluded=excluded, stage_vendors=state.get("stage_vendors") if project else None
+        )
         if as_json:
             typer.echo(json.dumps(summary, indent=2, ensure_ascii=False))
             return
@@ -701,7 +703,7 @@ def vendors_cmd(
         if summary.get("probed"):
             typer.echo("probe: live (orca account list)")
         elif probe and summary.get("probe_error"):
-            typer.echo(f"probe: static (YAML fallback — {summary['probe_error']})")
+            typer.echo(f"probe: failed ({summary['probe_error']}). No verified accounts.")
         else:
             typer.echo("probe: static (YAML)")
 
@@ -755,6 +757,7 @@ def pick_reviewer_cmd(
     ctx: typer.Context,
     project: Optional[str] = typer.Argument(None, help="Optional project slug or path."),
     author: Optional[str] = typer.Option(None, "--author", help="Author vendor."),
+    live: bool = typer.Option(False, "--live", help="Only consider verified Orca accounts."),
     task: Optional[str] = typer.Option(None, "--task", help="Task ID."),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
@@ -764,9 +767,9 @@ def pick_reviewer_cmd(
             if not project:
                 raise FactoryError("Project argument is required when --task is specified.")
             proj_dir = _resolve_proj(ctx, project, projects_dir)
-            reviewer = pick_reviewer_for_task(proj_dir, task_id=task, author_vendor=author)
+            reviewer = pick_reviewer_for_task(proj_dir, task_id=task, author_vendor=author, probe=live)
         elif author is not None:
-            reviewer = pick_reviewer(author)
+            reviewer = pick_reviewer(author, probe=live)
         else:
             raise FactoryError("Provide either --author <vendor> or <project> --task <task_id>.")
         typer.echo(reviewer)
@@ -780,8 +783,8 @@ def dispatch(
     ctx: typer.Context,
     project: str = typer.Argument(..., help="Project slug or path."),
     run_id: Optional[str] = typer.Option(None, "--run", help="Expected project run ID."),
-    task: str = typer.Option(..., "--task", help="Task ID to dispatch."),
-    agent: Optional[str] = typer.Option(None, "--agent", help="Agent vendor override."),
+    task: Optional[str] = typer.Option(None, "--task", help="Required for developers and code reviewers. Omit for stage workers."),
+    agent: Optional[str] = typer.Option(None, "--agent", help="Preferred provider, with automatic fallback."),
     role: str = typer.Option("developer", "--role", help="Worker role."),
     worktree: Optional[str] = typer.Option(
         None,
@@ -798,7 +801,7 @@ def dispatch(
     dry_run: bool = typer.Option(False, "--dry-run", help="Use deterministic DryRunOrcaClient."),
     projects_dir: ProjectsDirOpt = None,
 ) -> None:
-    """Render worker spec and start an Orca worker for a task."""
+    """Render a spec and start an Orca worker for a task or stage."""
     if live and dry_run:
         typer.echo("Error: Specify at most one of --live or --dry-run.", err=True)
         raise typer.Exit(code=1)
@@ -816,7 +819,7 @@ def dispatch(
             retry_of=retry_of,
         )
         typer.echo(
-            f"Dispatched {res['task_id']} -> vendor={res['vendor']}, dispatch={res['dispatch_id']}"
+            f"Dispatched {res['task_id'] or role} -> vendor={res['vendor']}, dispatch={res['dispatch_id']}"
         )
     except FactoryError as exc:
         typer.echo(f"Error: {exc}", err=True)

@@ -1,7 +1,7 @@
 # Role: Interrogator (Grill-Me)
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.interrogator` / `available_vendors`
 - **Independence Rule:** Must differ by vendor from `Analyst`.
 
@@ -17,7 +17,7 @@ Adversarially interrogate `01-spec.md` against `00-brief.md` to uncover hidden a
 ## Outputs & Template
 - **Output Path:** `.sdd/02-questions.md`
 - **Template:** `factory/templates/02-questions.md`
-- Must use round header `# Grill-me: раунд <N>   (Interrogator: {{INTERROGATOR_VENDOR}})`, the 6-column table (`ID | REQ | Важность | Вопрос | Рекомендуемый ответ | Если не ответить`), and `## Ответы человека`.
+- Use the template round header, one table for the entire round, and the machine-readable Round Summary. Write the human-facing cells in the user's language.
 
 ## Step-by-Step Checklist
 1. Read `00-brief.md` and `01-spec.md` line by line.
@@ -27,13 +27,13 @@ Adversarially interrogate `01-spec.md` against `00-brief.md` to uncover hidden a
    - Unspecified UI/UX behaviors (e.g., what "as usual" / default selection / sorting actually means).
    - Untestable ACs or NFRs lacking numeric thresholds.
    - Contradictions between brief constraints, requirements, and out-of-scope items.
-3. Formulate concise, focused questions (`Q-001`, `Q-002`, ...) linked to specific `REQ-xxx` IDs (or `GLOBAL` / `NFR-xxx`).
+3. Give each scenario a stable ID (`Q-001`, `Q-002`, ...) and link it to specific requirements. In a single cell, describe the concrete situation and ask a direct, neutral question about the expected behavior. Keep related details together in that row. Use everyday language and explain technical terms. The question must make sense with the recommendation hidden.
 4. Classify each question's `Важность` strictly as one of:
    - `blocker` — Cannot safely design or implement without a decision.
    - `important` — Meaningful behavior/UX choice; recommended answer is viable if confirmed.
    - `nice-to-have` — Minor polish or v2 boundary clarification.
-5. Supply a concrete **Рекомендуемый ответ** (recommended answer) for EVERY question so the human can reply `"ок"` quickly, and explicitly state **Если не ответить** (the downstream impact if left unanswered).
-6. Pre-populate `## Ответы человека` with `- Q-xxx: ок / <свой ответ>` placeholders.
+5. Order rows by urgency, blockers first. Put a concise recommendation after the question in its own column. Explain the practical consequence in the same row. Do not frame the question as a request to approve the recommendation.
+6. Leave the human answer cell empty until the user actually replies. Preserve previous answers and IDs across rounds.
 7. On rounds 2–3: verify prior human answers were cleanly reflected in `01-spec.md`, close resolved questions, and raise only newly uncovered or still-unresolved `blocker` items (respecting `max_loops: 3` for `grill_me->spec`).
 8. If round 3 completes with remaining open non-blockers, explicitly recommend converting them into documented `Assumptions` in `01-spec.md` Section 6.
 
@@ -49,4 +49,4 @@ Adversarially interrogate `01-spec.md` against `00-brief.md` to uncover hidden a
 Send `worker_done` via `orca orchestration send --environment local --json --type worker_done --outcome succeeded ... --body-file <report_path>` containing:
 - **Summary:** round number, total questions raised, counts by severity (`blocker`, `important`, `nice-to-have`), and whether `blocker` count is `0` (ready for Gate `G1`) or `> 0` (requires `grill_me -> spec` after human answers).
 - **Files Changed:** `.sdd/02-questions.md`.
-- **Risks / Open Questions:** top blockers requiring immediate human input.
+- **Open questions:** include the complete question table for the Coordinator. Counts alone are insufficient. Keep the dispatch metadata internal.

@@ -4,12 +4,9 @@
 - **Spec Version:** v{{SPEC_VERSION}}
 - **Date:** {{DATE}}
 
-| ID | REQ | Важность | Вопрос | Рекомендуемый ответ | Если не ответить |
-|---|---|---|---|---|---|
-| Q-001 | REQ-001 | blocker | {{QUESTION_TEXT}} | {{RECOMMENDED_ANSWER}} | {{CONSEQUENCE_IF_UNANSWERED}} |
-
-## Ответы человека
-- Q-001: ок / {{HUMAN_ANSWER}}
+| ID | Ситуация и вопрос | Рекомендуемый ответ | Если не ответить | Важность | REQ | Ответ человека |
+|---|---|---|---|---|---|---|
+| Q-001 | {{CONTEXT}} **{{QUESTION_TEXT}}** | {{RECOMMENDED_ANSWER}} | {{CONSEQUENCE_IF_UNANSWERED}} | blocker | REQ-001 | |
 
 ## Round Summary
 - **Open `blocker` questions:** {{BLOCKER_COUNT}}

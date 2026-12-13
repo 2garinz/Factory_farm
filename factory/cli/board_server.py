@@ -6,12 +6,13 @@ import json
 import threading
 import time
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from factory.cli.board_sync import sync_board
+from factory.cli.http_handler import FactoryRequestHandler
 from factory.cli.models import PACKAGE_ROOT
 
 # Minimum seconds between live Orca syncs when multiple SSE/HTTP clients share a server.
@@ -75,7 +76,7 @@ _FALLBACK_JS = (
 )
 
 
-class BoardRequestHandler(BaseHTTPRequestHandler):
+class BoardRequestHandler(FactoryRequestHandler):
     """Serves static board UI, /api/board, sandboxed /api/artifact, and /api/stream SSE."""
 
     server: FactoryBoardHTTPServer
@@ -245,8 +246,8 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
                     emit_board(updated)
                     last_board_mtime = cur_board_mtime
                     last_emitted_at = updated.get("updated_at")
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-            return
+        finally:
+            self.close_connection = True
 
 
 def create_board_server(

@@ -1,7 +1,7 @@
 # Role: Design Reviewer
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `claude`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.design_reviewer` / `available_vendors`
 - **Independence Rule:** Must differ by vendor from `Architect` and `Analyst`.
 

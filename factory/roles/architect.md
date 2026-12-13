@@ -1,7 +1,7 @@
 # Role: Architect
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `cursor`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.architect` / `available_vendors`
 
 ## Purpose

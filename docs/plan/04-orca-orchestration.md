@@ -63,19 +63,15 @@ flowchart TB
 ```text
 # 0. Старт
 factory init coffee-memory
-orca orchestration run-create --environment local --objective "Coffee Memory MVP по SDD"
+uv run factory run coffee-memory --live
 
 # 1. Spec (PowerShell-friendly; no shell redirection of multiline specs)
-uv run factory vendors
-uv run factory spec-file coffee-memory --role analyst
-# --agent = resolved working agent from available_vendors (see factory vendors -> roles.analyst)
-orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/analyst.md --task-title "Spec: Coffee Memory" --worktree current --agent <resolved-analyst-vendor>
+uv run factory vendors --project coffee-memory
+uv run factory dispatch coffee-memory --role analyst --live
 # ... worker_done -> uv run factory lint spec coffee-memory
 
 # 2. Grill-me
-uv run factory spec-file coffee-memory --role interrogator
-# --agent = resolved working agent != analyst (see factory vendors -> roles.interrogator)
-orca orchestration worker-start --environment local --json --spec-file projects/coffee-memory/.sdd/specs/interrogator.md --task-title "Grill-me: Coffee Memory" --worktree current --agent <resolved-interrogator-vendor>
+uv run factory dispatch coffee-memory --role interrogator --live
 orca orchestration gate-create --environment local --json --task <spec-task> --question "Ответьте на вопросы в 02-questions.md и утвердите спеку" --options '["approve","answers-provided","reject"]'
 
 # 4. Decompose -> DAG

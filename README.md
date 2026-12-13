@@ -88,26 +88,24 @@ flowchart TB
 
 ## Multi-Vendor Strategy & Roles
 
-- **Priority pool (SSOT):** `factory/pipeline.yaml -> available_vendors` in priority order: `cursor → antigravity → claude → codex`.
-- **Auto-detection (preflight probe):** `uv run factory vendors` (probes live by default; `--no-probe` for static YAML) and live `plan-to-orca --live` / `dispatch --live` call `orca account list --json` to filter out signed-out, unavailable, or 100%-quota vendors while preserving YAML priority order (falling back gracefully to YAML if Orca is offline / unreachable / dry-run).
-- **Automatic runtime fallback:** In `dispatch --live` (when `--agent` is not explicitly pinned), if `orca orchestration worker-start` fails, the vendor is recorded in `state.degraded_vendors` (with a `vendor_fallback` event) and `dispatch` retries on the next working vendor while strictly preserving cross-vendor independence (`reviewer != author`, `interrogator != analyst`, `design_reviewer != architect/analyst`, `auditor != analyst/architect/reporter`).
-- **Circular review preference map:** `cursor → antigravity → claude → codex → cursor` (filtered to the working pool, else ring along priority order).
+- Live dispatch uses only accounts confirmed by `orca account list --json` and allowed by `factory/pipeline.yaml` under `available_vendors`. Check `uv run factory vendors --project <project>` for availability and previous launch failures. Missing status, sign-out, quota exhaustion and failed checks never authorize a launch. Use `--no-probe` only for offline inspection.
+- Use `uv run factory dispatch <project> --role analyst --live` for a stage and add `--task <task_id>` for development or code review. Omit `--agent` for automatic selection. An explicit provider is a preference. If startup fails, Factory records the failure in `degraded_vendors` and tries another eligible provider once per candidate. Independent reviews still require a different provider.
 - **Human ↔ Coordinator single-hub:** The human interacts **only** with the Coordinator chat (brief, answers, gates `G1`/`G-UI`/`G2`/`G3`). Workers never talk directly to the human—they route all questions and completions to Coordinator via `orca orchestration ask` / `worker_done`.
 
-| Stage / Role | YAML preference (resolved in `available_vendors`) | Primary artifacts |
+| Stage / Role | Provider selection | Primary artifacts |
 |---|---|---|
-| **Coordinator** | `cursor` (single human hub) | `00-brief.md`, `state.json`, `events.jsonl` |
-| **Analyst** | `cursor` | `01-spec.md` |
-| **Interrogator** | `antigravity` (≠ Analyst; auto-fallback if unavailable) | `02-questions.md` → **G1** |
-| **UI Designer** (optional) | `antigravity` (UI review ≠ author via `pick-reviewer`) | `.sdd/ui/rN/` → **G-UI** |
-| **Architect** | `cursor` | `03-design.md`, OpenAPI |
-| **Design Reviewer** | `claude` (≠ Architect/Analyst; auto-fallback if unavailable) | `reviews/design-r*.md` → **G2** |
-| **Planner** | `antigravity` | `04-tasks.yaml` |
-| **Developer** | rotation across working `available_vendors` | `src/**`, unit tests on `task/…` |
-| **Code Reviewer** | ≠ author via `pick-reviewer` | `reviews/T-*-rN.md` then `factory merge` |
-| **QA** | `antigravity` | Checklist-first **functionality**: manual UI and/or lean e2e (smoke + 2–3 negatives); not per-function units |
-| **Auditor** | `claude` (≠ Analyst/Architect/Reporter; auto-fallback if unavailable) | `sdd-audit.md` (functional checklist evidence + `factory trace`) |
-| **Reporter** | `cursor` | `final-report.md` → **G3** |
+| **Coordinator** | Available human-facing session | `00-brief.md`, `state.json`, `events.jsonl` |
+| **Analyst** | Automatic | `01-spec.md` |
+| **Interrogator** | Different from Analyst | `02-questions.md` → **G1** |
+| **UI Designer** (optional) | Automatic | `.sdd/ui/rN/` → **G-UI** |
+| **Architect** | Automatic | `03-design.md`, OpenAPI |
+| **Design Reviewer** | Different from Architect and Analyst | `reviews/design-r*.md` → **G2** |
+| **Planner** | Automatic | `04-tasks.yaml` |
+| **Developer** | Rotation across verified accounts | `src/**`, unit tests on `task/…` |
+| **Code Reviewer** | Different from the author | `reviews/T-*-rN.md` then `factory merge` |
+| **QA** | Automatic | Checklist-first **functionality**: manual UI and/or lean e2e (smoke + 2–3 negatives); not per-function units |
+| **Auditor** | Different from Analyst, Architect and Reporter | `sdd-audit.md` (functional checklist evidence + `factory trace`) |
+| **Reporter** | Automatic | `final-report.md` → **G3** |
 
 **Tests:** Developer owns **unit/component** tests under `projects/<slug>/tests/`. QA verifies **features** via UI (manual/e2e) or black-box feature scenarios — never replaces unit coverage.
 
@@ -180,6 +178,12 @@ New product repositories keep live worker briefs and handoffs available for Git 
 Run ID collision checks cover the product's parent directory and the active projects directory. For additional locations, set `$env:FACTORY_RUN_ROOTS = 'D:\Products;E:\Team Projects'` in every participating session (use `:` on Unix). Each entry contains product directories. Unlisted locations are outside the check.
 
 Use `uv run factory vendors` to select an available Coordinator. Keep the brief, answers and gates in its chat. Factory dispatch attaches each developer to one product worktree, including on retries. Merge via `factory merge` after cross-vendor approval.
+
+### Usability checks for UI projects
+
+Compare prototypes by completing the same user task, including recovery from a mistake. Reviewers check the implemented interaction against the chosen variant. QA runs it again on the integrated build.
+
+For each approved G-UI group, include `CHK-UX` rows in `.sdd/reports/qa-checklist.md` following the checklist template. Exercise the primary journey at the smallest and largest declared widths and complete a recovery journey. Keep individual PNG or JPEG screenshots with synthetic data in `.sdd/reports/ux/`. QA and audit check these records. G3 includes the evidence in its approval snapshot. Existing UI projects reaching these checks must supply the new rows. Projects with UI explicitly skipped keep their existing checks.
 
 ### 3. Factory tests & linters
 

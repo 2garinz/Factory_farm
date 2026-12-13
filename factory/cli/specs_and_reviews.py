@@ -286,9 +286,9 @@ def probe_orca_vendors(
 
         if not isinstance(entry, dict):
             vendors[vendor] = {
-                "available": True,
+                "available": False,
                 "status": "unknown",
-                "reason": None,
+                "reason": "No account status returned by Orca",
                 "used_percent": None,
             }
             continue
@@ -367,6 +367,16 @@ def _dedupe_vendors(vendors: list[str]) -> tuple[str, ...]:
 def _ring_review_map(vendors: tuple[str, ...]) -> dict[str, str]:
     """Build author→next-vendor map for a priority-ordered available pool."""
     if len(vendors) < 2:
+        cfg = load_pipeline_config()
+        cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+        pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+        try:
+            threshold = int(pool_lt) if pool_lt is not None else 2
+        except (TypeError, ValueError):
+            threshold = 2
+        # Empty map: callers such as pick_reviewer apply the same-vendor waiver.
+        if vendors and len(vendors) < threshold:
+            return {}
         raise ValidationError(
             "Cross-vendor review needs at least 2 entries in available_vendors "
             f"(got {list(vendors)}). Check `orca account list` or edit factory/pipeline.yaml."
@@ -378,10 +388,8 @@ def _get_yaml_available_vendors() -> tuple[str, ...]:
     """Return raw priority-ordered Orca agents from pipeline.yaml (before probe/exclusions)."""
     cfg = load_pipeline_config()
     raw = cfg.get("available_vendors")
-    if isinstance(raw, list) and raw:
-        vendors = _dedupe_vendors(list(raw))
-        if vendors:
-            return vendors
+    if isinstance(raw, list):
+        return _dedupe_vendors(raw)
 
     collected: list[str] = []
     rotation = cfg.get("developer_rotation")
@@ -411,11 +419,14 @@ def get_available_vendors(
     """Return priority-ordered Orca agents that may be dispatched (pipeline SSOT + optional live probe)."""
     vendors = _get_yaml_available_vendors()
     resolved_probe = _resolve_probe_result(probe, probe_result)
-    if resolved_probe and resolved_probe.get("probe_ok"):
+    if resolved_probe is not None:
+        if not resolved_probe.get("probe_ok"):
+            return ()
         probed_vendors = resolved_probe.get("vendors") or {}
         vendors = tuple(
             v for v in vendors
-            if probed_vendors.get(v, {}).get("available", True)
+            if probed_vendors.get(v, {}).get("available") is True
+            and probed_vendors[v].get("status", "ok") == "ok"
         )
     excluded_set = _normalize_vendor_set(excluded)
     if excluded_set:
@@ -493,6 +504,7 @@ def resolve_role_agent(
     probe: bool = False,
     excluded: Iterable[str] = (),
     avoid_vendors: Iterable[str] = (),
+    stage_vendors: dict[str, str] | None = None,
     probe_result: dict[str, Any] | None = None,
 ) -> str:
     """Pick an available agent for a stage role, enforcing independence constraints."""
@@ -532,7 +544,7 @@ def resolve_role_agent(
                 forbidden_set.add(norm)
                 forbidden_order.append(norm)
     for dep_role in ROLE_MUST_DIFFER_FROM.get(clean_role, ()):
-        dep_vendor = resolve_role_agent(
+        dep_vendor = (stage_vendors or {}).get(dep_role) or resolve_role_agent(
             dep_role,
             probe=False,
             excluded=excluded,
@@ -566,6 +578,14 @@ def resolve_role_agent(
         for candidate in available:
             if candidate not in forbidden_set:
                 return candidate
+        cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+        pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+        try:
+            threshold = int(pool_lt) if pool_lt is not None else 2
+        except (TypeError, ValueError):
+            threshold = 2
+        if len(available) < threshold:
+            return available[0]
         raise ValidationError(
             f"Independent role '{clean_role}' needs an available vendor distinct from "
             f"{sorted(forbidden_set)} (available={list(available)}). "
@@ -579,6 +599,7 @@ def summarize_vendor_pool(
     *,
     probe: bool = False,
     excluded: Iterable[str] = (),
+    stage_vendors: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Snapshot used by `factory vendors` and Coordinator preflight."""
     probe_result = probe_orca_vendors() if probe else None
@@ -619,6 +640,7 @@ def summarize_vendor_pool(
                 try:
                     roles[role_name] = resolve_role_agent(
                         role_name,
+                        stage_vendors=stage_vendors,
                         probe=False,
                         excluded=excluded_ordered,
                         probe_result=probe_result,
@@ -705,26 +727,36 @@ def pick_reviewer(
 ) -> str:
     """Return a distinct available reviewer vendor for a given author."""
     resolved_probe = _resolve_probe_result(probe, probe_result)
-    normalized = assert_vendor_available(
-        author_vendor,
-        what="author vendor",
-        probe=False,
-        excluded=excluded,
-        probe_result=resolved_probe,
-    )
+    normalized = author_vendor.strip().lower()
+    if normalized not in VALID_VENDORS:
+        raise ValidationError(f"Unknown author vendor '{author_vendor}'.")
     available = get_available_vendors(
         probe=False, excluded=excluded, probe_result=resolved_probe
     )
+    if normalized not in available and available:
+        return available[0]  # The author need not still have a live account.
     review_map = get_cross_review_map(
         probe=False, excluded=excluded, probe_result=resolved_probe
     )
     reviewer = review_map.get(normalized)
-    if not reviewer or reviewer == normalized or reviewer not in available:
-        raise ValidationError(
-            f"No available cross-vendor reviewer for '{author_vendor}'. "
-            f"Map={review_map}; available={list(available)}."
-        )
-    return reviewer
+    if reviewer and reviewer != normalized and reviewer in available:
+        return reviewer
+    distinct = [v for v in available if v != normalized]
+    if distinct:
+        return distinct[0]
+    cfg = load_pipeline_config()
+    cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+    pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+    try:
+        threshold = int(pool_lt) if pool_lt is not None else 2
+    except (TypeError, ValueError):
+        threshold = 2
+    if available and len(available) < threshold:
+        return available[0]
+    raise ValidationError(
+        f"No available cross-vendor reviewer for '{author_vendor}'. "
+        f"Map={review_map}; available={list(available)}."
+    )
 
 
 def _find_task_in_yaml(project_dir: Path, task_id: str) -> dict[str, Any] | None:
@@ -763,12 +795,14 @@ def pick_reviewer_for_task(
     project_dir: Path,
     task_id: str | None = None,
     author_vendor: str | None = None,
+    *,
+    probe: bool = False,
 ) -> str:
     """Pick and persist a cross-vendor reviewer for a task card in state.json."""
     if task_id is None:
         if not author_vendor:
             raise ValidationError("Provide either --author <vendor> or --task <task_id>.")
-        return pick_reviewer(author_vendor)
+        return pick_reviewer(author_vendor, probe=probe)
 
     state = load_state(project_dir)
     cards = state.setdefault("cards", {})
@@ -797,8 +831,10 @@ def pick_reviewer_for_task(
         )
 
     review_dispatch = card.get("review_dispatch") if isinstance(card, dict) else None
-    reviewer = pick_reviewer(resolved_author)
-    available = set(get_available_vendors())
+    snapshot = probe_orca_vendors() if probe else None
+    excluded = state.get("degraded_vendors") or []
+    reviewer = pick_reviewer(resolved_author, probe_result=snapshot, excluded=excluded)
+    available = set(get_available_vendors(probe_result=snapshot, excluded=excluded))
     if (
         isinstance(review_dispatch, dict)
         and review_dispatch.get("author_vendor") == resolved_author
@@ -949,6 +985,11 @@ def render_worker_spec(
             read_refs.append(f".sdd/{doc_name}")
     if not read_refs:
         read_refs = [".sdd/01-spec.md", ".sdd/03-design.md"]
+    if clean_role in {"architect", "design_reviewer", "planner", "developer", "reviewer", "qa", "auditor"}:
+        from factory.cli.ui_approval import approved_ui_refs
+
+        for ref in approved_ui_refs(project_dir, state):
+            read_refs.append(f".sdd/{ref['decision']} (approved UI for {ref['group']})")
 
     reqs = task_info.get("reqs") or []
     acs = task_info.get("acs") or []

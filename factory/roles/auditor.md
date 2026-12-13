@@ -1,7 +1,7 @@
 # Role: SDD Auditor
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `claude`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.auditor` / `available_vendors`
 - **Independence Rule:** Must be independent from `Analyst`, `Architect`, and `Reporter` vendors.
 

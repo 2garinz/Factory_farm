@@ -14,10 +14,19 @@ from factory.cli.repo_config import load_repo_config
 from factory.cli.models import VALID_VENDORS, StateError, ValidationError, utc_now_iso
 from factory.cli.specs_and_reviews import (
     _find_task_in_yaml,
+    get_available_vendors,
     resolve_role_agent,
     verify_review_approval,
 )
-from factory.cli.state import append_event, load_state, project_path, project_tmp, save_state, state_file_path
+from factory.cli.state import (
+    append_event,
+    load_pipeline_config,
+    load_state,
+    project_path,
+    project_tmp,
+    save_state,
+    state_file_path,
+)
 
 _TEST_OUTPUT_LIMIT = 2000
 
@@ -1050,10 +1059,19 @@ def merge_task(
             f"Cannot merge '{task_id}': missing or invalid author/reviewer vendor."
         )
     if reviewer_vendor == author_vendor:
-        raise StateError(
-            f"Cannot merge '{task_id}': reviewer_vendor '{reviewer_vendor}' "
-            f"must differ from author_vendor '{author_vendor}'."
-        )
+        cfg = load_pipeline_config()
+        cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+        pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+        try:
+            threshold = int(pool_lt) if pool_lt is not None else 2
+        except (TypeError, ValueError):
+            threshold = 2
+        pool = get_available_vendors(probe=False, excluded=state.get("degraded_vendors") or [])
+        if len(pool) >= threshold:
+            raise StateError(
+                f"Cannot merge '{task_id}': reviewer_vendor '{reviewer_vendor}' "
+                f"must differ from author_vendor '{author_vendor}'."
+            )
 
     repo_root = resolve_repo_root(project_dir)
     project_slug = state.get("project") or project_dir.name

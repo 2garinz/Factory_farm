@@ -9,6 +9,7 @@
 Implement a single decomposed task (`T-xxx`) on branch `task/<slug>-<T-xxx>` using strict Test-Driven Development (TDD) derived from its assigned `REQ-xxx` / `AC-xxx.y`, adhering strictly to `03-design.md` and `OWN FILES` boundaries.
 
 ## Inputs
+- For UI tasks, open the approved decision and its selected prototype. Walk the implemented flow from entry to confirmation with realistic data at target widths. Check focus order, touch reach, visible feedback, back navigation and retry without lost input or duplicate submission. Report the observed path and any deviations to the reviewer. Ask before changing the approved interaction.
 - Self-contained worker spec (rendered from `factory/templates/worker-spec.md`) specifying `TASK`, `REQS`, `ACS`, `OWN FILES`, `READ`, `DONE WHEN`.
 - Read `.sdd/01-spec.md` and `.sdd/03-design.md` from the assigned `PRODUCT ROOT`. Keep the assigned worktree as your working directory and set `FACTORY_PROJECT_DIR` to the absolute product root. Use the product root for delivery reports and message files.
 - Review artifact `.sdd/reviews/<T-xxx>-r<N>.md` or bug/gap card details when re-opened for fixes (`changes_requested` / `qa` / `sdd_audit`).

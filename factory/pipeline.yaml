@@ -13,112 +13,77 @@ concurrency:
 
 budget:
   budget_warn_usd: 15.0
-  budget_limit_usd: 30.0
+  budget_limit_usd: 50.0
 
 # Compatibility top-level keys if read directly by CLI helpers
 max_parallel_workers: 4
 budget_warn_usd: 15.0
-budget_limit_usd: 30.0
+budget_limit_usd: 50.0
 
 # Priority-ordered pool of Orca agents that may be launched (SSOT).
 # Live runs (`--live`) and `uv run factory vendors` auto-probe `orca account list --json`
 # and automatically skip signed-out, unconfigured, or quota-exhausted vendors.
 # Edit this list to adjust priority or permanently disable a vendor — do not hardcode agents in playbooks.
-# Priority: 1 cursor, 2 antigravity, 3 claude, 4 codex.
+# Only verified accounts are eligible. Failed probes never enable static assignments.
 available_vendors:
   - cursor
-  - antigravity
-  - claude
-  - codex
-
-developer_rotation:
-  - cursor
-  - antigravity
-  - claude
-  - codex
-
-# Preference map; runtime keeps only edges inside available_vendors (else builds a ring).
-cross_review_map:
-  cursor: antigravity
-  antigravity: claude
-  claude: codex
-  codex: cursor
 
 review_policy:
   reviewer_must_differ_by: vendor
-  cross_review_map:
-    cursor: antigravity
-    antigravity: claude
-    claude: codex
-    codex: cursor
+  # When the live pool has fewer than 2 vendors, same-vendor review/independence is allowed.
+  allow_same_vendor_when_pool_lt: 2
 
 agents:
   coordinator:
-    agent: cursor
     model: null
     effort: high
     playbook: factory/roles/coordinator.md
   analyst:
-    agent: cursor
     model: null
     effort: high
     playbook: factory/roles/analyst.md
   interrogator:
-    agent: antigravity
     model: null
     effort: high
     playbook: factory/roles/interrogator.md
   ui_designer:
-    agent: antigravity
     model: null
     effort: high
     playbook: factory/roles/ui_designer.md
+  ui_reviewer:
+    model: null
+    effort: medium
+    playbook: factory/roles/ui_reviewer.md
   architect:
-    agent: cursor
     model: null
     effort: high
     playbook: factory/roles/architect.md
   design_reviewer:
-    agent: claude
     model: null
     effort: medium
     playbook: factory/roles/design_reviewer.md
   planner:
-    agent: antigravity
     model: null
     effort: high
     playbook: factory/roles/planner.md
   developer:
-    rotation:
-      - cursor
-      - antigravity
-      - claude
-      - codex
     model: null
     effort: medium
     playbook: factory/roles/developer.md
   reviewer:
     dynamic_cross_vendor: true
-    cross_review_map:
-      cursor: antigravity
-      antigravity: claude
-      claude: codex
-      codex: cursor
     model: null
     effort: medium
     playbook: factory/roles/reviewer.md
   qa:
-    agent: antigravity
     model: null
     effort: high
     playbook: factory/roles/qa.md
   auditor:
-    agent: claude
     model: null
     effort: high
     playbook: factory/roles/auditor.md
   reporter:
-    agent: cursor
     model: null
     effort: medium
     playbook: factory/roles/reporter.md

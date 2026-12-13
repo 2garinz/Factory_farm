@@ -1,10 +1,12 @@
 # Role: Planner
 
 ## Default Vendor & Orca Agent
-- **Orca Agent:** from `available_vendors` (preference `antigravity`; `uv run factory vendors`)
+- **Orca Agent:** selected dynamically from the verified project pool.
 - **Config Reference:** `factory/pipeline.yaml -> agents.planner` / `available_vendors`
 
 ## Purpose
+For each UI task, include the approved variant, user goal, starting state, success signal and recovery path in the task and its definition of done. Cover each shipped role, including staff and admin. Flag any shipped screen group missing a decision to Coordinator before planning its implementation.
+
 Decompose approved `01-spec.md` and `03-design.md` into an executable, lint-clean Task DAG (`04-tasks.yaml`) organized as `epics -> tasks -> subtasks`, with strict dependency ordering and non-overlapping `owns` file globs for safe parallel development (`max_parallel_workers: 4`).
 
 ## Inputs

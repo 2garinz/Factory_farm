@@ -532,6 +532,7 @@ def _expect_status(content: str, label: str, expected: str) -> None:
 _QA_FUNCTIONAL_METHODS = frozenset({"manual-ui", "e2e", "feature"})
 _QA_PASS_RESULTS = frozenset({"pass", "passed"})
 _CHK_AC_ROW = re.compile(r"(?im)^\s*\|\s*`?(CHK-AC-\S+?)`?\s*\|")
+_CHK_UX_ROW = re.compile(r"(?i)^\s*\|\s*`?CHK-UX-")
 _AC_ID_TOKEN = re.compile(r"\bAC-\d+\.\d+\b", re.IGNORECASE)
 _FENCE_LINE = re.compile(r"^\s*```")
 
@@ -564,8 +565,8 @@ def _parse_checklist_cells(line: str) -> list[str] | None:
     return cells
 
 
-def _iter_chk_ac_rows(content: str) -> list[tuple[str, list[str]]]:
-    """Return (row_id, cells) for every CHK-AC-* checklist table row outside code fences."""
+def _checklist_rows(content: str, pattern: re.Pattern[str]) -> list[tuple[str, list[str]]]:
+    """Return matching checklist table rows outside code fences."""
     rows: list[tuple[str, list[str]]] = []
     in_fence = False
     for line in content.splitlines():
@@ -574,7 +575,7 @@ def _iter_chk_ac_rows(content: str) -> list[tuple[str, list[str]]]:
             continue
         if in_fence:
             continue
-        if not _CHK_AC_ROW.match(line):
+        if not pattern.match(line):
             continue
         cells = _parse_checklist_cells(line)
         if not cells:
@@ -608,7 +609,7 @@ def _verify_qa_checklist(project_dir: Path) -> str:
     content = checklist_path.read_text(encoding="utf-8")
     _expect_status(content, "Status", "executed")
 
-    ac_rows = _iter_chk_ac_rows(content)
+    ac_rows = _checklist_rows(content, _CHK_AC_ROW)
     if not ac_rows:
         raise StateError(
             "QA checklist must include CHK-AC rows covering MUST acceptance criteria."
@@ -665,6 +666,69 @@ def _verify_qa_checklist(project_dir: Path) -> str:
             f"({', '.join(bad_method_ids)})."
         )
     return content
+
+
+def _ux_evidence(project_dir: Path, state: dict[str, Any], checklist: str) -> set[Path]:
+    """Require browser/device walkthroughs for approved UI groups, including recovery."""
+    from factory.cli.ui_approval import approved_ui_refs
+
+    refs = approved_ui_refs(project_dir, state)
+    if not refs:
+        return set()
+    files: set[Path] = set()
+    coverage: dict[tuple[str, str], set[int]] = {}
+    seen: set[str] = set()
+    root = sdd_dir(project_dir).resolve() / "reports" / "ux"
+    for row_id, cells in _checklist_rows(checklist, _CHK_UX_ROW):
+        if len(cells) != 8 or row_id in seen:
+            raise StateError(f"Expected a unique eight-column UX row: {row_id}.")
+        seen.add(row_id)
+        _, group, scenario, width, method, observation, result, evidence = cells
+        if (scenario not in {"primary", "recovery"} or method not in {"manual-ui", "e2e"}
+                or not re.fullmatch(r"[1-9]\d{0,4}", width) or not group
+                or result.lower() not in _QA_PASS_RESULTS
+                or observation.lower() in {"", "-", "n/a", "pass", "pending", "todo"}
+                or "{{" in observation):
+            raise StateError(f"{row_id}: record a passed UI walkthrough with width and observed behavior.")
+        image = _read_stage_file(project_dir, evidence)
+        if not image.is_relative_to(root) or image in files:
+            raise StateError(f"{row_id}: supply a distinct screenshot under reports/ux/.")
+        with image.open("rb") as stream:
+            header = stream.read(16)
+        if not header.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+            raise StateError(f"{row_id}: expected a PNG or JPEG screenshot.")
+        files.add(image)
+        coverage.setdefault((group, scenario), set()).add(int(width))
+
+    def read_object(relative: str) -> dict[str, Any]:
+        path = _read_stage_file(project_dir, relative)
+        files.add(path)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except ValueError as exc:
+            raise StateError(f"Invalid UI JSON: {relative}") from exc
+        if not isinstance(data, dict):
+            raise StateError(f"Expected a UI JSON object: {relative}")
+        return data
+
+    for ref in refs:
+        group = ref["group"]
+        decision = read_object(ref["decision"])
+        if decision.get("group", group) != group:
+            raise StateError(f"UI decision does not match group {group}.")
+        primary = coverage.get((group, "primary"), set())
+        if not primary or not coverage.get((group, "recovery")):
+            raise StateError(f"Missing CHK-UX primary or recovery walkthrough for {group}.")
+        manifest_path = decision.get("manifest_path")
+        if manifest_path:
+            if not isinstance(manifest_path, str):
+                raise StateError(f"Invalid manifest_path for {group}.")
+            widths = read_object(manifest_path).get("breakpoints_px", [])
+            if not isinstance(widths, list) or any(type(w) is not int or w <= 0 for w in widths):
+                raise StateError(f"Invalid breakpoints_px for {group}.")
+            if widths and not {min(widths), max(widths)} <= primary:
+                raise StateError(f"Run the primary journey for {group} at {min(widths)} and {max(widths)} px.")
+    return files
 
 
 def _task_cards(project_dir: Path, state: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -741,22 +805,72 @@ def _verify_stage_exit(
         vendors = re.search(
             r"(?im)^#+ .*?reviewer:\s*`?(\w+)`?,\s*author:\s*`?(\w+)", content
         )
-        if not vendors or any(vendor not in VALID_VENDORS for vendor in vendors.groups()) or vendors[1] == vendors[2]:
-            raise StateError("Design review must record an author and reviewer from different vendors.")
+        if not vendors or any(vendor not in VALID_VENDORS for vendor in vendors.groups()):
+            raise StateError(
+                "Design review must record an author and reviewer from available vendors."
+            )
+        if vendors[1] == vendors[2]:
+            # Match merge/dispatch waiver: same-vendor OK when live pool is below threshold.
+            from factory.cli.specs_and_reviews import get_available_vendors
+
+            cfg = load_pipeline_config()
+            cfg_policy = cfg.get("review_policy") if isinstance(cfg.get("review_policy"), dict) else {}
+            pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+            try:
+                threshold = int(pool_lt) if pool_lt is not None else 2
+            except (TypeError, ValueError):
+                threshold = 2
+            pool = get_available_vendors(probe=False, excluded=state.get("degraded_vendors") or [])
+            if len(pool) >= threshold:
+                raise StateError(
+                    "Design review must record an author and reviewer from different vendors."
+                )
     elif stage_id in {"implement", "code_review"}:
         for task_id, card in _task_cards(project_dir, state).items():
             if not (card.get("commit_sha") or card.get("merged_commit")):
                 raise StateError(f"{task_id} has no implementation commit.")
-            if stage_id == "code_review" and (
-                card.get("verdict") != "approve" or not card.get("merged_commit")
-                or card.get("author_vendor") not in VALID_VENDORS
-                or card.get("reviewer_vendor") not in VALID_VENDORS
-                or card["author_vendor"] == card["reviewer_vendor"]
-            ):
-                raise StateError(f"{task_id} must have cross-vendor approval and be merged before QA.")
+            if stage_id == "code_review":
+                author = card.get("author_vendor")
+                reviewer = card.get("reviewer_vendor")
+                same_vendor = (
+                    isinstance(author, str)
+                    and isinstance(reviewer, str)
+                    and author == reviewer
+                )
+                if (
+                    card.get("verdict") != "approve"
+                    or not card.get("merged_commit")
+                    or author not in VALID_VENDORS
+                    or reviewer not in VALID_VENDORS
+                ):
+                    raise StateError(
+                        f"{task_id} must have cross-vendor approval and be merged before QA."
+                    )
+                if same_vendor:
+                    # Match merge/dispatch waiver: same-vendor OK when live pool is below threshold.
+                    from factory.cli.specs_and_reviews import get_available_vendors
+
+                    cfg = load_pipeline_config()
+                    cfg_policy = (
+                        cfg.get("review_policy")
+                        if isinstance(cfg.get("review_policy"), dict)
+                        else {}
+                    )
+                    pool_lt = cfg_policy.get("allow_same_vendor_when_pool_lt", 2)
+                    try:
+                        threshold = int(pool_lt) if pool_lt is not None else 2
+                    except (TypeError, ValueError):
+                        threshold = 2
+                    pool = get_available_vendors(
+                        probe=False, excluded=state.get("degraded_vendors") or []
+                    )
+                    if len(pool) >= threshold:
+                        raise StateError(
+                            f"{task_id} must have cross-vendor approval and be merged before QA."
+                        )
     elif stage_id == "qa":
         _expect_status(content, "Overall Status", "pass")
-        _verify_qa_checklist(project_dir)
+        _ux_evidence(project_dir, state, _verify_qa_checklist(project_dir))
         if not re.search(r"(?i)qa-checklist", content):
             raise StateError("Test report must reference reports/qa-checklist.md.")
     elif stage_id == "sdd_audit":
@@ -767,7 +881,7 @@ def _verify_stage_exit(
         failures = strict_trace_failures(matrix)
         if failures:
             raise StateError("Strict traceability failed: " + "; ".join(failures))
-        _verify_qa_checklist(project_dir)
+        _ux_evidence(project_dir, state, _verify_qa_checklist(project_dir))
     elif stage_id == "report":
         _read_stage_file(project_dir, "reports/final-report.html")
     return path
@@ -787,8 +901,12 @@ def _gate_snapshot(project_dir: Path, state: dict[str, Any], gate_id: str) -> di
     if gate_id == "G3":
         paths.append(_read_stage_file(project_dir, "reports/final-report.html"))
         checklist = sdd_dir(project_dir) / "reports" / "qa-checklist.md"
+        checklist_text = ""
         if checklist.is_file() and checklist.stat().st_size > 0:
+            checklist = _read_stage_file(project_dir, "reports/qa-checklist.md")
             paths.append(checklist)
+            checklist_text = checklist.read_text(encoding="utf-8")
+        paths.extend(sorted(_ux_evidence(project_dir, state, checklist_text)))
     root = sdd_dir(project_dir).resolve()
     return {
         "run_id": state.get("orca_run_id"),

@@ -70,7 +70,9 @@ async function loadProjects() {
           'Set-Location -LiteralPath $env:FACTORY_PROJECT_DIR -ErrorAction Stop',
           `uv run --project $factoryRoot factory resume ${project.slug}`,
           'Verify the returned project and directory. Keep this working directory and use uv run --project $factoryRoot factory for every Factory command.',
-          'Keep all documentation, tasks, reviews and reports under .sdd/, message files under .sdd/messages/ and scratch files under .factory/tmp/ in the product. Launch stage workers with --worktree "path:$env:FACTORY_PROJECT_DIR". Use Factory dispatch for developers and reviewers.',
+          'Keep all documentation, tasks, reviews and reports under .sdd/, message files under .sdd/messages/ and scratch files under .factory/tmp/ in the product.',
+          `Use uv run --project $factoryRoot factory dispatch ${project.slug} --role <role> --live for stage workers. Add --task <task_id> for developers and code reviewers. Let Factory select a verified provider. If no eligible account is available, stop and report it.`,
+          'At Grill-me, including on resume, show all open questions in one chat table. Keep context and the bold question together in one cell before the recommendation. Follow the Coordinator playbook.',
           'Continue from the saved stage. Reuse its Orca run or bind the first run with Factory if none exists. Stop and ask me if the project is missing or the run conflicts. Never initialize another project.',
         ].join('\n');
         try {
